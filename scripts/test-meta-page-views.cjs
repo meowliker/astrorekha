@@ -51,15 +51,15 @@ for (const initFirst of [true, false]) test(`one initial Pixel PageView and one 
 test('browser and server purchases retain matching transaction IDs, real totals, currency and attribution', () => {
   const { pixelEvents } = require('../src/lib/pixel-events');
   const { buildMetaPurchaseEvent } = require('../src/lib/meta-purchase');
-  const events = []; global.window = { fbq: (...args) => events.push(args) };
+  const events = []; global.window = { location: { hostname: "astrorekha.com" }, fbq: (...args) => events.push(args) };
   try {
     for (const txnId of ['pay_fixture', 'ptm' + 'a'.repeat(24), 'pnl' + 'b'.repeat(24)]) {
       const server = buildMetaPurchaseEvent({ id: 'database-row-' + txnId, payu_txn_id: txnId, amount: 65962, bundle_id: 'palm-reading', fbc: 'fixture-fbc', fbp: 'fixture-fbp', customer_email: 'fixture@example.com' });
       pixelEvents.purchase(659.62, 'palm-reading', 'Palm Reading', txnId);
       const browser = events.at(-1);
-      assert.equal(browser[3].eventID, server.event_id); assert.equal(server.event_id, txnId);
-      assert.equal(browser[2].value, server.custom_data.value); assert.equal(server.custom_data.value, 659.62);
-      assert.equal(browser[2].currency, server.custom_data.currency); assert.equal(server.custom_data.currency, 'INR');
+      assert.equal(browser[4].eventID, server.event_id); assert.equal(server.event_id, txnId);
+      assert.equal(browser[3].value, server.custom_data.value); assert.equal(server.custom_data.value, 659.62);
+      assert.equal(browser[3].currency, server.custom_data.currency); assert.equal(server.custom_data.currency, 'INR');
       assert.equal(server.user_data.fbc, 'fixture-fbc'); assert.equal(server.user_data.fbp, 'fixture-fbp');
       assert.match(server.user_data.em[0], /^[a-f0-9]{64}$/); assert.ok(!JSON.stringify(server).includes('fixture@example.com'));
     }

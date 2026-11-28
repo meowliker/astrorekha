@@ -11,7 +11,6 @@ import { saveUserProfile, calculateZodiacSign } from "@/lib/user-profile";
 import { supabase } from "@/lib/supabase";
 import { useHaptic } from "@/hooks/useHaptic";
 import { pixelEvents } from "@/lib/pixel-events";
-import { useSearchParams } from "next/navigation";
 import { getBirthDateIso } from "@/lib/birth-details";
 
 const progressSteps = [
@@ -59,7 +58,6 @@ function Step19Content() {
   const invoiceSendStartedRef = useRef(false);
 
   const onboardingData = useOnboardingStore();
-  const searchParams = useSearchParams();
   const passwordRuleState = getPasswordRuleState(password);
   const confirmPasswordMismatch =
     confirmPassword.length > 0 && password.length > 0 && password !== confirmPassword;
@@ -198,33 +196,8 @@ function Step19Content() {
       });
   }, []);
 
-  // Track Purchase event for upsell purchases
-  useEffect(() => {
-    const upsellSuccess = searchParams.get("upsell_success");
-    const offers = searchParams.get("offers");
-    const sessionId = searchParams.get("session_id");
-    
-    if (upsellSuccess === "true" && offers && sessionId) {
-      // De-dupe in case effect runs multiple times (dev strict mode / rerenders).
-      const dedupeKey = `astrorekha_pixel_purchase_${sessionId}`;
-      if (localStorage.getItem(dedupeKey) === "true") {
-        return;
-      }
-
-      // Calculate upsell value in INR (do not send USD-like values with INR currency).
-      const offerList = offers.split(",").map((id) => id.trim()).filter(Boolean);
-      const offerPriceInr: Record<string, number> = {
-        compatibility: 499,
-        "2026-predictions": 499,
-        "past-life": 499,
-        "ultra-pack": 999,
-      };
-      const upsellValue = offerList.reduce((sum, offerId) => sum + (offerPriceInr[offerId] ?? 499), 0);
-
-      pixelEvents.purchase(upsellValue, `upsell-${offers}`, `Upsell: ${offers}`, sessionId);
-      localStorage.setItem(dedupeKey, "true");
-    }
-  }, [searchParams]);
+  // Purchase events are emitted only from verified payment completion,
+  // never from editable upsell_success/offers/session_id query parameters.
 
   const handleSignUp = async () => {
     setAccountAlreadyExists(false);

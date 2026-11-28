@@ -7,6 +7,9 @@ declare global {
   }
 }
 
+const pendingPurchases = new Set<string>();
+const sentPurchases = new Set<string>();
+
 type PixelEventOptions = {
   eventId?: string;
 };
@@ -33,14 +36,37 @@ export const trackPixelEvent = (
 ) => {
   if (typeof window === "undefined") return;
 
+  // Purchases must retain the verified order ID, never a generated event ID.
+  const isPurchase = eventName === "Purchase";
+  const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
+  if (isPurchase && (!options.eventId?.trim() || !pixelId ||
+      !["astrorekha.com", "www.astrorekha.com"].includes(window.location?.hostname))) return;
   const eventId = options.eventId || createEventId(eventName);
+  const key = `astrorekha_meta_purchase_v1:${pixelId}:${eventId}`;
+  const wasSent = () => {
+    if (sentPurchases.has(key)) return true;
+    try { return window.localStorage.getItem(key) === "sent"; } catch { return false; }
+  };
+  if (isPurchase && (pendingPurchases.has(key) || wasSent())) return;
+  if (isPurchase) pendingPurchases.add(key);
 
   const fire = (attempt: number) => {
+    if (isPurchase && wasSent()) { pendingPurchases.delete(key); return; }
     if (window.fbq) {
-      window.fbq("track", eventName, params, { eventID: eventId });
+      try {
+        if (isPurchase) {
+          window.fbq("trackSingle", pixelId, eventName, params, { eventID: eventId });
+          sentPurchases.add(key);
+          try { window.localStorage.setItem(key, "sent"); } catch { /* In-memory guard still applies. */ }
+        } else window.fbq("track", eventName, params, { eventID: eventId });
+      } catch {
+        // A blocked SDK must not break payment completion, including delayed calls.
+        console.warn(`[Meta Pixel] unable to queue event: ${eventName}`);
+      } finally { if (isPurchase) pendingPurchases.delete(key); }
     } else if (attempt < 10) {
       setTimeout(() => fire(attempt + 1), 500);
     } else {
+      if (isPurchase) pendingPurchases.delete(key);
       console.warn(`[Meta Pixel] fbq never loaded, dropped event: ${eventName}`);
     }
   };

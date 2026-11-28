@@ -6,6 +6,8 @@ export type PayUStatus = {
   bundleId?: string | null;
   userId?: string | null;
   amount?: number;
+  purchaseEventId?: string;
+  paidAt?: string | null;
   checkoutUrl?: string;
 };
 

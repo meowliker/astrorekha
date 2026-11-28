@@ -30,17 +30,6 @@ const progressSteps = [
 
 const PENDING_PAYMENT_KEY = "astrorekha_pending_payu_payment";
 
-function appendUpsellTxnId(txnId: string) {
-  const existing = localStorage
-    .getItem("astrorekha_upsell_txn_ids")
-    ?.split(",")
-    .map((value) => value.trim())
-    .filter(Boolean) || [];
-  if (!existing.includes(txnId)) {
-    localStorage.setItem("astrorekha_upsell_txn_ids", [...existing, txnId].join(","));
-  }
-}
-
 function savePendingPayUPayment(payment: {
   txnid: string;
   type: string;
@@ -258,15 +247,9 @@ function BundleUpsellContent() {
         const selectedPlan = localStorage.getItem("astrorekha_selected_plan") || "palm-birth-sketch";
         localStorage.setItem("astrorekha_bundle_id", selectedPlan);
         
-        // Track Purchase pixel
-        const planPrices: Record<string, number> = {
-          "palm-reading": 1163,
-          "palm-birth": 1578,
-          "palm-birth-compat": 3158,
-          "palm-birth-sketch": 3158,
-        };
-        pixelEvents.purchase(planPrices[selectedPlan] || 1578, selectedPlan, selectedPlan, sessionId);
-        
+        // Legacy URL parameters are not proof of payment. Verified checkout
+        // tracking is owned by the payment-status page and server fulfilment.
+
         // Fulfill the checkout to unlock features
         fulfillCheckout(selectedPlan);
       }
@@ -347,11 +330,9 @@ function BundleUpsellContent() {
         }
 
         const completeUpsellCheckout = () => {
-          localStorage.removeItem(PENDING_PAYMENT_KEY);
-          appendUpsellTxnId(data.txnId);
-          pixelEvents.purchase(selectedOfferPrice, `upsell-${selectedOfferIds}`, selectedOfferLabel, data.txnId);
           setIsProcessing(false);
-          router.push("/onboarding/step-19");
+          // Re-read the verified amount/status and emit from the shared completion path.
+          router.push(`/payment/processing?txnid=${encodeURIComponent(data.txnId)}`);
         };
 
         const recoverAmbiguousPayment = async () => {

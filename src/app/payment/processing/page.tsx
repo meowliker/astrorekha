@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Clock3, Loader2, XCircle } from "lucide-react";
 import { watchPayUPayment, type PayUStatus } from "@/lib/payu-checkout-recovery";
 import { useUserStore } from "@/lib/user-store";
-import { pixelEvents } from "@/lib/pixel-events";
+import { trackVerifiedPaymentPurchase } from "@/lib/verified-payment-pixel";
 import { Button } from "@/components/ui/button";
 import { discoverBundleRetryPath } from "@/lib/discover-bundle-checkout";
 import { validShiprocketCheckoutPath } from "@/lib/shiprocket-checkout-recovery";
@@ -130,9 +130,7 @@ function PaymentProcessingContent() {
           clearPendingPayment(txnid);
           // Analytics must not prevent the customer from reaching their purchase.
           try {
-            if (typeof data.amount === "number" && data.amount > 0) {
-              pixelEvents.purchase(data.amount, bundleId || paymentType, bundleId || paymentType, txnid);
-            }
+            trackVerifiedPaymentPurchase(data, bundleId || paymentType);
           } catch { /* Server purchase tracking has its own durable retry. */ }
           setStatusText("Payment confirmed. Opening your next step...");
           const destination = resolveReturnTo(data, pending);
