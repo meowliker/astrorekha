@@ -32,6 +32,7 @@ const db = { from(table) {
 } };
 const load = Module._load;
 Module._load = function (id, parent, isMain) {
+  if (id === '@/lib/chat-account-context') return { loadChatAccountContext: async (id) => { state.contextUser = id; return state.savedContext || null; } };
   if (id === '@/lib/anthropic') return { anthropic: { messages: { create: async input => {
     state.calls.push(input);
     if (state.aiFails) throw Error('Mock AI unavailable');
@@ -81,6 +82,19 @@ async function main() {
   assert.equal(state.logs.length, 1);
   assert.match(assertPrompts(), /Sun Sign: Aquarius/);
   assert.ok(!state.calls[0].system.includes(WESTERN_REPORT_INSTRUCTIONS));
+
+  reset({ savedContext: 'Birth Date: 4 November 1989; saved palm reading: clear heart line' });
+  await request({ userProfile: { birthDate: '11 April 1989' }, palmReading: { wrong: 'browser data' } });
+  assert.match(assertPrompts(), /4 November 1989/);
+  assert.ok(!assertPrompts().includes('11 April 1989'));
+  assert.equal(state.contextUser, 'user');
+  reset();
+  assert.equal((await request({ userId: 'another-user' })).status, 403);
+  assert.equal(state.calls.length, 0);
+  assert.equal(state.contextUser, undefined);
+  reset({ session: null });
+  await request();
+  assert.equal(state.contextUser, undefined);
 
   reset({ market: 'US' });
   assert.equal((await request({ userProfile: { sunSign: 'Aquarius' } })).status, 200);

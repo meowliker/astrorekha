@@ -1,6 +1,7 @@
 import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import {activeUsChatPass} from '@/lib/customer-market';
 import {reportSessionUser} from '@/lib/report-session';
+import { loadChatAccountContext } from "@/lib/chat-account-context";
 
 import type { ChatReadingContext } from "@/lib/astrology-context-types";
 import { anthropic } from "@/lib/anthropic";
@@ -459,7 +460,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const { message, userId: requestUserId, userProfile, palmImageBase64, palmReading, natalChart, context } = await request.json();
-    userId = requestUserId || null;
+    const accountId = reportSessionUser(request);
+    if (accountId && requestUserId && accountId !== requestUserId) {
+      return NextResponse.json({ error: "account_mismatch" }, { status: 403 });
+    }
+    userId = accountId || requestUserId || null;
 
     if (!message) {
       return NextResponse.json(
@@ -493,9 +498,10 @@ export async function POST(request: NextRequest) {
     const western = userId && reportSessionUser(request) === userId && await customerMarket(userId) === "US";
     const westernResult = western ? await loadWesternAccountChart(userId!).catch(() => null) : null;
     const palmContext = buildUserContext(null, {palm: palmReading?.palm_analysis || palmReading?.palm || palmReading || {}}).split("=== PALM ANALYSIS ===")[1] || "No palm analysis available.";
+    const savedContext = accountId ? await loadChatAccountContext(accountId, Boolean(western)) : null;
     const structuredContext = western
-      ? `Authoritative Western natal chart: ${westernResult ? JSON.stringify(westernResult.data) : "Unavailable. Ask the user to complete saved birth details; never substitute old signs."}\n=== PALM ANALYSIS ===${palmContext}`
-      : buildUserContext(userProfile, mergedData);
+      ? `Authoritative Western natal chart: ${westernResult ? JSON.stringify(westernResult.data) : "Unavailable. Ask the user to complete saved birth details; never substitute old signs."}\n${savedContext || `=== PALM ANALYSIS ===${palmContext}`}`
+      : savedContext || buildUserContext(userProfile, mergedData);
 
     const careerDirective = isCareerIntent(String(message || ""))
       ? `\n\n=== CAREER RESPONSE RULE (MANDATORY FOR THIS MESSAGE) ===
@@ -548,6 +554,7 @@ If the user's question is about job/career/profession:
         hasPalmReading: !!palmReading,
         hasNatalChart: !!natalChart,
         hasPalmImage: !!palmImageBase64,
+        savedAccountContext: !!savedContext,
         careerIntent: isCareerIntent(String(message || "")),
       },
     });

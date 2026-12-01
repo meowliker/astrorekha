@@ -117,6 +117,14 @@ export function getBirthDateIso(input: Pick<BirthDetailsInput, "birthMonth" | "b
   return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
+/** Never pass an ambiguous numeric month/day string to a reader or a model. */
+export function formatBirthDate(input: Pick<BirthDetailsInput, "birthMonth" | "birthDay" | "birthYear">): string | null {
+  const parts = getBirthDateParts(input);
+  if (!parts) return null;
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(parts.year, parts.month - 1, parts.day)));
+}
+
 export function getBirthTime24(input: Pick<BirthDetailsInput, "birthHour" | "birthMinute" | "birthPeriod" | "knowsBirthTime">): string | null {
   if (input.knowsBirthTime === false) return null;
 

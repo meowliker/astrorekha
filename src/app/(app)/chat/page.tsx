@@ -1,5 +1,6 @@
 "use client";
 import { sessionHints } from "@/lib/session-storage";
+import { formatBirthDate } from "@/lib/birth-details";
 import {accountWesternSigns} from "@/lib/account-zodiac-client";
 import type { CheckoutWidgetWindow, PayUBoltResponse, RazorpaySuccess } from "@/lib/checkout-widget-types";
 
@@ -835,7 +836,7 @@ export default function ChatPage() {
       // Build user profile for personalized responses
       const userProfile = {
         gender,
-        birthDate: `${birthMonth} ${birthDay}, ${birthYear}`,
+        birthDate: formatBirthDate({ birthMonth, birthDay, birthYear }) || undefined,
         birthTime: birthHour && birthPeriod ? `${birthHour}:${birthMinute} ${birthPeriod}` : null,
         birthPlace,
         relationshipStatus,
