@@ -1,3 +1,4 @@
+import { getMetaAccountWindowForRequest } from "./meta-ad-accounts";
 import { profitAdScope } from "./meta-ad-scope";
 import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -15,9 +16,11 @@ export async function readSoulmateProfitLedger(db: SupabaseClient, start: string
   ]);
   if (saved.error) throw new Error("Unable to read saved Soulmate profit rows.");
   const rows: SoulmateProfitRow[] = (saved.data || []).map((row) => {
+    const covered = settings.accounts.some(account => getMetaAccountWindowForRequest(account, row.date, row.date));
     const stale = row.config_revision !== settings.revision || row.data.adScope !== profitAdScope(settings.accounts);
     // Old account-wide numbers must not appear as campaign-only costs/profit.
-    return { ...row.data, ...(stale ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
+    return { ...row.data, ...((stale || !covered) ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
+      spendUnavailableReason: covered ? undefined : "No configured Meta ad account covers this reporting day.",
       balance: null, balanceCapturedAt: null, syncedAt: row.synced_at, stale };
   });
   const dates = new Set(rows.map((row) => row.date));
@@ -80,14 +83,16 @@ export async function syncSoulmateProfitLedger(db: SupabaseClient, start: string
     refunds.forEach((r) => allRefunds.set(r.event_id, r));
     const rows = soulmateProfitRows(start, end, receipts).map((row) => {
       const accounts = spend.filter((a) => a.date === row.date);
+      const covered = settings.accounts.some(account => getMetaAccountWindowForRequest(account, row.date, row.date));
       const dayRefunds = [...allRefunds.values()].filter((r) => r.date === row.date);
       const refund = dayRefunds.reduce((total, r) => total + r.amount_paise, 0);
       const salesGst = row.salesGst - dayRefunds.reduce((total, r) => total + r.gst_paise, 0);
       const revenue = row.received - refund;
-      const adsUsd = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsUsd, 0) : null;
-      const adsInr = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsInr, 0) : null;
-      const adGst = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adGst, 0) : null;
+      const adsUsd = covered ? accounts.reduce((sum, a) => sum + a.adsUsd, 0) : null;
+      const adsInr = covered ? accounts.reduce((sum, a) => sum + a.adsInr, 0) : null;
+      const adGst = covered ? accounts.reduce((sum, a) => sum + a.adGst, 0) : null;
       return { ...row, refund, salesGst, revenue, adsUsd, adsInr, adGst, balance: null, accounts, exchangeRate: rate,
+        spendUnavailableReason: covered ? undefined : "No configured Meta ad account covers this reporting day.",
         adScope: profitAdScope(settings.accounts), balanceCapturedAt: null,
         profit: adsInr === null || adGst === null ? null : revenue - salesGst - adsInr - adGst,
         roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null };

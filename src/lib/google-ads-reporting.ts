@@ -154,7 +154,7 @@ function campaignRow(row: Row, customer: Snapshot['customer']): TrackingCampaign
     spend: 0, spendInr: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0, landingPageViews: 0, addToCarts: 0, checkouts: 0, metaPurchases: 0, metaPurchaseValue: 0, leads: 0,
     metaPurchaseWindowAligned: false, orders: 0, grossRevenue: 0, refunds: 0, refundAmount: 0, revenue: 0, utmSources: [], utmMediums: [], utmTerms: [], utmContents: [], attribution: 'none', adBreakdown: [] };
 }
-export function aggregateGoogleSnapshot(data: Snapshot, funnel: AcquisitionFunnel, start: string, end: string, mode: TrackingDayMode, rate: number, accountDay = false): GoogleAccountReport {
+export function aggregateGoogleSnapshot(data: Snapshot, funnel: AcquisitionFunnel, start: string, end: string, mode: TrackingDayMode, rate: number, accountDay = false, includedFunnels: AcquisitionFunnel[] = [funnel]): GoogleAccountReport {
   const { customer } = data;
   const targetCurrency = funnel.startsWith('us-') ? 'USD' : 'INR';
   const factor = customer.currencyCode === targetCurrency ? 1 : customer.currencyCode === 'USD' && targetCurrency === 'INR' ? rate : customer.currencyCode === 'INR' && targetCurrency === 'USD' ? 1 / rate : NaN;
@@ -175,10 +175,14 @@ export function aggregateGoogleSnapshot(data: Snapshot, funnel: AcquisitionFunne
     if (!hours.length) throw new Error('Google account calendar day is unavailable.');
     return { date, start: Math.min(...hours), end: Math.max(...hours) + HOUR };
   });
+  const destinationFor = (url: string) => {
+    const destination = googleDestination(url);
+    return destination && includedFunnels.includes(destination) ? funnel : destination;
+  };
   const current = new Map<string, Set<AcquisitionFunnel | null>>();
-  for (const row of data.destinations) for (const url of row.adGroupAd?.ad.finalUrls || []) { const id = row.campaign!.id; const set = current.get(id) || new Set(); set.add(googleDestination(url)); current.set(id, set); }
+  for (const row of data.destinations) for (const url of row.adGroupAd?.ad.finalUrls || []) { const id = row.campaign!.id; const set = current.get(id) || new Set(); set.add(destinationFor(url)); current.set(id, set); }
   const landing = new Map<string, { funnels: Set<AcquisitionFunnel | null>; micros: number }>();
-  for (const row of data.landing) { const key = `${row.campaign!.id}:${row.segments!.date}`, value = landing.get(key) || { funnels: new Set(), micros: 0 }; value.funnels.add(googleDestination(row.landingPageView!.unexpandedFinalUrl)); value.micros += metric(row.metrics?.costMicros); landing.set(key, value); }
+  for (const row of data.landing) { const key = `${row.campaign!.id}:${row.segments!.date}`, value = landing.get(key) || { funnels: new Set(), micros: 0 }; value.funnels.add(destinationFor(row.landingPageView!.unexpandedFinalUrl)); value.micros += metric(row.metrics?.costMicros); landing.set(key, value); }
   const dailyCosts = new Map<string, number>();
   for (const row of data.hours) { const key = `${row.campaign!.id}:${row.segments!.date}`; dailyCosts.set(key, (dailyCosts.get(key) || 0) + metric(row.metrics?.costMicros)); }
   const rows = new Map<string, TrackingCampaign>();
@@ -196,7 +200,7 @@ export function aggregateGoogleSnapshot(data: Snapshot, funnel: AcquisitionFunne
     if (!overlaps.length) continue;
     const mapping = landing.get(`${id}:${date}`);
     const destinations = mapping?.funnels || current.get(id) || new Set([null]);
-    if (destinations.size === 1 && !destinations.has(null) && !destinations.has(funnel)) continue;
+    if (!destinations.has(null) && !destinations.has(funnel)) continue;
     const mapped = destinations.size === 1 && destinations.has(funnel) && (cost === 0 || !!mapping && mapping.micros === dailyCosts.get(`${id}:${date}`));
     if (!mapped) {
       if (cost > 0) {
@@ -258,9 +262,9 @@ export type GoogleAccountDaySpend = {
   }>;
 };
 
-export function aggregateGoogleAccountDays(data: Snapshot, funnel: AcquisitionFunnel, start: string, end: string, now = Date.now()): GoogleAccountDaySpend['accounts'][number] {
+export function aggregateGoogleAccountDays(data: Snapshot, funnel: AcquisitionFunnel, start: string, end: string, now = Date.now(), includedFunnels: AcquisitionFunnel[] = [funnel]): GoogleAccountDaySpend['accounts'][number] {
   // Native integer micros are authoritative here; no currency conversion is displayed.
-  const result = aggregateGoogleSnapshot(data, funnel, start, end, 'calendar_ist', 1, true);
+  const result = aggregateGoogleSnapshot(data, funnel, start, end, 'calendar_ist', 1, true, includedFunnels);
   const today = localParts(now, data.customer.timeZone).date;
   const rows = Object.entries(result.dailyCostMicros || {}).map(([date, micros]) => {
     const unavailable = result.unavailableDates?.includes(date) || (!!result.account.error && !result.unavailableDates?.length);
@@ -284,20 +288,12 @@ export function googleOrderCampaign(order: Attribution, campaigns: GoogleCampaig
 export function googleOrderAccount(order: Attribution, campaigns: GoogleCampaignAccount[]): string | null {
   return googleOrderCampaign(order, campaigns)?.accountId || null;
 }
+/** Coalesce only destinations owned by the same regional profit workspace before validation. */
+export function googleWorkspaceFunnels(accountId: string, funnel: AcquisitionFunnel): AcquisitionFunnel[] {
+  return accountId === '4870113996' && funnel === 'us-main' ? ['us-main', 'astrorekha'] : [funnel];
+}
 export function aggregateGoogleWorkspaceDays(raw: Snapshot, funnel: AcquisitionFunnel, start:string, end:string, now=Date.now()) {
-  // USA main reporting includes historical INR /discover sales acquired by Astro USA.
-  // Destination buckets are disjoint, so combine their spend once in the owning account.
-  const primary = aggregateGoogleAccountDays(raw,funnel,start,end,now);
-  if (funnel === 'us-main') {
-    const legacy = aggregateGoogleAccountDays(raw,'astrorekha',start,end,now);
-    primary.rows = primary.rows.map(row => {
-      const other = legacy.rows.find(item=>item.date===row.date)!;
-      const missing = row.costMicros===null ? row : other.costMicros===null ? other : null;
-      return missing ? {...missing} : {...row,costMicros:row.costMicros!+other.costMicros!};
-    });
-    primary.error ||= legacy.error;
-  }
-  return primary;
+  return aggregateGoogleAccountDays(raw,funnel,start,end,now,googleWorkspaceFunnels(raw.customer.id,funnel));
 }
 export async function readGoogleProfitContext(accountId:string, funnel:AcquisitionFunnel,start:string,end:string) {
   if (!(GOOGLE_ADS_CUSTOMERS as readonly string[]).includes(accountId)) throw new Error('Choose a configured Google account.');
@@ -365,9 +361,9 @@ export async function readConsolidatedGoogleContext(country: 'india' | 'us', sta
   validateGoogleRange(start, end);
   const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id => snapshot(id, shift(start, -1), shift(end, 2))));
   const raw = snapshots.find(item => item.customer.id === (country === 'india' ? '6752275511' : '4870113996'))!;
-  const funnels: AcquisitionFunnel[] = country === 'india' ? ['astrorekha', 'soulmate'] : ['us-main', 'us-soulmate', 'astrorekha'];
+  const funnels: AcquisitionFunnel[] = country === 'india' ? ['astrorekha', 'soulmate'] : ['us-main', 'us-soulmate'];
   return { accountId: raw.customer.id,
     campaigns: snapshots.flatMap(item => item.campaigns.map(row => ({id: row.campaign!.id, name: row.campaign!.name, accountId: item.customer.id}))),
-    reports: Object.fromEntries(funnels.map(funnel => [funnel, aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate, true)])),
+    reports: Object.fromEntries(funnels.map(funnel => [funnel, aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate, true, googleWorkspaceFunnels(raw.customer.id,funnel))])),
     fetchedAt: raw.fetchedAt };
 }

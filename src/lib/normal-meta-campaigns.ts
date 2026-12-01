@@ -14,7 +14,7 @@ export function normalCampaignFilter(credential: NormalMetaCredential) {
   return JSON.stringify([{field: 'campaign.id', operator: 'IN', value: credential.campaignIds}]);
 }
 /** Resolve once for all normal-funnel readers; never fall back to whole-account spend. */
-export async function scopeNormalMetaCredentials(db: SupabaseClient, credentials: MetaAccountCredential[]): Promise<NormalMetaCredential[]> {
+export async function scopeNormalMetaCredentials(db: SupabaseClient, credentials: MetaAccountCredential[], onUnavailable?: (account: MetaAccountCredential) => void): Promise<NormalMetaCredential[]> {
   if (!credentials.length) return [];
   const assignments = await Promise.all(otherWorkspaces.map(async table => {
     const {data, error} = await db.from(table).select('accounts').eq('id', true).single();
@@ -22,17 +22,23 @@ export async function scopeNormalMetaCredentials(db: SupabaseClient, credentials
     for (const account of data.accounts) if (!Array.isArray(account.campaignIds) || !account.campaignIds.every((id: unknown) => typeof id === 'string' && /^\d+$/.test(id))) throw new Error('Invalid funnel campaign assignments.');
     return data.accounts as {accountId: string; campaignIds: string[]}[];
   }));
-  const scoped = await Promise.all(credentials.map(async credential => ({...credential,
-    campaignIds: normalCampaignIds(credential.accountId, await listSoulmateCampaigns(credential), assignments),
-  })));
-  return scoped.filter(c => c.campaignIds.length > 0);
+  const scoped = await Promise.all(credentials.map(async credential => {
+    try {
+      return {...credential, campaignIds: normalCampaignIds(credential.accountId, await listSoulmateCampaigns(credential), assignments)};
+    } catch (error) {
+      if (!onUnavailable) throw error;
+      onUnavailable(credential);
+      return null;
+    }
+  }));
+  return scoped.filter((c): c is NormalMetaCredential => c !== null && c.campaignIds.length > 0);
 }
-export async function normalMetaCredentials(db: SupabaseClient, range?: MetaAdAccountCredentialRange, accountId?: string) {
+export async function normalMetaCredentials(db: SupabaseClient, range?: MetaAdAccountCredentialRange, accountId?: string, onUnavailable?: (account: MetaAccountCredential) => void) {
   const {data, error} = await db.from('settings').select('value').eq('key', 'meta_ad_accounts').maybeSingle();
   if (error || !data) throw new Error('Unable to verify normal funnel ad accounts. Please retry.');
   const settings = normalizeMetaAdAccountsSettings(data.value);
   const credentials = getMetaAccountCredentialsFromSettings(settings, range);
-  return scopeNormalMetaCredentials(db, accountId ? credentials.filter(account => account.accountId === accountId) : credentials);
+  return scopeNormalMetaCredentials(db, accountId ? credentials.filter(account => account.accountId === accountId) : credentials, onUnavailable);
 }
 
 export async function assertNormalMetaObject(credential: NormalMetaCredential, level: 'campaign' | 'adset', id: string) {

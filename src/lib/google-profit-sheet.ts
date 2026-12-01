@@ -10,7 +10,7 @@ import { retainVerifiedGoogleProfit } from './google-profit-retention';
 import { googleProfitRegion } from './google-profit-region';
 
 export function googleProfitCacheKey(funnel: string, account: string, start: string, end: string, rate: string | null) {
-  return createHash('sha256').update(JSON.stringify(['google-region-profit-v4', funnel, account, start, end, rate || 'auto'])).digest('hex');
+  return createHash('sha256').update(JSON.stringify(['google-region-profit-v5', funnel, account, start, end, rate || 'auto'])).digest('hex');
 }
 
 /** Keep each workspace's existing financial formula; only the account and day boundaries change. */

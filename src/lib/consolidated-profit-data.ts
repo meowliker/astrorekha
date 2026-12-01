@@ -56,9 +56,15 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
       let metaError = false;
       let scopeKey = '';
       let selectionValid = false;
+      const scopedCredentials: MetaAccountCredential[] = [];
       if (source === 'meta') {
         try {
-          const credentials = await credentialsFor[funnel](db,range);
+          const unavailable: MetaAccountCredential[] = [];
+          const credentials = funnel === 'astrorekha'
+            ? await normalMetaCredentials(db,range,undefined,account=>unavailable.push(account))
+            : await credentialsFor[funnel](db,range);
+          scopedCredentials.push(...credentials,...unavailable);
+          for (const account of unavailable) meta.push({account:{id:account.accountId,name:account.label || account.accountId,currency:'INR',timezone:null,error:'Historical account access unavailable'},campaigns:[],dailySpendInr:{},hourlySpendInr:{},warnings:[]});
           scopeKey = createHash('sha256').update(JSON.stringify(credentials.map(account=>({accountId:account.accountId,campaignIds:account.campaignIds,adIds:account.adIds,startDate:account.startDate,startTime:account.startTime,endDate:account.endDate,endTime:account.endTime})))).digest('hex');
           for (const credential of credentials) {
             balanceSources.set(credential.accountId,[...(balanceSources.get(credential.accountId)||[]),{key:`${funnel}:meta`,credential}]);
@@ -68,23 +74,27 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             selectionValid = true;
             meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode) : usMeta(credential,{start,end},1,mode,timezone)));
           }
-          metaError = meta.some(item=>Boolean(item.account.error) || !(country==='us' ? ['USD'] : ['USD','INR']).includes(item.account.currency));
         } catch { metaError = true; }
       }
       for (const day of finance) {
         let nativeDay = day;
         if (legacy) nativeDay = usGoogleFinanceDay(day,legacy.find(row=>row.date===day.date) || emptyDay(day.date),rate);
         let spend: number | null = null, indianSpend: number | null = null;
-        if (source === 'meta' && !metaError) {
-          spend = meta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.total || 0),0);
-          indianSpend = meta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.indian || 0),0);
+        const dayWindow = googleAccountDayWindow(day.date,timezone);
+        const dayCredentials = scopedCredentials.filter(credential => {
+          const window = getMetaAccountWindowForRequest(credential,shift(day.date,-1),shift(day.date,1),'calendar_ist');
+          return window && window.startMillis < dayWindow.end && window.endMillis > dayWindow.start;
+        });
+        const covered = country !== 'us' || dayCredentials.length > 0;
+        const dayAccounts = new Set(dayCredentials.map(credential=>credential.accountId));
+        const dayMeta = meta.filter(item=>dayAccounts.has(item.account.id));
+        const dayMetaError = metaError || dayMeta.some(item=>Boolean(item.account.error) || !(country==='us' ? ['USD'] : ['USD','INR']).includes(item.account.currency));
+        if (source === 'meta' && !dayMetaError && covered) {
+          spend = dayMeta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.total || 0),0);
+          indianSpend = dayMeta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.indian || 0),0);
         } else if (source === 'google') {
           const current = googleDay(google.reports[funnel],day.date);
           spend = current?.total ?? null; indianSpend=current?.indian ?? null;
-          if (legacy) {
-            const old = googleDay(google.reports.astrorekha,day.date);
-            spend = spend===null || !old ? null : spend+old.total/rate;
-          }
         }
         const accountAmounts = (amount:number|null) => ({
           adsUsd:amount===null?null:roundMoney(currency==='USD'?amount:amount/rate),
@@ -92,7 +102,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
         });
         const accounts: AccountSpend[] = source==='google'
           ? [{id:google.accountId,name:country==='india'?'Astro India':'Astro USA',...accountAmounts(spend)}]
-          : meta.map(item=>({id:item.account.id,name:item.account.name,...accountAmounts(item.account.error || !(country==='us'?['USD']:['USD','INR']).includes(item.account.currency)?null:item.dailySpendInr[day.date]?.total || 0)}));
+          : !covered ? [] : dayMeta.map(item=>({id:item.account.id,name:item.account.name,...accountAmounts(item.account.error || !(country==='us'?['USD']:['USD','INR']).includes(item.account.currency)?null:item.dailySpendInr[day.date]?.total || 0)}));
         // Allocate only rounding pennies so the displayed account amounts reconcile to the source total.
         for(const metric of ['adsUsd','adsInr'] as const) {
           const target=accountAmounts(spend)[metric];
@@ -113,11 +123,11 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
         parts.get(day.date)!.push({key:`${funnel}:${source}`,label:`${labels[funnel]} · ${source==='meta'?'Meta / other sources':'Google Ads'}`,
           accounts,
           scopeKey:source==='meta'?scopeKey:`${google.accountId}:${funnel}`,
-          retainAllowed:source==='meta'?selectionValid:google.reports[funnel].unavailableReasons?.[day.date]==='updating',
+          retainAllowed:source==='meta'?selectionValid&&covered:google.reports[funnel].unavailableReasons?.[day.date]==='updating',
           fetchedAt:source==='google'?google.fetchedAt:new Date().toISOString(),approximate,
           salesTax:funnel==='astrorekha'?calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,0).gst:nativeDay.salesTax/100,
           adTax:gst===null?null:roundMoney(gst-(funnel==='astrorekha'?calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,0).gst:nativeDay.salesTax/100)),
-          note: source==='meta' ? 'Includes direct and organic sales assigned to this workspace. Spend uses its selected Meta campaigns.' : `${country==='india'?'Astro India':'Astro USA'} only.${legacy?' Includes historical INR /discover purchases, converted to USD.':''}`,
+          note: source==='meta' ? (covered ? 'Includes direct and organic sales assigned to this workspace. Spend uses its selected Meta campaigns.' : 'Sales are included; no configured Meta ad account covers this reporting day. Spend and profit are unavailable.') : `${country==='india'?'Astro India':'Astro USA'} only.${legacy?' Includes historical INR /discover purchases, converted to USD.':''}`,
           values:financialValues({received:nativeDay.received/100,refund:unknownRefund?null:nativeDay.refund/100,
             orders:nativeDay.orders,bundles:nativeDay.bundleOrders,adsUsd:spend===null?null:currency==='USD'?roundMoney(spend):roundMoney(spend/rate),
             adsInr:spend===null?null:currency==='INR'?roundMoney(spend):roundMoney(spend*rate),gst:gst===null?null:roundMoney(gst)},currency)});

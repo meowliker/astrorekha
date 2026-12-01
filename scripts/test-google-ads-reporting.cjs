@@ -166,3 +166,21 @@ test('USA regional main sheet combines disjoint legacy and USD destinations once
  native.landing[0].metrics.costMicros='1';raw.landing[1].metrics.costMicros='1';
  assert.equal(aggregateGoogleWorkspaceDays(raw,'us-main','2026-11-12','2026-11-12').rows[0].costMicros,null);
 });
+
+test('a same-day change from /discover to /us/discover stays exact in the USA workspace',()=>{
+ const {aggregateGoogleWorkspaceDays,googleWorkspaceFunnels}=require('../src/lib/google-ads-reporting');
+ const raw=snapshot({cost:5000000,landingCost:2000000});
+ raw.landing.push({...raw.landing[0],landingPageView:{unexpandedFinalUrl:'https://astrorekha.com/us/discover'},metrics:{costMicros:'3000000'}});
+ raw.destinations[0].adGroupAd.ad.finalUrls=['https://astrorekha.com/us/discover'];
+ const us=aggregateGoogleWorkspaceDays(raw,'us-main','2026-11-12','2026-11-12');
+ assert.equal(us.rows[0].costMicros,5000000);assert.equal(us.error,undefined);
+ const consolidated=aggregateGoogleSnapshot(raw,'us-main','2026-11-12','2026-11-12','calendar_ist',90,true,googleWorkspaceFunnels(raw.customer.id,'us-main'));
+ assert.equal(consolidated.dailySpendInr['2026-11-12'].total,5);assert.equal(consolidated.campaigns.length,1);
+ const soul=aggregateGoogleWorkspaceDays(raw,'us-soulmate','2026-11-12','2026-11-12');
+ assert.equal(soul.rows[0].costMicros,0);assert.equal(soul.error,undefined);
+ raw.landing[1].landingPageView.unexpandedFinalUrl='https://astrorekha.com/us/soulmate/discover';
+ assert.equal(aggregateGoogleWorkspaceDays(raw,'us-main','2026-11-12','2026-11-12').rows[0].costMicros,null);
+ assert.equal(aggregateGoogleWorkspaceDays(raw,'us-soulmate','2026-11-12','2026-11-12').rows[0].costMicros,null);
+ raw.landing[1].landingPageView.unexpandedFinalUrl='https://unknown.example/product';
+ assert.equal(aggregateGoogleWorkspaceDays(raw,'us-main','2026-11-12','2026-11-12').rows[0].costMicros,null);
+});

@@ -20,3 +20,11 @@ test('normal workspace cannot read or edit a reserved campaign or its ad set',as
  const c={...cred,campaignIds:['111111']};let calls=0;global.fetch=async u=>{calls++;return Response.json({id:new URL(u).pathname.split('/').pop(),account_id:'123456',campaign_id:'222222'})};
  await assert.rejects(assertNormalMetaObject(c,'campaign','222222'),/unavailable/);assert.equal(calls,0);await assert.rejects(assertNormalMetaObject(c,'adset','999999'),/unavailable/);
 });
+test('an explicit partial read returns inaccessible account windows without widening campaign scope',async()=>{
+ const failed={...cred,accountId:'777777',accessToken:'failed-partial-fixture',endDate:'2026-10-20'};
+ const good={...cred,accountId:'888888',accessToken:'good-partial-fixture'};
+ global.fetch=async input=>{if(new URL(input).pathname.includes('777777'))throw Error('Access denied');return Response.json({data:[{id:'999999',name:'Main'}]})};
+ const unavailable=[];const scoped=await scopeNormalMetaCredentials(db(),[failed,good],account=>unavailable.push(account));
+ assert.deepEqual(unavailable,[failed]);assert.equal(scoped.length,1);assert.equal(scoped[0].accountId,'888888');assert.deepEqual(scoped[0].campaignIds,['999999']);
+ await assert.rejects(scopeNormalMetaCredentials(db(true),[good],()=>{}),/assignments/);
+});
