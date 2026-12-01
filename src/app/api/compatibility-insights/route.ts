@@ -121,7 +121,7 @@ Generate a JSON response with the following structure (respond ONLY with valid J
       },
     });
 
-    const responseText = message.content[0].type === "text" ? message.content[0].text : "";
+    const responseText = message.content.filter((block) => block.type === "text").map((block) => block.type === "text" ? block.text : "").join("\n");
     
     // Parse JSON response
     let insights;
