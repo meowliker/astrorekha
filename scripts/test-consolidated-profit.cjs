@@ -83,3 +83,9 @@ test('account spend groups aggregate by account within each source and follow re
  b.accounts[0].adsInr=null;
  assert.equal(totalRows(rows,'INR').contributions[0].accounts[0].adsInr,null);
 });
+test('current Meta daily totals need no hourly split when all elapsed time fits New York today',()=>{
+ const base={start:'2026-11-30',end:'2026-12-01',timezone:'America/New_York',accountTimezone:'America/Costa_Rica',accountWindow:{startMillis:Date.parse('2026-11-26T06:00:00Z'),endMillis:Date.parse('2026-12-03T06:00:00Z')},daily:[{campaign_id:'a',date_start:'2026-12-01',spend:'6.36'}],hourly:[],now:Date.parse('2026-12-01T06:45:00Z')};
+ const r=metaSpendForCalendarDays(base);assert.equal(r['2026-12-01'].total,6.36);assert.equal(r['2026-11-30'].total,0);
+ assert.throws(()=>metaSpendForCalendarDays({...base,now:Date.parse('2026-12-02T06:00:00Z')}),/Missing Meta hourly/);
+ assert.throws(()=>metaSpendForCalendarDays({...base,accountWindow:{...base.accountWindow,startMillis:Date.parse('2026-12-01T06:30:00Z')}}),/Missing Meta hourly/);
+});

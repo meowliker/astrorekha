@@ -22,7 +22,10 @@ export function metaSpendForCalendarDays(input: {
   for(const row of input.daily) {
     if(!row.date_start)throw new Error('Missing Meta date.');
     const day=googleAccountDayWindow(row.date_start,input.accountTimezone);
-    const window=windows.find(w=>day.start>=w.start&&day.end<=w.end&&day.start>=input.accountWindow.startMillis&&day.end<=input.accountWindow.endMillis);
+    // Today's authoritative daily total covers only elapsed time. It can be used
+    // without waiting for hourly rows when that whole elapsed interval fits.
+    const reportedEnd=Math.min(day.end,input.now);
+    const window=windows.find(w=>day.start>=w.start&&reportedEnd<=w.end&&day.start>=input.accountWindow.startMillis&&reportedEnd<=input.accountWindow.endMillis);
     if(window) {result[window.date].total+=value(row);applied.add(key(row));}
     else if(value(row)>0&&windows.some(w=>day.start<w.end&&day.end>w.start)&&!input.hourly.some(h=>key(h)===key(row)))throw new Error('Missing Meta hourly spend for calendar conversion.');
   }
