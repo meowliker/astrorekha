@@ -40,6 +40,7 @@ global.fetch=()=>{throw Error('Unexpected live network request')};
  const {POST}=require('../src/app/api/compatibility-insights/route');const {NextRequest}=require('next/server');
  const response=await POST(new NextRequest('https://example.test/api/compatibility-insights',{method:'POST',body:JSON.stringify({sign1:'Aries',sign2:'Leo',scores:{},aspects:{}})}));
  assert.equal(response.status,200);assert.equal((await response.json()).data.matchLevel,'Good match');
+ assert.ok(requests.at(-1).max_tokens>=4096,'Full compatibility schema needs adequate output space');
  const helpers=require('../src/lib/anthropic');await helpers.generatePalmReading({});await helpers.generateDailyHoroscope('Aries');
  console.log(`PASS: ${calls} generation calls use shared supported settings; ten report sections, incomplete-output rejection, thinking-block compatibility parsing and helpers verified.`);
 })().catch(e=>{console.error(e);process.exitCode=1});

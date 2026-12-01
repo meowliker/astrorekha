@@ -99,7 +99,7 @@ Generate a JSON response with the following structure (respond ONLY with valid J
 
     const message = await anthropic.messages.create({
       ...CLAUDE_GENERATION_OPTIONS,
-      max_tokens: 1500,
+      max_tokens: 4096,
       messages: [
         {
           role: "user",
@@ -120,6 +120,10 @@ Generate a JSON response with the following structure (respond ONLY with valid J
         sign2,
       },
     });
+
+    if (message.stop_reason === "max_tokens") {
+      throw new Error("Compatibility report exceeded its output budget");
+    }
 
     const responseText = message.content.filter((block) => block.type === "text").map((block) => block.type === "text" ? block.text : "").join("\n");
     
