@@ -1,3 +1,4 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
 import type { BirthChartData } from "@/lib/birth-chart-data";
@@ -9,7 +10,7 @@ import type { FuturePartnerReportData } from "@/lib/future-partner-report-data";
 export type { FuturePartnerReportData } from "@/lib/future-partner-report-data";
 
 const PARTNER_REPORT_MAX_RETRIES = 4;
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));

@@ -1,6 +1,7 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 /**
  * Palm Vision - Claude Vision API Integration
- * Analyzes palm images using Claude claude-sonnet-4-5-20250929 model
+ * Analyzes palm images using the configured Claude model
  */
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -13,7 +14,7 @@ const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
 
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 
 export type MediaType = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 

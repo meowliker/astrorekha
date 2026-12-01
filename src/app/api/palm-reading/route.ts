@@ -1,3 +1,4 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 import { loadPaidReportProfile } from "@/lib/paid-report-profile";
 import { NextRequest, NextResponse } from "next/server";
 import { reportSessionUser } from "@/lib/report-session";
@@ -16,7 +17,7 @@ const anthropic = new Anthropic({
 
 export const maxDuration = 180;
 
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 
 const PALM_READING_PROMPT = `You are an expert palm reader and mystic with decades of experience analyzing palms. Analyze this palm image and provide a comprehensive reading.
 

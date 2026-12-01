@@ -1,3 +1,4 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 import Anthropic from "@anthropic-ai/sdk";
 import { logClaudeUsage } from "@/lib/ai-usage-logger";
 
@@ -7,7 +8,7 @@ export const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY!,
 });
 
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 
 // Helper function to generate palm reading insights
 export async function generatePalmReading(palmData: {

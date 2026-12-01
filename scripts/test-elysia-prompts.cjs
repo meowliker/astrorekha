@@ -66,7 +66,7 @@ function assertPrompts() {
   assert.ok(prompt.startsWith(prompts.system + '\n\n'));
   assert.ok(prompt.includes(prompts.interpretationRules));
   assert.ok(prompt.includes("=== THIS USER'S PERSONAL DATA ==="));
-  assert.equal(state.calls[0].model, 'claude-sonnet-4-5-20250929');
+  assert.equal(state.calls[0].model, 'claude-sonnet-5-5');
   assert.equal(state.calls[0].max_tokens, 1024);
   return prompt;
 }
@@ -122,6 +122,10 @@ async function main() {
   assert.equal(state.calls.length, 2);
   assert.ok(state.calls[1].system.startsWith(state.calls[0].system));
   assert.equal(state.logs[1].operation, 'reply_correction');
+
+  reset({ replies: ['   '] });
+  const emptyError = console.error; console.error = () => {};
+  try { assert.equal((await request()).status, 500); } finally { console.error = emptyError; }
 
   reset({ aiFails: true });
   const originalError = console.error;

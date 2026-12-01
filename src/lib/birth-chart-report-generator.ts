@@ -1,3 +1,4 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
 import type { BirthChartData } from "@/lib/birth-chart-data";
@@ -25,7 +26,7 @@ type UsageLogContext = {
   reportId?: string | null;
 };
 
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 
 const SYSTEM_PROMPT = `You are an expert Vedic astrologer writing a personalized birth chart report. Use authentic Jyotish principles. Write in warm, flowing second-person prose. No bullet points. Reference specific chart placements in every paragraph. Each section should be 2-3 paragraphs unless specified otherwise.`;
 

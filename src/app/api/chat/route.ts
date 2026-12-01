@@ -1,3 +1,4 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 import {activeUsChatPass} from '@/lib/customer-market';
 import {reportSessionUser} from '@/lib/report-session';
 
@@ -17,7 +18,7 @@ import {
   getChatUnlimitedRemainingSeconds,
 } from "@/lib/chat-unlimited-pass";
 
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 const { system: elysiaSystemPrompt, interpretationRules } = elysiaPrompts;
 const COINS_PER_QUESTION = 3;
 const SUCCESS_STATUSES = ["paid", "success", "captured"];
@@ -582,6 +583,7 @@ If the user's question is about job/career/profession:
       }
     }
     const { reply, followUpQuestions } = extractFollowUpQuestions(rawReply, String(message || ""));
+    if (!reply.trim()) throw new Error("Chat provider returned an empty reply");
 
     return NextResponse.json({
       reply,

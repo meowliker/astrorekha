@@ -1,3 +1,4 @@
+import { CLAUDE_MODEL } from "@/lib/ai-models";
 /**
  * Reading Generator - Claude API Integration
  * Combines natal chart + palm analysis + user context to generate personalized readings
@@ -14,7 +15,7 @@ const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
 
-const CLAUDE_MODEL = "claude-sonnet-4-5-20250929";
+
 
 export interface UserContext {
   age?: number | string;

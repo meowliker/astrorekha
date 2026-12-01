@@ -22,9 +22,11 @@ type ClaudeUsageLogInput = {
 type ModelPricing = {
   inputPerMillion: number;
   outputPerMillion: number;
+  cacheReadMultiplier?: number;
 };
 
 const MODEL_PRICING: Record<string, ModelPricing> = {
+  "claude-sonnet-5-5": { inputPerMillion: 2, outputPerMillion: 10, cacheReadMultiplier: 0.05 },
   "claude-sonnet-4-5-20250929": { inputPerMillion: 3, outputPerMillion: 15 },
   "claude-sonnet-4-20250514": { inputPerMillion: 3, outputPerMillion: 15 },
   "claude-haiku-4-5-20251001": { inputPerMillion: 1, outputPerMillion: 5 },
@@ -55,7 +57,7 @@ export function estimateClaudeCostUsd(model: string, usage?: UsageLike | null): 
   const inputCost = inputTokens * (pricing.inputPerMillion / 1_000_000);
   const outputCost = outputTokens * (pricing.outputPerMillion / 1_000_000);
   const cacheCreationCost = cacheCreationInputTokens * (pricing.inputPerMillion * 1.25 / 1_000_000);
-  const cacheReadCost = cacheReadInputTokens * (pricing.inputPerMillion * 0.1 / 1_000_000);
+  const cacheReadCost = cacheReadInputTokens * (pricing.inputPerMillion * (pricing.cacheReadMultiplier ?? 0.1) / 1_000_000);
 
   return Number((inputCost + outputCost + cacheCreationCost + cacheReadCost).toFixed(8));
 }

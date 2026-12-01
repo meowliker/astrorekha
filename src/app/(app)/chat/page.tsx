@@ -870,6 +870,10 @@ export default function ChatPage() {
         return;
       }
 
+      if (!response.ok || typeof data.reply !== "string" || !data.reply.trim()) {
+        throw new Error("Chat response unavailable");
+      }
+
       if (data.reply) {
         const assistantMessage: Message = {
           role: "assistant",

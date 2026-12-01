@@ -24,14 +24,6 @@ const BUNDLE_FEATURES: Record<string, string[]> = {
   ],
 };
 
-const BUNDLE_COIN_BONUS: Record<string, number> = {
-  "palm-reading": 15,
-  "palm-birth": 15,
-  "palm-birth-compat": 30,
-  "palm-birth-sketch": 30,
-  "palm-birth-sketch-aura-astro": 60,
-};
-
 const OFFER_ID_TO_FEATURE: Record<string, string> = {
   "2026-predictions": "prediction2026",
   "birth-chart": "birthChart",
@@ -131,22 +123,6 @@ function getFeatureList(row: PaymentRow): string[] {
   return mapped ? [mapped] : [];
 }
 
-function getCoinContribution(row: PaymentRow): number {
-  const type = (row.type || "").trim();
-  const bundleId = (row.bundle_id || "").trim();
-
-  if (type === "coins") {
-    const parsed = parseInt(String(row.coins || 0), 10);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-
-  if (type === "bundle" || type === "bundle_payment") {
-    return BUNDLE_COIN_BONUS[bundleId] || 0;
-  }
-
-  return 0;
-}
-
 function isBlank(value: unknown): boolean {
   return value === null || value === undefined || String(value).trim() === "" || String(value).trim() === "--";
 }
@@ -235,7 +211,6 @@ export async function reconcilePaidPaymentsForEmail({
     witchArchetypeReport: false,
     ...(userData?.unlocked_features || {}),
   };
-  let computedCoinsFromPayments = 0;
   let latestBundleId: string | null = userData?.bundle_purchased || null;
 
   const rowsSorted = [...rows].sort((a, b) => {
@@ -246,7 +221,6 @@ export async function reconcilePaidPaymentsForEmail({
 
   for (const row of rowsSorted) {
     mergedFeatures = mergeFeatures(mergedFeatures, getFeatureList(row));
-    computedCoinsFromPayments += getCoinContribution(row);
 
     const type = (row.type || "").trim();
     const bundleId = (row.bundle_id || "").trim();
@@ -255,13 +229,12 @@ export async function reconcilePaidPaymentsForEmail({
     }
   }
 
-  const existingCoins = typeof userData?.coins === "number" ? userData.coins : 0;
-  const mergedCoins = Math.max(existingCoins, computedCoinsFromPayments);
-
+  // Credits are granted once by payment fulfillment. Lifetime purchases are not
+  // the remaining balance: reconciling report access must never refill spent coins
+  // or overwrite a concurrent purchase/deduction.
   const updatePayload: Record<string, unknown> = {
     unlocked_features: mergedFeatures,
     payment_status: "paid",
-    coins: mergedCoins,
     updated_at: new Date().toISOString(),
   };
 
