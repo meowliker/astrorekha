@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 
 import type { NatalPromptData } from "@/lib/astrology-context-types";
 
@@ -209,7 +209,7 @@ Generate the daily insights JSON now.`;
         }
 
         const response = await anthropic.messages.create({
-          model: CLAUDE_MODEL,
+          ...CLAUDE_GENERATION_OPTIONS,
           max_tokens: 512,
           system: INSIGHTS_PROMPT + (western ? "\n" + WESTERN_REPORT_INSTRUCTIONS : ""),
           messages: [{ role: "user", content: western ? `Generate daily insights JSON for ${dateKey} using natal themes. No current transits are supplied. Chart: ${JSON.stringify(westernResult?.data)}` : userMessage }],

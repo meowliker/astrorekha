@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 /**
  * Reading Generator - Claude API Integration
  * Combines natal chart + palm analysis + user context to generate personalized readings
@@ -113,7 +113,7 @@ Minimum 800 words.
 `;
 
   const response = await anthropic.messages.create({
-    model: CLAUDE_MODEL,
+    ...CLAUDE_GENERATION_OPTIONS,
     max_tokens: 4096,
     system: systemPrompt,
     messages: [{ role: "user", content: userMessage }],

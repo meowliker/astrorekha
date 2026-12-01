@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { logClaudeUsage } from "@/lib/ai-usage-logger";
@@ -98,7 +98,7 @@ Generate a JSON response with the following structure (respond ONLY with valid J
 }`;
 
     const message = await anthropic.messages.create({
-      model: CLAUDE_MODEL,
+      ...CLAUDE_GENERATION_OPTIONS,
       max_tokens: 1500,
       messages: [
         {

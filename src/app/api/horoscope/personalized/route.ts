@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 
 import type { NatalPromptData } from "@/lib/astrology-context-types";
 
@@ -233,7 +233,7 @@ Generate the personalized ${periodLabel} horoscope JSON now. Remember: DO NOT st
     // 5. Call Claude to generate the horoscope
     const maxTokens = period === "weekly" || period === "monthly" ? 1500 : 1024;
     const response = await anthropic.messages.create({
-      model: CLAUDE_MODEL,
+      ...CLAUDE_GENERATION_OPTIONS,
       max_tokens: maxTokens,
       system: getSystemPrompt(period === "tomorrow" ? "daily" : period) + (western ? "\n" + WESTERN_REPORT_INSTRUCTIONS : ""),
       messages: [{ role: "user", content: userMessage }],

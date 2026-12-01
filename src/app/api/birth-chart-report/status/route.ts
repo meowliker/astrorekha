@@ -1,3 +1,4 @@
+import { hasCompleteBirthChartSections } from "@/lib/birth-chart-report-validation";
 import { reportSessionUser } from "@/lib/report-session";
 import {loadWesternAccountChart} from "@/lib/us-main/western-chart";
 import { NextRequest, NextResponse } from "next/server";
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     report_id: latestReport.id,
-    status: latestReport.status,
+    status: latestReport.status === "complete" && !hasCompleteBirthChartSections(latestReport.sections) ? "failed" : latestReport.status,
     generated_at: latestReport.generated_at,
   });
 }

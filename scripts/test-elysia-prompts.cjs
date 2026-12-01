@@ -67,6 +67,7 @@ function assertPrompts() {
   assert.ok(prompt.includes(prompts.interpretationRules));
   assert.ok(prompt.includes("=== THIS USER'S PERSONAL DATA ==="));
   assert.equal(state.calls[0].model, 'claude-sonnet-5-5');
+  assert.deepEqual(state.calls[0].thinking, {type:'between_tools'});
   assert.equal(state.calls[0].max_tokens, 1024);
   return prompt;
 }

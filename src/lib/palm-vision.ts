@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 /**
  * Palm Vision - Claude Vision API Integration
  * Analyzes palm images using the configured Claude model
@@ -141,7 +141,7 @@ export async function analyzePalm(
   const prompt = fs.readFileSync(promptPath, "utf-8");
 
   const response = await anthropic.messages.create({
-    model: CLAUDE_MODEL,
+    ...CLAUDE_GENERATION_OPTIONS,
     max_tokens: 4096,
     messages: [
       {

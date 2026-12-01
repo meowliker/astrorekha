@@ -1,3 +1,4 @@
+import { hasCompleteBirthChartSections } from "@/lib/birth-chart-report-validation";
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from "./rules-config";
 export const SUPPORT_MAILBOX = "team.astrorekha@gmail.com";
 export const CLOSING =
@@ -132,6 +133,7 @@ export function reportReady(
   unlocked: boolean,
 ): boolean {
   if (!row || !unlocked || !hasContent(row[REPORTS[key].content])) return false;
+  if (key === "birthChart" && !hasCompleteBirthChartSections(row.sections)) return false;
   if (key === "palmReading") return !row.deleted_at;
   if (key === "witchArchetypeReport") return !!row.generated_at;
   return row.status === "complete";

@@ -1,3 +1,4 @@
+import { hasCompleteBirthChartSections } from "@/lib/birth-chart-report-validation";
 import { reportSessionUser } from "@/lib/report-session";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
         .limit(1)
         .maybeSingle();
 
-      if (existingComplete && (!western || (existingComplete.sections?._zodiac_system === WESTERN_CHART_VERSION && existingComplete.birth_chart_id === westernResult?.id))) {
+      if (existingComplete && hasCompleteBirthChartSections(existingComplete.sections) && (!western || (existingComplete.sections?._zodiac_system === WESTERN_CHART_VERSION && existingComplete.birth_chart_id === westernResult?.id))) {
         return NextResponse.json({
           report_id: existingComplete.id,
           status: existingComplete.status,

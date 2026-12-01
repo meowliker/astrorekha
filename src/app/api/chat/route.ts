@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import {activeUsChatPass} from '@/lib/customer-market';
 import {reportSessionUser} from '@/lib/report-session';
 
@@ -530,7 +530,7 @@ If the user's question is about job/career/profession:
     });
 
     const response = await anthropic.messages.create({
-      model: CLAUDE_MODEL,
+      ...CLAUDE_GENERATION_OPTIONS,
       max_tokens: 1024,
       system: fullSystemPrompt,
       messages,
@@ -559,7 +559,7 @@ If the user's question is about job/career/profession:
     if (hasIncorrectProductClaim(rawReply)) {
       try {
         const correctedResponse = await anthropic.messages.create({
-          model: CLAUDE_MODEL,
+          ...CLAUDE_GENERATION_OPTIONS,
           max_tokens: 1024,
           system: `${fullSystemPrompt}\n\n=== RESPONSE CORRECTION ===\nYour previous draft used the wrong brand or inaccurately dismissed an AstroRekha feature. Write a fresh answer to the user's latest message. Name the app AstroRekha, recognize Soulmate Sketch as its personalized AI portrait, and do not pretend to see the finished image. If correcting an earlier brand error, say "the wrong app name" without repeating it.`,
           messages,

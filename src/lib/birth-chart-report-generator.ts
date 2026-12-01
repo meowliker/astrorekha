@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
 import type { BirthChartData } from "@/lib/birth-chart-data";
@@ -307,8 +307,8 @@ applies. Keep tone warm and practical, not superstitious.`,
 
       try {
         response = await anthropic.messages.create({
-          model: CLAUDE_MODEL,
-          max_tokens: 800,
+          ...CLAUDE_GENERATION_OPTIONS,
+          max_tokens: 1600,
           system: SYSTEM_PROMPT,
           messages: [{ role: "user", content: prompt }],
         });
@@ -339,7 +339,10 @@ applies. Keep tone warm and practical, not superstitious.`,
         },
       });
 
-      const text = getAnthropicText(response) || "We could not generate this section right now.";
+      const text = getAnthropicText(response);
+      if (!text || response.stop_reason === "max_tokens") {
+        throw new Error(`Birth Chart section ${key} is empty or incomplete`);
+      }
       return [key, text] as const;
     })
   );

@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import { loadPaidReportProfile } from "@/lib/paid-report-profile";
 import { NextRequest, NextResponse } from "next/server";
 import { reportSessionUser } from "@/lib/report-session";
@@ -221,7 +221,7 @@ export async function POST(request: NextRequest) {
     const mediaType = imageData.match(/^data:(image\/\w+);base64,/)?.[1] || "image/jpeg";
 
     const response = await anthropic.messages.create({
-      model: CLAUDE_MODEL,
+      ...CLAUDE_GENERATION_OPTIONS,
       max_tokens: 4096,
       messages: [
         {

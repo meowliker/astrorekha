@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import Anthropic from "@anthropic-ai/sdk";
 import { logClaudeUsage } from "@/lib/ai-usage-logger";
 
@@ -33,7 +33,7 @@ Provide insights about:
 Keep the tone mystical yet positive and encouraging. Format the response as JSON with keys: love, health, career, growth.`;
 
   const response = await anthropic.messages.create({
-    model: CLAUDE_MODEL,
+    ...CLAUDE_GENERATION_OPTIONS,
     max_tokens: 1024,
     messages: [
       {
@@ -69,7 +69,7 @@ Include:
 Keep it mystical, positive, and under 200 words. Format as JSON with keys: energy, love, career, luckyNumbers, luckyColor, advice.`;
 
   const response = await anthropic.messages.create({
-    model: CLAUDE_MODEL,
+    ...CLAUDE_GENERATION_OPTIONS,
     max_tokens: 512,
     messages: [
       {

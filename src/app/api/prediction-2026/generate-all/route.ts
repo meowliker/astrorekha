@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { supabase } from "@/lib/supabase";
@@ -68,7 +68,7 @@ async function generatePredictionForSign(zodiacSign: string): Promise<Record<str
   const prompt = PREDICTION_PROMPT.replace(/{zodiacSign}/g, zodiacSign);
 
   const response = await anthropic.messages.create({
-    model: CLAUDE_MODEL,
+    ...CLAUDE_GENERATION_OPTIONS,
     max_tokens: 8192,
     messages: [
       {

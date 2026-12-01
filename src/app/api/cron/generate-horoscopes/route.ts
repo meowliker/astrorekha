@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from "@/lib/ai-models";
+import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 
 import type { NatalPromptData } from "@/lib/astrology-context-types";
 
@@ -135,7 +135,7 @@ Generate the ${periodLabel} horoscope JSON for ${sign} now. Do NOT start with "D
 
   const maxTokens = period === "weekly" || period === "monthly" ? 1500 : 1024;
   const response = await anthropic.messages.create({
-    model: CLAUDE_MODEL,
+    ...CLAUDE_GENERATION_OPTIONS,
     max_tokens: maxTokens,
     system: getSystemPrompt(period === "tomorrow" ? "daily" : period),
     messages: [{ role: "user", content: userMessage }],
