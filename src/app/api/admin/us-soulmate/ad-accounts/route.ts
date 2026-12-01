@@ -1,3 +1,4 @@
+import { assertSelectedAds } from "@/lib/meta-ad-scope";
 import {withAdminAccess} from "@/lib/admin-access";
 import { NextRequest, NextResponse } from "next/server";
 import { soulmateAdmin } from "@/lib/us-soulmate-admin";
@@ -20,6 +21,7 @@ async function handlePUT(request: NextRequest) {
     if (body.revision !== settings.revision) return json({ error: "Settings changed. Reload and try again." }, 409);
     const accounts = body.accounts === undefined ? settings.accounts : validateSoulmateAccounts(body.accounts, settings.accounts);
     if (body.accounts !== undefined) for (const account of accounts) {
+      await assertSelectedAds(account);
       const available = new Set((await listSoulmateCampaigns(account)).map((campaign) => campaign.id));
       if (account.campaignIds!.some((id) => !available.has(id))) return json({ error: "A selected campaign is unavailable in its ad account. Reload campaigns and select again." }, 400);
     }

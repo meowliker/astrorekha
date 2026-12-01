@@ -1,3 +1,4 @@
+import { adInsightParams, selectedAdIds } from "./meta-ad-scope";
 import { metaReportingFetch } from "./meta-reporting-fetch";
 import { getMetaAccountWindowForRequest, type MetaAccountCredential } from "@/lib/meta-ad-accounts";
 import { bufferedMetaRange, campaignSpendForBusinessDays, metaPurchasesMatchWindow, normalizeHourlySpendToDailyTotals, type CampaignSpendRow } from "@/lib/tracking-meta-spend";
@@ -170,7 +171,7 @@ export async function fetchMetaTrackingChildren(credential: MetaAccountCredentia
     const idField = level === "adset" ? "adset_id" : "ad_id";
     const metadataFields = level === "adset" ? "id,name,campaign_id,effective_status,daily_budget,lifetime_budget,bid_amount,bid_strategy" : "id,name,adset_id,campaign_id,effective_status";
     const insight = (fields: string, range: { since: string; until: string }, hourly: boolean) => url(`${campaignId}/insights`, token, {
-      fields, level, time_range: JSON.stringify(range), limit: "5000",
+      ...adInsightParams(credential), fields, level, time_range: JSON.stringify(range), limit: "5000",
       ...(hourly ? { time_increment: "1", breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone" } : {}),
     });
     const [objects, metrics, hourly, daily] = await Promise.all([
@@ -207,7 +208,11 @@ export async function fetchMetaTrackingChildren(credential: MetaAccountCredentia
     return Array.from(rows.values());
   }
   const [adsets, ads] = await Promise.all([levelRows("adset"), levelRows("ad")]);
-  return { adsets, ads };
+  const selected = selectedAdIds(credential);
+  if (!selected) return { adsets, ads };
+  const scopedAds = ads.filter(ad => selected.includes(ad.id));
+  const parents = new Set(scopedAds.map(ad => ad.parentId));
+  return { adsets: adsets.filter(adset => parents.has(adset.id)), ads: scopedAds };
 }
 
 export async function fetchMetaTrackingActivities(credential: MetaAccountCredential, dates: { start: string; end: string }, dayMode: TrackingDayMode = "business_1130_ist", includeBoth = false): Promise<TrackingActivity[]> {
@@ -271,7 +276,7 @@ export async function fetchMetaTrackingHourlySpend(credential: MetaAccountCreden
   if (!accountWindow) return { spendInr: Array(24).fill(0) as number[] };
   const buffered = bufferedMetaRange(day, day);
   const rows = await pages<CampaignSpendRow>(url(`${campaignId}/insights`, token, {
-    fields: "campaign_id,date_start,spend", level: "campaign", time_increment: "1",
+    ...adInsightParams(credential), fields: "campaign_id,date_start,spend", level: "campaign", time_increment: "1",
     breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone", time_range: JSON.stringify(buffered), limit: "5000",
   }));
   const start = Date.parse(trackingDayStartUtc(day, dayMode));

@@ -1,6 +1,7 @@
+import { scopedCampaignFilter, type MetaAdScope } from "./meta-ad-scope";
 import type { MetaAccountCredential, MetaAdAccountSettingsRow } from "./meta-ad-accounts";
 
-export type SoulmateAdAccount = MetaAdAccountSettingsRow & { campaignIds?: string[] };
+export type SoulmateAdAccount = MetaAdAccountSettingsRow & MetaAdScope & { campaignIds?: string[] };
 export type SoulmateCredential = MetaAccountCredential & { campaignIds: string[] };
 export type SoulmateCampaign = { id: string; name: string; status?: string };
 export class SoulmateCampaignSelectionError extends Error {}
@@ -15,7 +16,7 @@ export function selectedCampaignIds(account: SoulmateAdAccount): string[] {
 }
 
 export function campaignInsightFilter(account: SoulmateAdAccount): string {
-  return JSON.stringify([{ field: "campaign.id", operator: "IN", value: selectedCampaignIds(account) }]);
+  return scopedCampaignFilter(selectedCampaignIds(account), account);
 }
 
 async function metaRead(path: string, token: string, params: Record<string, string>) {

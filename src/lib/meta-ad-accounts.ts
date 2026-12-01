@@ -19,6 +19,7 @@ export function getMetaAdAccountIdsFromEnv(): string[] {
 }
 
 export interface MetaAccountCredential {
+  adIds?: string[];
   accountId: string;
   accessToken: string;
   label?: string;

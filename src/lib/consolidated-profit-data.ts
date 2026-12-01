@@ -1,3 +1,4 @@
+import { claimCampaignScope } from "./meta-ad-scope";
 import { createHash } from 'node:crypto';
 import type { BalanceReading } from './account-balances-types';
 import { getMetaAccountWindowForRequest, type MetaAccountCredential } from './meta-ad-accounts';
@@ -34,7 +35,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
   const range = {startMillis:googleAccountDayWindow(start,timezone).start,endMillis:googleAccountDayWindow(end,timezone).end};
   const parts = new Map(dates.map(date => [date, [] as Contribution[]]));
   const accountCredentials = new Map<string, MetaAccountCredential[]>();
-  const assignedCampaigns = new Set<string>();
+  const assignedCampaigns = new Map<string, Set<string> | null>();
   const balanceSources = new Map<string, {key:string; credential:MetaAccountCredential}[]>();
   const google = await readConsolidatedGoogleContext(country,start,end,mode,rate);
   let unassignedOrders = 0;
@@ -58,15 +59,12 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
       if (source === 'meta') {
         try {
           const credentials = await credentialsFor[funnel](db,range);
-          scopeKey = createHash('sha256').update(JSON.stringify(credentials.map(account=>({accountId:account.accountId,campaignIds:account.campaignIds,startDate:account.startDate,startTime:account.startTime,endDate:account.endDate,endTime:account.endTime})))).digest('hex');
+          scopeKey = createHash('sha256').update(JSON.stringify(credentials.map(account=>({accountId:account.accountId,campaignIds:account.campaignIds,adIds:account.adIds,startDate:account.startDate,startTime:account.startTime,endDate:account.endDate,endTime:account.endTime})))).digest('hex');
           for (const credential of credentials) {
             balanceSources.set(credential.accountId,[...(balanceSources.get(credential.accountId)||[]),{key:`${funnel}:meta`,credential}]);
             accountCredentials.set(credential.accountId,[...(accountCredentials.get(credential.accountId)||[]),credential]);
-            for (const campaign of credential.campaignIds) {
-              const id = `${credential.accountId}:${campaign}`;
-              if (assignedCampaigns.has(id)) {selectionValid=false;throw new Error('Overlapping campaign assignments.');}
-              assignedCampaigns.add(id);
-            }
+            selectionValid = false;
+            claimCampaignScope(assignedCampaigns, credential);
             selectionValid = true;
             meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode) : usMeta(credential,{start,end},1,mode,timezone)));
           }

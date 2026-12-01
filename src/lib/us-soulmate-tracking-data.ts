@@ -1,3 +1,4 @@
+import { selectedAdIds } from "./meta-ad-scope";
 import {acquisitionTouch,acquisitionTags} from "./admin-acquisition";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getMetaAccountCredentialsFromSettings, type MetaAdAccountCredentialRange } from "./meta-ad-accounts";
@@ -93,6 +94,7 @@ export async function soulmateTrackingCredentials(db: SupabaseClient, range: Met
   if (!settings.accounts.length) return [];
   return getMetaAccountCredentialsFromSettings({ accounts: settings.accounts }, range).map((credential) => ({
     ...credential, campaignIds: selectedCampaignIds(settings.accounts.find((account) => account.accountId === credential.accountId)!),
+    adIds: selectedAdIds(settings.accounts.find(account => account.accountId === credential.accountId)!),
   }));
 }
 

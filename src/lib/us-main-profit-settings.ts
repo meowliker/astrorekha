@@ -1,3 +1,4 @@
+import { selectedAdIds } from "./meta-ad-scope";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { selectedCampaignIds, type SoulmateAdAccount } from "./us-main-campaigns";
 import { US_MAIN_PROFIT_START, validProfitDate } from "./us-main-profit";
@@ -32,6 +33,7 @@ export function validateSoulmateAccounts(input: unknown, existing: SoulmateAdAcc
     if (!validProfitDate(startDate) || startDate < US_MAIN_PROFIT_START || !timeValid(startTime) || (!active && (!validProfitDate(endDate!) || !timeValid(endTime!) || `${endDate}T${endTime}` <= `${startDate}T${startTime}`))) throw new Error("Use valid account dates and times, starting on or after 12 November 2026.");
     if (raw.balanceMode && !["outstanding", "remaining_spend_limit"].includes(raw.balanceMode)) throw new Error("Choose a valid balance type.");
     const campaignIds = selectedCampaignIds({ accountId, campaignIds: raw.campaignIds });
-    return { accountId, accessToken, campaignIds, label: String(raw.label || "").trim().slice(0, 100), startDate, startTime, active, endDate, endTime, balanceMode: raw.balanceMode || "outstanding" };
+    const adIds = selectedAdIds({ adIds: raw.adIds === undefined ? existing.find(a => a.accountId === accountId)?.adIds : raw.adIds });
+    return { accountId, accessToken, campaignIds, ...(adIds ? { adIds } : {}), label: String(raw.label || "").trim().slice(0, 100), startDate, startTime, active, endDate, endTime, balanceMode: raw.balanceMode || "outstanding" };
   });
 }
