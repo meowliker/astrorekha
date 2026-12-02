@@ -164,14 +164,12 @@ export function SoulmateProfitPanel() {
           </td>)}
         </tr>) : <tr><td colSpan={columns.length} className="py-16 text-center text-white/50">No saved days match these filters. Use Refresh or Backfill to populate missing dates.</td></tr>}</tbody>
         {!loading && !error && accountVisible.length > 0 && <tfoot className="bg-white/5 font-medium"><tr>{columns.map(({ key }, i) => {
-          const { value, missingDays, knownDays } = summary(key);
+          const { value } = summary(key);
           return <td key={key} className={`whitespace-nowrap px-4 py-4 ${i ? "text-right" : "text-left"} text-white/80`}>
             {key === "date" ? `Total · ${accountVisible.length} days` : key === "day" || key === "balance" ? "—" : value === null ? "—" : (key === "orders" || key === "bundles") ? value : key === "roas" ? `${value.toFixed(2)}×` : key === "margin" ? `${value.toFixed(2)}%` : money(value, key === "adsUsd" ? "USD" : "USD")}
-            {missingDays > 0 && !["date", "day", "balance"].includes(key) && <span className="mt-1 block text-xs font-normal text-amber-200">{knownDays ? `Subtotal · ${knownDays}/${accountVisible.length} days` : "No available data"}</span>}
           </td>;
         })}</tr></tfoot>}
       </table></div>
-      {!loading && !error && accountVisible.some(row => row.adsInr === null || row.profit === null) && <p className="border-t border-white/10 px-4 py-3 text-xs text-amber-200">Subtotals include available days only; missing values are not treated as zero. Profit % and ROAS use revenue from the same days as their available profit or spend.</p>}
     </div>
       );
     })}
