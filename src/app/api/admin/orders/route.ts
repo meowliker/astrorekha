@@ -1,10 +1,10 @@
+import { paymentItemNames } from '@/lib/payment-item-names';
 import {withAdminAccess} from "@/lib/admin-access";
 import { parseAdSource, matchesAdSource, acquisitionChannel, acquisitionTouch, isAcquisitionTest } from "@/lib/admin-acquisition";
 import { NextRequest, NextResponse } from "next/server";
 import { isStandaloneSoulmatePayment } from "@/lib/admin-order-funnel";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "@/lib/pricing";
-import { CHAT_UNLIMITED_PASS_NAME, CHAT_UNLIMITED_PASS_TYPE } from "@/lib/chat-unlimited-pass";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -53,13 +53,15 @@ function formatType(value: unknown): string {
   return labels[normalized] || normalized.replace(/_/g, " ");
 }
 
-function coinsToQuestionCount(coins: number): number {
-  return Math.floor(Math.max(0, coins) / 3);
-}
+
 
 function amountPaiseToInr(value: unknown): number {
   const amount = Number(value || 0);
   return Number.isFinite(amount) ? amount / 100 : 0;
+}
+
+function coinsToQuestionCount(coins: number): number {
+  return Math.floor(Math.max(0, coins) / 3);
 }
 
 async function getPricingConfig(supabase: ReturnType<typeof getSupabaseAdmin>): Promise<PricingConfig> {
@@ -67,9 +69,7 @@ async function getPricingConfig(supabase: ReturnType<typeof getSupabaseAdmin>): 
   return normalizePricing(data?.value || DEFAULT_PRICING);
 }
 
-function findNameById<T extends { id: string; name: string }>(rows: T[], id: string): string | null {
-  return rows.find((row) => row.id === id)?.name || null;
-}
+
 
 function featureToName(feature: string): string {
   const labels: Record<string, string> = {
@@ -90,12 +90,7 @@ function featureToName(feature: string): string {
   return labels[feature] || feature.replace(/([A-Z])/g, " $1").trim();
 }
 
-function splitTokens(value: string | null | undefined): string[] {
-  return String(value || "")
-    .split(",")
-    .map((token) => token.trim())
-    .filter(Boolean);
-}
+
 
 function isIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -115,55 +110,7 @@ function getIstBoundaryUtcIso(isoDate: string, endOfDay = false): string {
   return new Date(istBoundaryUtcMs).toISOString();
 }
 
-function resolveItems(payment: PaymentRow, pricing: PricingConfig): string[] {
-  const type = normalizeType(payment.type);
-  const bundleTokens = splitTokens(payment.bundle_id);
-  const featureTokens = splitTokens(payment.feature);
 
-  if (type === "bundle_payment") {
-    const bundleId = bundleTokens[0] || "";
-    return [findNameById(pricing.bundles, bundleId) || featureToName(bundleId) || "Bundle Purchase"];
-  }
-
-  if (type === "coins") {
-    const coins = Number(payment.coins || 0);
-    const packageName = bundleTokens[0]
-      ? findNameById(
-          pricing.coinPackages.map((pkg) => ({ id: pkg.id, name: `${coinsToQuestionCount(pkg.coins)} Questions` })),
-          bundleTokens[0]
-        )
-      : null;
-    const questions = coinsToQuestionCount(coins);
-    return [packageName || `${questions || "Question"} Questions`];
-  }
-
-  if (type === CHAT_UNLIMITED_PASS_TYPE) {
-    return [CHAT_UNLIMITED_PASS_NAME];
-  }
-
-  if (type === "report") {
-    const reportItems = bundleTokens
-      .map((id) => findNameById(pricing.reports, id) || null)
-      .filter((name): name is string => !!name);
-    const featureItems = featureTokens.map(featureToName);
-    return [...reportItems, ...featureItems].filter(Boolean);
-  }
-
-  if (type === "upsell") {
-    const upsellItems = bundleTokens.map((id) => {
-      return (
-        findNameById(pricing.upsells, id) ||
-        findNameById(pricing.reports, id) ||
-        featureToName(id)
-      );
-    });
-    const featureItems = featureTokens.map(featureToName);
-    return [...upsellItems, ...featureItems].filter(Boolean);
-  }
-
-  const fallbackItems = [...bundleTokens, ...featureTokens].map(featureToName).filter(Boolean);
-  return fallbackItems.length > 0 ? fallbackItems : ["Order item"];
-}
 
 function matchesSearch(order: {
   id: string;
@@ -259,7 +206,7 @@ async function handleGET(request: NextRequest) {
       if (!fast.error) {
         const total = Number(fast.data.total);
         const orders = (fast.data.rows as (PaymentRow & {email:string;customer_name:string;ad_source:string})[]).map(payment => {
-          const items=resolveItems(payment,pricing), type=normalizeType(payment.type);
+          const items=paymentItemNames(payment,pricing), type=normalizeType(payment.type);
           return {id:payment.id,userId:payment.user_id || "-",email:payment.email,customerName:payment.customer_name,
             dateOfPurchase:payment.created_at,type,typeLabel:formatType(type),amount:amountPaiseToInr(payment.amount),
             currency:payment.currency || "INR",items,itemCount:items.length,ad_source:payment.ad_source};
@@ -304,7 +251,7 @@ async function handleGET(request: NextRequest) {
     const orders = payments
       .map((payment) => {
         const user = payment.user_id ? userMap.get(payment.user_id) : null;
-        const items = resolveItems(payment, pricing);
+        const items = paymentItemNames(payment, pricing);
         const type = normalizeType(payment.type);
         return {
           ad_source: isAcquisitionTest(payment) ? "test" : acquisitionChannel(acquisitionTouch(payment)),

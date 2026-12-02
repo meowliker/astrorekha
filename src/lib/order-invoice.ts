@@ -1,14 +1,10 @@
+import { paymentItemNames, splitPaymentAmount } from './payment-item-names';
 import { jsPDF } from "jspdf";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "./pricing";
 import { sendEmailWithAttachments } from "./brevo";
-import { CHAT_UNLIMITED_PASS_NAME, CHAT_UNLIMITED_PASS_TYPE } from "./chat-unlimited-pass";
 
 const PAID_STATUSES = new Set(["paid", "success", "captured"]);
-
-function coinsToQuestionCount(coins: number): number {
-  return Math.floor(Math.max(0, coins) / 3);
-}
 
 type PaymentRow = {
   id: string;
@@ -88,32 +84,6 @@ function normalizeType(value: unknown): string {
   return normalized || "unknown";
 }
 
-function splitTokens(value: string | null | undefined): string[] {
-  return String(value || "")
-    .split(",")
-    .map((token) => token.trim())
-    .filter(Boolean);
-}
-
-function humanizeFeature(value: string): string {
-  const labels: Record<string, string> = {
-    palmReading: "Palm Reading Report",
-    birthChart: "Birth Chart Report",
-    prediction2026: "2026 Future Predictions Report",
-    compatibilityTest: "Compatibility Report",
-    soulmateSketch: "Soulmate Sketch",
-    futurePartnerReport: "Future Partner Report",
-    vastuShastraGuide: "Complete Vastu Shastra Guide Ebook",
-    auraColorReport: "Aura Color Quiz",
-    astrocartographyReport: "Astrocartography",
-    pastLifeReport: "Past Life Report",
-    numerologyReport: "Numerology Report",
-    spiritAnimalReport: "Spirit Animal Report",
-    witchArchetypeReport: "Witch Archetype Report",
-  };
-  return labels[value] || value.replace(/[-_]/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
-}
-
 function moneyFromPaise(value: unknown): number {
   const amount = Number(value || 0);
   return Number.isFinite(amount) ? amount / 100 : 0;
@@ -177,57 +147,18 @@ async function getPricingConfig(): Promise<PricingConfig> {
   return normalizePricing(data?.value || DEFAULT_PRICING);
 }
 
-function findById<T extends { id: string; name: string }>(rows: T[], id: string): string | null {
-  return rows.find((row) => row.id === id)?.name || null;
-}
-
-function resolvePaymentItemNames(payment: PaymentRow, pricing: PricingConfig): string[] {
-  const type = normalizeType(payment.type);
-  const bundleTokens = splitTokens(payment.bundle_id);
-  const featureTokens = splitTokens(payment.feature);
-
-  if (type === "bundle_payment") {
-    const bundleId = bundleTokens[0] || "";
-    return [findById(pricing.bundles, bundleId) || humanizeFeature(bundleId) || "Bundle Purchase"];
-  }
-
-  if (type === "coins") {
-    const questions = coinsToQuestionCount(Number(payment.coins || 0));
-    return [`${questions || "Question"} Questions`];
-  }
-
-  if (type === CHAT_UNLIMITED_PASS_TYPE) {
-    return [CHAT_UNLIMITED_PASS_NAME];
-  }
-
-  if (type === "upsell") {
-    const names = bundleTokens.map(
-      (id) => findById(pricing.upsells, id) || findById(pricing.reports, id) || humanizeFeature(id)
-    );
-    return [...names, ...featureTokens.map(humanizeFeature)].filter(Boolean);
-  }
-
-  if (type === "report") {
-    const names = bundleTokens.map((id) => findById(pricing.reports, id) || humanizeFeature(id));
-    return [...names, ...featureTokens.map(humanizeFeature)].filter(Boolean);
-  }
-
-  const fallback = [...bundleTokens, ...featureTokens].map(humanizeFeature).filter(Boolean);
-  return fallback.length ? fallback : ["AstroRekha Digital Service"];
-}
-
 function buildPaymentItems(payment: PaymentRow, pricing: PricingConfig): OrderInvoice["items"] {
-  const itemNames = resolvePaymentItemNames(payment, pricing);
+  const itemNames = paymentItemNames(payment, pricing);
   const total = getPaymentInvoiceLineInr(payment);
-  const lineAmount = itemNames.length ? total / itemNames.length : total;
+  const amounts = splitPaymentAmount(total, itemNames.length);
   const txnId = firstDefined(payment.payu_txn_id, payment.id);
   const paymentId = firstDefined(payment.gateway_transaction_id, payment.payu_payment_id);
 
   return itemNames.length
-    ? itemNames.map((name) => ({
+    ? itemNames.map((name, index) => ({
         name,
         quantity: 1,
-          amount: roundMoney(lineAmount),
+          amount: amounts[index],
         txnId,
         paymentId,
       }))
@@ -471,15 +402,14 @@ export async function sendCombinedOrderInvoiceEmail(txnIds: string[]): Promise<O
   const pdf = generateOrderInvoicePdf(invoice);
   const subject = `Order Confirmation`;
   const itemList = invoice.items
-    .map((item, index) => {
-      const label = index === 0 ? "Bundle" : "Upsell";
-      return `<li><strong>${label}:</strong> ${item.name} - INR ${item.amount.toFixed(2)}</li>`;
+    .map((item) => {
+      return `<li>${item.name} - INR ${item.amount.toFixed(2)}</li>`;
     })
     .join("");
   const taxSummary = invoice.taxLines.length
     ? `
 <p><strong>Tax Summary:</strong><br/>
-Bundle Price: INR ${invoice.subtotal.toFixed(2)}<br/>
+Subtotal: INR ${invoice.subtotal.toFixed(2)}<br/>
 ${invoice.taxLines
   .map((taxLine) => `${taxLine.label} (${taxLine.ratePercent}%): INR ${taxLine.amount.toFixed(2)}`)
   .join("<br/>")}<br/>
@@ -488,7 +418,7 @@ Total Paid: INR ${invoice.total.toFixed(2)}</p>`
   const html = `
     <p>Namaste 🙏🏻</p>
 
-<p>Thank you for your purchase! Your AstroRekha bundle has been confirmed and is now available in the app.</p>
+<p>Thank you for your purchase! Your purchase is confirmed and is now available in your AstroRekha account.</p>
 
   <p><strong>Order Summary:</strong></p>
   <ul>${itemList}</ul>

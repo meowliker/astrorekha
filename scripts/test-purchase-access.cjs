@@ -11,7 +11,7 @@ create table users(id text primary key,email text,password_hash text,updated_at 
 create table payments(id text primary key,user_id text,customer_email text,amount int,currency text default 'INR',type text default 'bundle',payment_status text default 'paid',fulfilled_at timestamptz default now(),created_at timestamptz default now(),payment_mode text default 'live',gateway text default 'pinelabs');
 create table us_main_orders(id text primary key,user_id text,customer_email text,amount_cents int,paid_amount_cents int,payment_status text default 'paid',fulfilled_at timestamptz default now(),created_at timestamptz default now(),payment_mode text default 'live',attribution jsonb default '{"trackingEnvironment":"production"}');
 insert into users(id,email) values('owner','owner@example.invalid'),('other','other@example.invalid');
-`);await db.exec(schema);await db.exec("update purchase_access_config set starts_at=now()-interval '1 day'");return db;}
+`);await db.exec(schema);await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261202120000_purchase_email_access_policy.sql'),'utf8'));await db.exec("update purchase_access_config set starts_at=now()-interval '1 day'");return db;}
 const invoiceFixture={invoiceNumber:'AR-TEST-1',invoiceDate:new Date().toISOString(),customer:{userId:'owner',email:'owner@example.invalid'},payment:{status:'paid',type:'bundle',gateway:'Pine Labs',txnId:'fixture-paid',paymentId:'fixture',paidAt:new Date().toISOString()},items:[{name:'Palm Reading',quantity:1,amount:659.62}],subtotal:659.62,taxLines:[],total:659.62,currency:'INR',deliveryStatus:'Completed digitally in-app'};
 const scalar=async(db,sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
 async function emailRow(db,id='in-paid'){await db.query("insert into payments(id,user_id,customer_email,amount) values($1,'owner','owner@example.invalid',65962)",[id]);await db.query('select enqueue_purchase_access_emails()');return (await db.query('select * from purchase_access_emails where order_id=$1',[id])).rows[0];}
@@ -88,7 +88,7 @@ test('background confirmation pipeline saves the hash before provider delivery a
  t.after(async () => { if(previousEnvironment===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=previousEnvironment; await db.close(); });
  await db.exec("insert into payments(id,user_id,customer_email,amount) values('pipeline','owner','owner@example.invalid',65962)");
  await db.query('select enqueue_purchase_access_emails()');
- await db.query('update purchase_access_emails set invoice_snapshot=$1',[invoiceFixture]);
+ await db.query('update purchase_access_emails set invoice_snapshot=$1,include_access_code=true',[invoiceFixture]);
  const adapter = {
   async rpc(name,args) {
    if(name==='enqueue_purchase_access_emails')return {data:await scalar(db,'select enqueue_purchase_access_emails()'),error:null};

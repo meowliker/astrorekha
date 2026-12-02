@@ -1,3 +1,4 @@
+import { paymentItemNames, splitPaymentAmount } from '@/lib/payment-item-names';
 import { getReportEvidence, type ReportEvidence } from "@/lib/invoice-report-evidence";
 import { getCreditEvidence, type CreditEvidence } from "@/lib/invoice-credit-evidence";
 import {withAdminAccess} from "@/lib/admin-access";
@@ -5,7 +6,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { jsPDF } from "jspdf";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "@/lib/pricing";
-import { CHAT_UNLIMITED_PASS_NAME, CHAT_UNLIMITED_PASS_TYPE } from "@/lib/chat-unlimited-pass";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -287,45 +287,6 @@ function safeJsonParse(value: string): unknown {
   }
 }
 
-function findById<T extends { id: string; name: string }>(rows: T[], id: string): string | null {
-  return rows.find((row) => row.id === id)?.name || null;
-}
-
-function resolvePaymentItems(payment: PaymentRow, pricing: PricingConfig): string[] {
-  const type = normalizeType(payment.type);
-  const bundleTokens = splitTokens(payment.bundle_id);
-  const featureTokens = splitTokens(payment.feature);
-
-  if (type === "bundle_payment") {
-    const bundleId = bundleTokens[0] || "";
-    return [findById(pricing.bundles, bundleId) || humanizeFeature(bundleId) || "Bundle Purchase"];
-  }
-
-  if (type === "coins") {
-    const coins = Number(payment.coins || 0);
-    return [`${coins || "Coin"} Coins`];
-  }
-
-  if (type === CHAT_UNLIMITED_PASS_TYPE) {
-    return [CHAT_UNLIMITED_PASS_NAME];
-  }
-
-  if (type === "upsell") {
-    const upsellItems = bundleTokens.map(
-      (id) => findById(pricing.upsells, id) || findById(pricing.reports, id) || humanizeFeature(id)
-    );
-    return uniqueStrings(featureTokens.length ? featureTokens.map(humanizeFeature) : upsellItems);
-  }
-
-  if (type === "report") {
-    const reportItems = bundleTokens.map((id) => findById(pricing.reports, id) || humanizeFeature(id));
-    return uniqueStrings(featureTokens.length ? featureTokens.map(humanizeFeature) : reportItems);
-  }
-
-  const fallback = [...bundleTokens, ...featureTokens].map(humanizeFeature).filter(Boolean);
-  return fallback.length ? fallback : ["AstroRekha Digital Service"];
-}
-
 function titleFromId(value: string | null | undefined): string {
   return String(value || "")
     .split(/[-_]/g)
@@ -502,13 +463,13 @@ async function buildInvoice(userId: string, txnId: string): Promise<InvoicePaylo
   );
 
   const items = invoicePayments.flatMap((payment) => {
-    const names = resolvePaymentItems(payment, pricing);
+    const names = paymentItemNames(payment, pricing);
     const amount = getPaymentInvoiceLineInr(payment);
-    const lineAmount = names.length > 0 ? amount / names.length : amount;
-      return names.map((name) => ({
+    const amounts = splitPaymentAmount(amount, names.length);
+      return names.map((name, index) => ({
         name,
         quantity: 1,
-        amount: roundMoney(lineAmount),
+        amount: amounts[index],
       }));
     });
 

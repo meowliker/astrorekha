@@ -43,9 +43,9 @@ export const SKETCH_QUESTION_BANK: SketchQuestion[] = [
     id: "attracted_to",
     title: "Who are you attracted to?",
     options: [
-      { value: "male", label: "Male", emoji: "👨" },
-      { value: "female", label: "Female", emoji: "👩" },
-      { value: "any", label: "Any", emoji: "✨" },
+      { value: "male", label: "I am attracted to Male", emoji: "👨" },
+      { value: "female", label: "I am attracted to Female", emoji: "👩" },
+      { value: "any", label: "No preference", emoji: "✨" },
     ],
   },
   {
