@@ -139,10 +139,10 @@ test('normal passwords retain priority even when they look like a confirmation c
 
 test('browser invoice confirmation queues the same ledger; USD invoice uses captured discounted amounts',async t=>{
  const invoiceLib=require('../src/lib/purchase-access/invoice');let calls=0;
- t.mock.method(admin,'getSupabaseAdmin',()=>({from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:{enabled:true,starts_at:'2000-01-01'},error:null})};return q},rpc:async name=>{assert.equal(name,'enqueue_purchase_access_emails');calls++;return {data:0,error:null}}}));
+ t.mock.method(admin,'getSupabaseAdmin',()=>({from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:{enabled:true,starts_at:'2000-01-01'},error:null})};return q},rpc:async name=>{assert.equal(name,'complete_purchase_receipt');calls++;return {data:true,error:null}}}));
  assert.equal(await invoiceLib.queueInvoiceConfirmation(invoiceFixture),true);
  assert.equal(await invoiceLib.queueInvoiceConfirmation(invoiceFixture),true);assert.equal(calls,2,'repeated enqueue remains SQL-idempotent; no direct provider send');
- t.mock.method(admin,'getSupabaseAdmin',()=>({from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:{id:'us_fixture',user_id:'owner',payment_status:'paid',fulfilled_at:new Date().toISOString(),paid_amount_cents:100,amount_cents:704,line_items:[{name:'A',cents:300},{name:'B',cents:404}],type:'bundle'},error:null})};return q}}));
+ t.mock.method(admin,'getSupabaseAdmin',()=>({from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:{id:'us_fixture',user_id:'owner',customer_email:'owner@example.invalid',currency:'USD',payment_status:'paid',fulfilled_at:new Date().toISOString(),paid_amount_cents:100,amount_cents:704,line_items:[{name:'A',cents:300},{name:'B',cents:404}],type:'bundle'},error:null})};return q}}));
  const invoice=await invoiceLib.purchaseInvoice({source:'US',order_id:'us_fixture',user_id:'owner',email:'owner@example.invalid',amount_minor:100});
  assert.equal(invoice.total,1);assert.equal(invoice.currency,'USD');assert.deepEqual(invoice.items.map(i=>i.amount),[0.43,0.57]);
 });

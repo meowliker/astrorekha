@@ -7,6 +7,7 @@ import { sendEmailWithAttachments } from "./brevo";
 const PAID_STATUSES = new Set(["paid", "success", "captured"]);
 
 type PaymentRow = {
+  receipt_items?: Array<{ name: string; amount_minor: number }> | null;
   id: string;
   user_id: string | null;
   type: string | null;
@@ -55,10 +56,12 @@ export type OrderInvoice = {
   items: Array<{
     name: string;
     quantity: number;
+    kind?: "tax";
     amount: number;
     txnId?: string;
     paymentId?: string;
   }>;
+    displayLines?: OrderInvoice["items"];
     subtotal: number;
     taxLines: Array<{
       label: string;
@@ -102,8 +105,11 @@ function getPaymentTotalInr(payment: PaymentRow): number {
 }
 
 function getPaymentInvoiceLineInr(payment: PaymentRow): number {
-  if (isExclusiveGstPayment(payment)) return getPaymentTotalInr(payment);
-  return moneyFromPaise(payment.amount);
+  if (isExclusiveGstPayment(payment) && payment.base_amount != null && payment.gst_amount != null &&
+      Number(payment.base_amount) + Number(payment.gst_amount) === Number(payment.total_amount || payment.amount)) {
+    return moneyFromPaise(payment.base_amount);
+  }
+  return getPaymentTotalInr(payment);
 }
 
 function sanitizeInvoiceSuffixSource(value: string): string {
@@ -150,12 +156,18 @@ async function getPricingConfig(): Promise<PricingConfig> {
 function buildPaymentItems(payment: PaymentRow, pricing: PricingConfig): OrderInvoice["items"] {
   const itemNames = paymentItemNames(payment, pricing);
   const total = getPaymentInvoiceLineInr(payment);
-  const amounts = splitPaymentAmount(total, itemNames.length);
+  const snapshot = payment.receipt_items;
+  const savedItems = Array.isArray(snapshot) && snapshot.length > 0 && snapshot.every(item =>
+    typeof item.name === "string" && Number.isSafeInteger(item.amount_minor) && item.amount_minor > 0) &&
+    snapshot.reduce((sum, item) => sum + item.amount_minor, 0) === Math.round(total * 100) ? snapshot : null;
+  if (snapshot != null && !savedItems) throw new Error("Saved invoice item prices do not match the captured payment.");
+  const amounts = savedItems ? savedItems.map(item => item.amount_minor / 100) : splitPaymentAmount(total, itemNames.length);
+  const names = savedItems ? savedItems.map(item => item.name) : itemNames;
   const txnId = firstDefined(payment.payu_txn_id, payment.id);
   const paymentId = firstDefined(payment.gateway_transaction_id, payment.payu_payment_id);
 
-  return itemNames.length
-    ? itemNames.map((name, index) => ({
+  return names.length
+    ? names.map((name, index) => ({
         name,
         quantity: 1,
           amount: amounts[index],
@@ -212,6 +224,7 @@ async function findUser(payment: PaymentRow): Promise<UserRow | null> {
 export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<OrderInvoice> {
   const uniqueTxnIds = Array.from(new Set(txnIds.map((txnId) => txnId.trim()).filter(Boolean)));
   const foundPayments = await Promise.all(uniqueTxnIds.map((txnId) => findPaidPayment(txnId)));
+  if (foundPayments.some(payment => !payment)) throw new Error("A requested invoice payment is not verified paid.");
   const payments = foundPayments.filter((payment): payment is PaymentRow => Boolean(payment));
   const uniquePayments = Array.from(new Map(payments.map((payment) => [payment.id, payment])).values());
   const payment = uniquePayments[0];
@@ -233,6 +246,21 @@ export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<Order
     const subtotal = roundMoney(items.reduce((sum, item) => sum + item.amount, 0));
     const total = roundMoney(uniquePayments.reduce((sum, paidPayment) => sum + getPaymentTotalInr(paidPayment), 0));
     const taxLines: OrderInvoice["taxLines"] = [];
+    const displayLines: OrderInvoice["items"] = [];
+    for (const paidPayment of uniquePayments) {
+      displayLines.push(...buildPaymentItems(paidPayment, pricing));
+      const tax = roundMoney(getPaymentTotalInr(paidPayment) - getPaymentInvoiceLineInr(paidPayment));
+      if (tax > 0) {
+        const rate = Number(paidPayment.gst_rate || 18);
+        taxLines.push({ label: "GST", ratePercent: rate, amount: tax });
+        displayLines.push({ name: `GST (${rate}%)`, kind: "tax", quantity: 1, amount: tax,
+          txnId: firstDefined(paidPayment.payu_txn_id, paidPayment.id),
+          paymentId: firstDefined(paidPayment.gateway_transaction_id, paidPayment.payu_payment_id) });
+      }
+    }
+    if (Math.round(displayLines.reduce((sum, item) => sum + item.amount, 0) * 100) !== Math.round(total * 100)) {
+      throw new Error("Invoice lines do not match verified payments.");
+    }
 
   return {
     invoiceNumber: buildInvoiceNumber(invoiceNow, paymentTxnId, paymentId),
@@ -250,6 +278,7 @@ export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<Order
       paidAt,
       },
       items,
+      displayLines,
       subtotal,
       taxLines,
       total,
@@ -336,17 +365,22 @@ export function generateOrderInvoicePdf(invoice: OrderInvoice): Buffer {
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-  invoice.items.forEach((item, index) => {
-    const itemLines = doc.splitTextToSize(item.name, 52);
+  let productNumber = 0;
+  (invoice.displayLines || invoice.items).forEach((item) => {
+    const isTax = item.kind === "tax";
+    const itemIndent = isTax ? 8 : 0;
+    const itemLines = doc.splitTextToSize(item.name, 52 - itemIndent);
     const txnLines = doc.splitTextToSize(item.txnId || "-", 40);
     const paymentLines = doc.splitTextToSize(item.paymentId || "-", 37);
     const rowHeight = Math.max(itemLines.length, txnLines.length, paymentLines.length, 1) * 4 + 4;
 
-    doc.text(String(index + 1), margin + 2, y);
-    doc.text(itemLines, margin + 9, y);
-    doc.text(txnLines, margin + 66, y);
-    doc.text(paymentLines, margin + 109, y);
-    doc.text(String(item.quantity), rightX - 39, y);
+    if (!isTax) {
+      doc.text(String(++productNumber), margin + 2, y);
+      doc.text(txnLines, margin + 66, y);
+      doc.text(paymentLines, margin + 109, y);
+      doc.text(String(item.quantity), rightX - 39, y);
+    }
+    doc.text(itemLines, margin + 9 + itemIndent, y);
     doc.text(`${invoice.currency} ${item.amount.toFixed(2)}`, rightX - 4, y, { align: "right" });
     y += rowHeight;
   });
@@ -355,7 +389,7 @@ export function generateOrderInvoicePdf(invoice: OrderInvoice): Buffer {
     y += 10;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
-    if (hasTaxLines) {
+    if (hasTaxLines && !invoice.displayLines) {
       doc.text(`Subtotal: ${invoice.currency} ${invoice.subtotal.toFixed(2)}`, rightX, y, { align: "right" });
       y += 6;
       invoice.taxLines.forEach((taxLine) => {
@@ -401,12 +435,12 @@ export async function sendCombinedOrderInvoiceEmail(txnIds: string[]): Promise<O
 
   const pdf = generateOrderInvoicePdf(invoice);
   const subject = `Order Confirmation`;
-  const itemList = invoice.items
+  const itemList = (invoice.displayLines || invoice.items)
     .map((item) => {
-      return `<li>${item.name} - INR ${item.amount.toFixed(2)}</li>`;
+      return `<li${item.kind === "tax" ? ' style="list-style:none;padding-left:20px"' : ""}>${item.name} - INR ${item.amount.toFixed(2)}</li>`;
     })
     .join("");
-  const taxSummary = invoice.taxLines.length
+  const taxSummary = !invoice.displayLines && invoice.taxLines.length
     ? `
 <p><strong>Tax Summary:</strong><br/>
 Subtotal: INR ${invoice.subtotal.toFixed(2)}<br/>

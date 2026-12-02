@@ -111,6 +111,7 @@ export async function POST(request: NextRequest) {
       type?: string;
       bundleId?: string;
       packageId?: string;
+      receiptParentOrderId?: string;
       userId?: string;
       email?: string;
         firstName?: string;
@@ -349,9 +350,29 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Receipt grouping is separate from payment verification and fulfillment.
+    // Only explicitly linked onboarding add-ons may share a bundle's receipt.
+    let receiptParentOrderId: string | null = null;
+    if (type === "upsell" && body.receiptParentOrderId) {
+      const parent = await supabase.from("payments").select("id,user_id,customer_email,type,payment_status,fulfilled_at,created_at")
+        .eq("id", String(body.receiptParentOrderId).trim()).maybeSingle();
+      if (parent.error || !parent.data || !["bundle", "bundle_payment"].includes(parent.data.type) ||
+          parent.data.payment_status !== "paid" || !parent.data.fulfilled_at ||
+          parent.data.user_id !== resolvedPaymentUserId || parent.data.customer_email?.toLowerCase() !== normalizedEmail) {
+        return NextResponse.json({ error: "Unable to verify the bundle for these add-ons. Please reload." }, { status: 409 });
+      }
+      receiptParentOrderId = parent.data.id;
+    }
+    const receiptItems = type === "upsell"
+      ? (bundleId || packageId || "").split(",").map(id => pricing.upsells.find(item => item.id === id.trim())!)
+        .map(item => ({ name: item.name, amount_minor: toPaise(item.price) }))
+      : null;
+
     // Save payment record (await to ensure it's created before returning)
     const paymentRecord = {
       id: txnId,
+      receipt_parent_order_id: receiptParentOrderId,
+      receipt_items: receiptItems,
       payu_txn_id: gateway === "payu" ? txnId : null,
       ...(quote && backup ? { gateway, gateway_order_id: gateway === "paytm" ? txnId : null, payment_mode: backup.mode,
         product_name: productInfo, fulfillment_features: quote.features, fulfillment_coins: quote.coins,

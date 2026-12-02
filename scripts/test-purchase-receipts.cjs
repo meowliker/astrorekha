@@ -91,3 +91,30 @@ test('invoice-only worker creates no code, saves no hash and sends only the curr
  for(const update of updates.filter(x=>'code_hash' in x)){assert.equal(update.code_hash,null);assert.equal(update.include_access_code,false);assert.equal(update.invoice_snapshot.total,582)}
  for(const mail of sent){assert.equal(mail.headers.idempotencyKey,row.id);assert.equal(mail.attachment.length,1);assert.ok(!mail.htmlContent.includes('one-time sign-in'))}
 });
+
+test('combined receipt lists bundle base, GST, unequal saved add-ons and a single reconciled total',async t=>{
+ const base={user_id:row.user_id,customer_email:row.email,currency:'INR',payment_status:'paid',gateway:'shiprocket',fulfilled_at:'2026-12-02T10:00:00Z',paid_at:'2026-12-02T10:00:00Z'};
+ const payments=[{...base,id:'bundle',type:'bundle',bundle_id:'palm-birth',amount:99002,total_amount:99002,base_amount:83900,gst_amount:15102,gst_rate:18,tax_mode:'exclusive_gst'},
+ {...base,id:'addon',type:'upsell',bundle_id:'soulmate-sketch,aura',feature:'soulmateSketch,aura',amount:108970,total_amount:108970,receipt_items:[{name:'Soulmate Sketch',amount_minor:58882},{name:'Aura Reading',amount_minor:50088}]}];
+ t.mock.method(admin,'getSupabaseAdmin',()=>({from(table){let data=table==='settings'?{value:pricing}:table==='users'?{id:row.user_id,email:row.email}:null;const q={select(){return q},or(filter){data=payments.filter(p=>filter.includes(`id.eq.${p.id}`));return q},order(){return q},limit(){return q},eq(){return q},maybeSingle(){return q},then(ok,no){return Promise.resolve({data,error:null}).then(ok,no)}};return q}}));
+ const {buildCombinedOrderInvoice,generateOrderInvoicePdf}=require('../src/lib/order-invoice');
+ const combined=await buildCombinedOrderInvoice(['bundle','addon','addon']);
+ assert.deepEqual(combined.displayLines.map(i=>i.amount),[839,151.02,588.82,500.88]);
+ assert.equal(combined.displayLines[1].name,'GST (18%)');assert.equal(combined.total,2079.72);assert.equal(combined.subtotal,1928.70);
+ const html=renderPurchaseAccessEmail({...row,order_id:'bundle',amount_minor:207972},'DEMO1234',combined);
+ assert.equal((html.match(/GST \(18%\)/g)||[]).length,1);assert.equal((html.match(/Soulmate Sketch/g)||[]).length,1);
+ assert.ok(html.indexOf('GST (18%)')<html.indexOf('Soulmate Sketch'));assert.ok(html.includes('2,079.72'));
+ const pdf=generateOrderInvoicePdf(combined).toString('latin1');assert.ok(pdf.includes('GST'));assert.ok(pdf.includes('839.00'));assert.ok(pdf.includes('2079.72'));
+ await assert.rejects(()=>buildCombinedOrderInvoice(['bundle','missing']),/not verified paid/);
+ payments[1].receipt_items[1].amount_minor=1;await assert.rejects(()=>buildCombinedOrderInvoice(['bundle','addon']),/item prices/);
+});
+
+test('US combined invoice uses captured USD across parent and add-ons with no invented GST',async t=>{
+ const paid=[{id:'us-bundle',user_id:row.user_id,customer_email:row.email,type:'bundle',currency:'USD',payment_status:'paid',fulfilled_at:'2026-12-02T10:00:00Z',amount_cents:4366,paid_amount_cents:100,line_items:[{name:'Bundle',cents:4366}]},
+ {id:'us-addon',user_id:row.user_id,customer_email:row.email,type:'upsell',parent_order_id:'us-bundle',currency:'USD',payment_status:'paid',fulfilled_at:'2026-12-02T10:01:00Z',amount_cents:2000,paid_amount_cents:1500,line_items:[{name:'Sketch',cents:1200},{name:'Aura',cents:800}]}];
+ t.mock.method(admin,'getSupabaseAdmin',()=>({from(){let selected;const q={select(){return q},eq(k,v){if(k==='id')selected=paid.find(p=>p.id===v);return q},maybeSingle:async()=>({data:selected,error:null})};return q}}));
+ const {purchaseInvoice}=require('../src/lib/purchase-access/invoice');
+ const input={...row,source:'US',order_id:'us-bundle',order_ids:['us-bundle','us-addon'],amount_minor:1600,currency:'USD'};
+ const combined=await purchaseInvoice(input);assert.equal(combined.total,16);assert.deepEqual(combined.items.map(i=>i.amount),[1,9,6]);assert.deepEqual(combined.taxLines,[]);
+ paid[1].parent_order_id='different';await assert.rejects(()=>purchaseInvoice(input),/group mismatch/);
+});

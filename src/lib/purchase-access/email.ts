@@ -8,6 +8,7 @@ export type AccessEmail = {
     id: string;
     source: 'IN' | 'US';
     order_id: string;
+    order_ids?: string[] | null;
     user_id: string;
     email: string;
     amount_minor: number;
@@ -21,7 +22,7 @@ export type AccessEmail = {
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export function renderPurchaseAccessEmail(row: AccessEmail, code: string | null, invoice: OrderInvoice) {
     const money=(amount:number)=>escape(new Intl.NumberFormat('en-IN',{style:'currency',currency:invoice.currency}).format(amount));
-    const items=invoice.items.map(item=>`<tr><td style="padding:8px 0;color:#D1D5DB">${escape(item.name)}</td><td align="right" style="padding:8px 0;color:#fff">${money(item.amount)}</td></tr>`).join('');
+    const items=(invoice.displayLines || [...invoice.items, ...invoice.taxLines.map(tax => ({name:`${tax.label} (${tax.ratePercent}%)`,amount:tax.amount,kind:"tax" as const}))]).map(item=>`<tr><td style="padding:8px 0 8px ${item.kind === 'tax' ? '20px' : '0'};color:#D1D5DB">${escape(item.name)}</td><td align="right" style="padding:8px 0;color:#fff">${money(item.amount)}</td></tr>`).join('');
     return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body bgcolor="#0f0a1a" style="margin:0;padding:0;background-color:#0f0a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#0f0a1a"><tr><td align="center" style="padding:40px 20px">

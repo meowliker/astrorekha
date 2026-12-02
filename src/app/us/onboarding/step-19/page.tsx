@@ -63,7 +63,7 @@ function Step19Content() {
   const confirmPasswordMismatch =
     confirmPassword.length > 0 && password.length > 0 && password !== confirmPassword;
 
-  useEffect(() => {let cancelled=false;fetch('/api/us/main/payment-state',{cache:'no-store'}).then(r=>r.json()).then(d=>{if(cancelled)return;if(!d.hasPaidBundlePayment){router.replace('/us/onboarding/bundle-pricing');return;}setEmail(d.email);setIsPaymentEmailLocked(true);setIsAuthorized(true);localStorage.setItem('astrorekha_us_main_user_id',d.userId);localStorage.setItem('astrorekha_us_main_bundle_id',d.latestBundleId);}).catch(()=>{if(!cancelled)setPasswordError('Unable to verify your purchase. Please reload.');});return()=>{cancelled=true;};},[router]);
+  useEffect(() => {let cancelled=false;fetch('/api/us/main/payment-state',{cache:'no-store'}).then(r=>r.json()).then(d=>{if(cancelled)return;if(!d.hasPaidBundlePayment){router.replace('/us/onboarding/bundle-pricing');return;}fetch('/api/us/main/receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderId:d.orderId})}).catch(()=>{});setEmail(d.email);setIsPaymentEmailLocked(true);setIsAuthorized(true);localStorage.setItem('astrorekha_us_main_user_id',d.userId);localStorage.setItem('astrorekha_us_main_bundle_id',d.latestBundleId);}).catch(()=>{if(!cancelled)setPasswordError('Unable to verify your purchase. Please reload.');});return()=>{cancelled=true;};},[router]);
 
   const handleSignUp = async () => {
     setAccountAlreadyExists(false);

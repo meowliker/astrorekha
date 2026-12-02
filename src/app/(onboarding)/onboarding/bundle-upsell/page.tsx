@@ -300,6 +300,7 @@ function BundleUpsellContent() {
           userId: storeUserId || localStorage.getItem("astrorekha_user_id") || generateUserId(),
           bundleId: selectedOfferIds,
           type: "upsell",
+          receiptParentOrderId: localStorage.getItem("astrorekha_main_txn_id") || undefined,
           email: localStorage.getItem("astrorekha_email") || "",
           firstName: localStorage.getItem("astrorekha_name") || "Customer",
           whatsappNumber: checkoutWhatsappNumber,
