@@ -1,4 +1,6 @@
 "use client";
+import { profitPanelColumns, profitPanelValue, summarizeProfitColumn } from "@/lib/profit-panel-display";
+import type { ProfitPanelColumnKey as ColumnKey } from "@/lib/profit-panel-display";
 import GoogleProfitUnmatched, { type GoogleUnmatched } from "@/components/admin/GoogleProfitUnmatched";
 import GoogleProfitSavedNote from "@/components/admin/GoogleProfitSavedNote";
 import GoogleProfitReportingDay from "@/components/admin/GoogleProfitReportingDay";
@@ -14,14 +16,7 @@ const control = "h-9 rounded-lg border border-white/10 bg-white/5 px-3 text-sm t
 const formatDate = (date: string, options: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { ...options, timeZone: "UTC" });
 const money = (paise: number | null, currency = "INR") => paise === null ? "—" : new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 2 }).format(paise / 100);
 const monthNames = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, i, 1)).toLocaleDateString("en-IN", { month: "long", timeZone: "UTC" }));
-type ColumnKey = "date" | "orders" | "received" | "refund" | "revenue" | "adsUsd" | "adsInr" | "adGst" | "balance" | "profit" | "roas" | "salesGst";
-const columns: { key: ColumnKey; label: string; hint?: string }[] = [
-  { key: "date", label: "Date" }, { key: "orders", label: "Orders" }, { key: "received", label: "Received" },
-  { key: "refund", label: "Refund" }, { key: "revenue", label: "Revenue", hint: "Receipts less confirmed refunds" },
-  { key: "adsUsd", label: "Ads (USD)" }, { key: "adsInr", label: "Ads (INR)" },
-  { key: "adGst", label: "Ad GST (18%)" },
-  { key: "profit", label: "Profit" }, { key: "roas", label: "ROAS" }, { key: "salesGst", label: "Sales GST" },
-];
+const columns = profitPanelColumns(false);
 
 export function SoulmateProfitPanel() {
   const adSource = useAdSource();
@@ -168,13 +163,13 @@ export function SoulmateProfitPanel() {
     roas === "all" || (roas === "positive" && row.roas !== null && row.roas > 1) ||
     (roas === "negative" && row.roas !== null && row.roas <= 1) || (roas === "noads" && row.adsInr === 0) || (roas === "unavailable" && row.roas === null)
   )).sort((a, b) => {
-    const left = a[sort.key] ?? null, right = b[sort.key] ?? null;
+    const left = profitPanelValue(a, sort.key), right = profitPanelValue(b, sort.key);
     if (left === null) return right === null ? 0 : 1;
     if (right === null) return -1;
     const result = typeof left === "string" ? left.localeCompare(String(right)) : left - Number(right);
     return sort.asc ? result : -result;
   });
-  const total = (key: ColumnKey): number | null => accountVisible.some((row) => row[key] === null) ? null : accountVisible.reduce((sum, row) => sum + Number(row[key]), 0);
+  const summary = (key: ColumnKey) => summarizeProfitColumn(accountVisible, key, report?.attributionComplete ?? attributionComplete);
       return (
     <div key={report?.account.id || "primary"} className="overflow-hidden rounded-xl border border-white/10 bg-[#1A2235]">
       <div className="border-b border-white/10 px-4 py-3">{adSource === "google" && <p className="mb-1 text-base font-semibold">{report ? `${report.account.name} · ${report.account.timezone}` : `${googleProfitRegion("soulmate").name} · ${googleProfitRegion("soulmate").timezone}`}</p>}<h2 className="text-sm font-semibold">Soulmate Profit Sheet — {days.length ? `${days.length} selected days` : `${formatDate(start)} – ${formatDate(end, { day: "numeric", month: "short", year: "numeric" })}`}</h2></div>
@@ -183,12 +178,19 @@ export function SoulmateProfitPanel() {
         <caption className="sr-only">Soulmate daily receipts and profit. A dash means the data is unavailable.</caption>
         <thead className="border-b border-white/10 bg-white/5 text-xs text-white/65"><tr>{columns.map(({ key, label, hint }, i) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.asc ? "ascending" : "descending" : "none"} className="px-4 py-5 text-right font-medium"><button type="button" title={hint} onClick={() => setSort({ key, asc: sort.key === key ? !sort.asc : true })} className={`flex w-full items-center gap-2 ${i ? "justify-end" : "justify-start"}`}>{label}{sort.key === key ? sort.asc ? <ArrowUp size={13} /> : <ArrowDown size={13} /> : <ArrowUpDown size={13} className="text-white/30" />}</button></th>)}</tr></thead>
         <tbody>{loading ? <tr><td colSpan={columns.length} className="py-16 text-center text-white/50">Loading Soulmate sales…</td></tr> : error ? null : accountVisible.length ? accountVisible.map((row) => <tr key={row.date} className="border-b border-white/10 odd:bg-white/[0.025] hover:bg-white/[0.045]">
-          {columns.map(({ key }, i) => <td key={key} className={`whitespace-nowrap px-4 py-4 ${i ? "text-right" : "text-left"} ${(key === "received" && row.received > 0) || (key === "profit" && (row.profit ?? 0) >= 0) ? "text-emerald-400" : ["refund", "adsInr", "adsUsd"].includes(key) || (key === "profit" && (row.profit ?? 0) < 0) ? "text-red-300" : key === "salesGst" || key === "adGst" ? "text-amber-400" : row[key] === null ? "text-white/30" : "text-white/75"}`}>
-            {key === "date" ? <>{formatDate(row.date, { day: "numeric", month: "short", year: "numeric" })}<span className="mt-1 block text-xs text-white/40">{formatDate(row.date, { weekday: "short" })}{row.stale ? " · Recalculate" : ""}</span><GoogleProfitSavedNote at={row.retainedAt} /></> : key === "orders" ? row.orders : key === "roas" ? row.roas === null ? "—" : `${row.roas.toFixed(2)}×` : money(row[key] as number | null, key === "adsUsd" || key === "balance" ? "USD" : "INR")}
+          {columns.map(({ key }, i) => <td key={key} title={key === "gst" ? `Sales GST: ${money(row.salesGst)} · Ad GST: ${money(row.adGst)}` : undefined} className={`whitespace-nowrap px-4 py-4 ${i ? "text-right" : "text-left"} ${(key === "received" && row.received > 0) || (key === "profit" && (row.profit ?? 0) >= 0) ? "text-emerald-400" : ["refund", "adsInr", "adsUsd"].includes(key) || (key === "profit" && (row.profit ?? 0) < 0) ? "text-red-300" : key === "gst" ? "text-amber-400" : profitPanelValue(row, key) === null ? "text-white/30" : "text-white/75"}`}>
+            {key === "date" ? <>{formatDate(row.date, { day: "numeric", month: "short", year: "numeric" })}<span className="mt-1 block text-xs text-white/40">{row.stale ? " · Recalculate" : ""}</span><GoogleProfitSavedNote at={row.retainedAt} /></> : key === "day" ? formatDate(row.date, { weekday: "short" }) : key === "margin" ? row.profit === null || row.revenue === null ? "—" : `${Number(profitPanelValue(row, key)).toFixed(2)}%` : (key === "orders" || key === "bundles") ? profitPanelValue(row, key) ?? "—" : key === "roas" ? row.roas === null ? "—" : `${row.roas.toFixed(2)}×` : money(profitPanelValue(row, key) as number | null, key === "adsUsd" || key === "balance" ? "USD" : "INR")}
           </td>)}
         </tr>) : <tr><td colSpan={columns.length} className="py-16 text-center text-white/50">No saved days match these filters. Use Refresh or Backfill to populate missing dates.</td></tr>}</tbody>
-        {!loading && !error && accountVisible.length > 0 && <tfoot className="bg-white/5 font-medium"><tr>{columns.map(({ key }, i) => <td key={key} className={`px-4 py-4 ${i ? "text-right" : "text-left"} text-white/80`}>{key === "date" ? `Total · ${accountVisible.length} days` : key === "orders" ? total(key) : key === "balance" ? "—" : key === "roas" ? (report?.attributionComplete ?? attributionComplete) && total("adsInr") && total("revenue") !== null ? `${(total("revenue")! / total("adsInr")!).toFixed(2)}×` : "—" : money(total(key), key === "adsUsd" ? "USD" : "INR")}</td>)}</tr></tfoot>}
+        {!loading && !error && accountVisible.length > 0 && <tfoot className="bg-white/5 font-medium"><tr>{columns.map(({ key }, i) => {
+          const { value, missingDays, knownDays } = summary(key);
+          return <td key={key} className={`whitespace-nowrap px-4 py-4 ${i ? "text-right" : "text-left"} text-white/80`}>
+            {key === "date" ? `Total · ${accountVisible.length} days` : key === "day" || key === "balance" ? "—" : value === null ? "—" : (key === "orders" || key === "bundles") ? value : key === "roas" ? `${value.toFixed(2)}×` : key === "margin" ? `${value.toFixed(2)}%` : money(value, key === "adsUsd" ? "USD" : "INR")}
+            {missingDays > 0 && !["date", "day", "balance"].includes(key) && <span className="mt-1 block text-xs font-normal text-amber-200">{knownDays ? `Subtotal · ${knownDays}/${accountVisible.length} days` : "No available data"}</span>}
+          </td>;
+        })}</tr></tfoot>}
       </table></div>
+      {!loading && !error && accountVisible.some(row => row.adsInr === null || row.profit === null) && <p className="border-t border-white/10 px-4 py-3 text-xs text-amber-200">Subtotals include available days only; missing values are not treated as zero. Profit % and ROAS use revenue from the same days as their available profit or spend.</p>}
     </div>
       );
     })}

@@ -10,7 +10,7 @@ import { retainVerifiedGoogleProfit } from './google-profit-retention';
 import { googleProfitRegion } from './google-profit-region';
 
 export function googleProfitCacheKey(funnel: string, account: string, start: string, end: string, rate: string | null) {
-  return createHash('sha256').update(JSON.stringify(['google-region-profit-v5', funnel, account, start, end, rate || 'auto'])).digest('hex');
+  return createHash('sha256').update(JSON.stringify(['google-region-profit-v6', funnel, account, start, end, rate || 'auto'])).digest('hex');
 }
 
 /** Keep each workspace's existing financial formula; only the account and day boundaries change. */
@@ -38,7 +38,7 @@ export function googleProfitRow(day: SourceFinanceDay, costMicros: number | null
   const adsInr = spend===null?null:Math.round(spend*100);
   const adGst = spend===null?null:usd?0:account.currency==='INR'?Math.round(spend*18):0;
   const revenue = day.received-day.refund;
-  return {date:day.date,orders:day.orders,received:day.received,refund:day.refund,revenue,salesGst:day.salesTax,
+  return {date:day.date,orders:day.orders,bundles:day.bundleOrders,received:day.received,refund:day.refund,revenue,salesGst:day.salesTax,
     adsInr,adsUsd:dollars===null?null:Math.round(dollars*100),adGst,balance:null,balanceCapturedAt:null,
     profit:adsInr===null||adGst===null||!attributionComplete?null:revenue-day.salesTax-adsInr-adGst,
     roas:adsInr&&attributionComplete?revenue/adsInr:null,accounts:[],stale:false};

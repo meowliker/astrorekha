@@ -3,7 +3,7 @@ import Link from "next/link";
 import {useAdminAccess} from "@/components/admin/AdminAccessGate";
 import {canAccess, WORKSPACES} from "@/lib/admin-workspaces";
 const views = {astrorekha: ["revenue", "orders", "tracking"], "us-main": ["revenue", "orders", "tracking"], soulmate: ["profit", "orders", "tracking", "analytics"], "us-soulmate": ["profit", "orders", "tracking", "analytics"]} as const;
-const names: Record<string, string> = {revenue: "Revenue & Profit Sheet", profit: "Profit Sheet", orders: "Orders", tracking: "Google Ads Tracking", analytics: "Analytics"};
+const names: Record<string, string> = {revenue: "Revenue & Profit Sheet", profit: "Revenue & Profit Sheet", orders: "Orders", tracking: "Google Ads Tracking", analytics: "Analytics"};
 export default function GoogleWorkspace() {
  const access = useAdminAccess();
  return <main className="min-h-screen bg-[#0A0E1A] px-6 py-10 text-white"><div className="mx-auto max-w-6xl">

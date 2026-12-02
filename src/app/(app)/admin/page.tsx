@@ -121,13 +121,13 @@ const adminOptions: AdminOption[] = [
 
 const soulmateOptions: AdminOption[] = [
   {
-    id: "soulmate-tracking",
-    title: "Soulmate Tracking",
-    description: "Track Soulmate campaigns, UTMs, Meta sales, hourly performance and saved views",
-    icon: ChartNoAxesCombined,
-    href: "/admin/soulmate/tracking",
-    color: "text-cyan-300",
-    bgColor: "bg-cyan-500/15",
+    id: "soulmate-profit",
+    title: "Soulmate Revenue",
+    description: "Review isolated sales, costs, net profit and return on ad spend",
+    icon: TableProperties,
+    href: "/admin/soulmate/profit",
+    color: "text-emerald-300",
+    bgColor: "bg-emerald-500/15",
   },
   {
     id: "soulmate-orders",
@@ -139,6 +139,15 @@ const soulmateOptions: AdminOption[] = [
     bgColor: "bg-rose-500/15",
   },
   {
+    id: "soulmate-tracking",
+    title: "Soulmate Tracking",
+    description: "Track Soulmate campaigns, UTMs, Meta sales, hourly performance and saved views",
+    icon: ChartNoAxesCombined,
+    href: "/admin/soulmate/tracking",
+    color: "text-cyan-300",
+    bgColor: "bg-cyan-500/15",
+  },
+  {
     id: "soulmate-analytics",
     title: "Soulmate Analytics",
     description: "Track landings, checkout rate, conversion and campaign traffic",
@@ -146,15 +155,6 @@ const soulmateOptions: AdminOption[] = [
     href: "/admin/soulmate/analytics",
     color: "text-violet-300",
     bgColor: "bg-violet-500/15",
-  },
-  {
-    id: "soulmate-profit",
-    title: "Soulmate Profit Sheet",
-    description: "Review isolated sales, costs, net profit and return on ad spend",
-    icon: TableProperties,
-    href: "/admin/soulmate/profit",
-    color: "text-emerald-300",
-    bgColor: "bg-emerald-500/15",
   },
 ];
 
