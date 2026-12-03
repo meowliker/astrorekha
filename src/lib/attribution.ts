@@ -31,8 +31,19 @@ function cleanText(value: unknown, maxLen: number = TEXT_LIMIT): string | null {
   return trimmed.slice(0, maxLen);
 }
 
+/** Meta macros can arrive literally (including percent-encoded or previously stripped forms).
+ * Never turn {{campaign.id}} into a plausible-looking campaign.id. */
+export function cleanCampaignTag(value: unknown, maxLen = TEXT_LIMIT): string | null {
+  const cleaned = cleanText(value, maxLen);
+  if (!cleaned) return null;
+  let decoded = cleaned;
+  try { for (let i = 0; i < 2; i++) decoded = decodeURIComponent(decoded); } catch { /* Check remaining text. */ }
+  if (/[{}]/.test(decoded) || /^(?:campaign|adset|ad)\.(?:id|name)$/i.test(decoded.trim()) || /^placement$|^site_source_name$/i.test(decoded.trim())) return null;
+  return cleaned;
+}
+
 function cleanId(value: unknown): string | null {
-  const cleaned = cleanText(value, 128);
+  const cleaned = cleanCampaignTag(value, 128);
   if (!cleaned) return null;
   const normalized = cleaned.replace(/[^a-zA-Z0-9._:-]/g, "");
   return normalized || null;
@@ -56,12 +67,12 @@ export function sanitizePaymentAttribution(input: unknown): PaymentAttributionPa
     fbclid: cleanText(raw.fbclid, 256) || undefined,
     fbc: cleanText(raw.fbc, 256) || undefined,
     fbp: cleanText(raw.fbp, 256) || undefined,
-    utm_source: cleanText(raw.utm_source, 128) || undefined,
-    utm_medium: cleanText(raw.utm_medium, 128) || undefined,
-    utm_campaign: cleanText(raw.utm_campaign, 256) || undefined,
-    utm_term: cleanText(raw.utm_term, 256) || undefined,
-    utm_content: cleanText(raw.utm_content, 256) || undefined,
-    utm_id: cleanText(raw.utm_id, 256) || undefined,
+    utm_source: cleanCampaignTag(raw.utm_source, 128) || undefined,
+    utm_medium: cleanCampaignTag(raw.utm_medium, 128) || undefined,
+    utm_campaign: cleanCampaignTag(raw.utm_campaign, 256) || undefined,
+    utm_term: cleanCampaignTag(raw.utm_term, 256) || undefined,
+    utm_content: cleanCampaignTag(raw.utm_content, 256) || undefined,
+    utm_id: cleanCampaignTag(raw.utm_id, 256) || undefined,
     click_id: cleanText(raw.click_id, 256) || undefined,
     meta_campaign_id: cleanId(raw.meta_campaign_id) || undefined,
     meta_adset_id: cleanId(raw.meta_adset_id) || undefined,

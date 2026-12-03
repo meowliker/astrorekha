@@ -1,3 +1,5 @@
+import { cleanCampaignTag } from "@/lib/attribution";
+import { isNormalMetaCampaignTouch, retainNormalCampaignTouch } from "@/lib/normal-campaign-touch";
 import { customerLoginPath } from "@/lib/customer-login-path";
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -26,7 +28,7 @@ function withAttribution(request: NextRequest, response: NextResponse): NextResp
     captured_at: new Date().toISOString(),
   };
   for (const key of ATTRIBUTION_KEYS) {
-    touch[key] = params.get(key)?.trim().slice(0, 256) || null;
+    touch[key] = cleanCampaignTag(params.get(key), 256);
   }
   const cookieOptions = {
     path: "/",
@@ -34,6 +36,21 @@ function withAttribution(request: NextRequest, response: NextResponse): NextResp
     sameSite: "lax" as const,
     secure: process.env.NODE_ENV === "production",
   };
+  // Keep campaign acquisition separately from the actual latest visit. This is
+  // normal India only; other funnels and Google source ownership stay separate.
+  if (prefix === "ar_utm") {
+    const read = (kind: string) => {
+      try { return JSON.parse(request.cookies.get(`${prefix}_${kind}`)?.value || "null"); } catch { return null; }
+    };
+    const previous = request.cookies.has(`${prefix}_campaign`) ? read("campaign") : read("last") || read("first");
+    const retained = retainNormalCampaignTouch(previous, touch);
+    if (isNormalMetaCampaignTouch(retained) || request.cookies.has(`${prefix}_campaign`) ||
+        request.cookies.has(`${prefix}_first`) || request.cookies.has(`${prefix}_last`)) {
+      // Non-Meta arrivals replace the campaign cookie too: an old Meta touch
+      // must not revive after an intervening Google/other-source visit.
+      response.cookies.set(`${prefix}_campaign`, JSON.stringify(retained), cookieOptions);
+    }
+  }
   const value = JSON.stringify(touch);
   if (!request.cookies.has(`${prefix}_first`)) {
     response.cookies.set(`${prefix}_first`, value, cookieOptions);

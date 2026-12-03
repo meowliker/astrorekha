@@ -146,14 +146,17 @@ export async function POST(request: NextRequest) {
       const birthDetailsSnapshot = normalizeBirthDetailsSnapshot(birthDetails, "payu_initiate");
     const requestReferrer = request.headers.get("referer") || undefined;
     const refererAttribution = extractAttributionFromReferer(requestReferrer);
-    const { firstTouch, lastTouch, gaClientId, gaSessionId } = await readOrderAttribution();
+    const { firstTouch, lastTouch, campaignTouch, gaClientId, gaSessionId } = await readOrderAttribution();
     // Pick a whole touch. Never combine an older Meta campaign with a newer Google click.
-    const finalAttribution = resolvePaymentAttribution(lastTouch, sanitizedAttribution, refererAttribution);
-    if (lastTouch?.landing_path?.startsWith("/") && !lastTouch.landing_path.startsWith("//")) {
-      try { finalAttribution.landing_url = new URL(lastTouch.landing_path, request.url).href; } catch { /* Invalid optional attribution must not block checkout. */ }
+    const finalAttribution = resolvePaymentAttribution(campaignTouch, sanitizedAttribution, refererAttribution);
+    if (campaignTouch?.landing_path?.startsWith("/") && !campaignTouch.landing_path.startsWith("//")) {
+      try { finalAttribution.landing_url = new URL(campaignTouch.landing_path, request.url).href; } catch { /* Invalid optional attribution must not block checkout. */ }
     }
     // Persist the normalized touch, including source/medium inferred from auto-tagged Google clicks.
-    const savedLastTouch = lastTouch || Object.values(finalAttribution).some(Boolean) ? finalAttribution : null;
+    const savedLastTouch = lastTouch || Object.values(finalAttribution).some(Boolean) ? {
+      ...finalAttribution,
+      ...(campaignTouch !== lastTouch ? { attribution_origin: "retained_meta_before_instagram_bio", observed_last_touch: lastTouch } : {}),
+    } : null;
 
     // Independent configuration reads can run together; prices remain server-authoritative.
     const [gateway, pricing] = await Promise.all([activePaymentGateway(), getPricingConfig()]);

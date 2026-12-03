@@ -1,3 +1,5 @@
+import { cleanCampaignTag } from "./attribution";
+import { retainNormalCampaignTouch } from "./normal-campaign-touch";
 import { cookies } from "next/headers";
 import { gaSessionCookieName, parseGaClientId, parseGaSessionId } from "@/lib/ga-cookie-parsers";
 
@@ -25,13 +27,13 @@ export function parseTouch(raw: string | undefined): AttributionTouch | null {
     const input = JSON.parse(raw) as Record<string, unknown>;
     if (!input || typeof input !== "object" || Array.isArray(input)) return null;
     const read = (key: keyof AttributionTouch) =>
-      typeof input[key] === "string" ? input[key].slice(0, 512) : null;
+      typeof input[key] === "string" ? cleanCampaignTag(input[key], 512) : null;
     return {
       utm_source: read("utm_source"), utm_medium: read("utm_medium"),
       utm_campaign: read("utm_campaign"), utm_term: read("utm_term"),
-      utm_content: read("utm_content"), campaign_id: read("campaign_id") || (typeof input.meta_campaign_id === "string" ? input.meta_campaign_id.slice(0, 128) : null),
-      adset_id: read("adset_id") || (typeof input.meta_adset_id === "string" ? input.meta_adset_id.slice(0, 128) : null), ad_id: read("ad_id") || (typeof input.meta_ad_id === "string" ? input.meta_ad_id.slice(0, 128) : null), fbclid: read("fbclid"),
-      google_campaign_id: read("google_campaign_id") || (typeof input.gad_campaignid === "string" ? input.gad_campaignid.slice(0, 128) : null),
+      utm_content: read("utm_content"), campaign_id: read("campaign_id") || (typeof input.meta_campaign_id === "string" ? cleanCampaignTag(input.meta_campaign_id, 128) : null),
+      adset_id: read("adset_id") || (typeof input.meta_adset_id === "string" ? cleanCampaignTag(input.meta_adset_id, 128) : null), ad_id: read("ad_id") || (typeof input.meta_ad_id === "string" ? cleanCampaignTag(input.meta_ad_id, 128) : null), fbclid: read("fbclid"),
+      google_campaign_id: read("google_campaign_id") || (typeof input.gad_campaignid === "string" ? cleanCampaignTag(input.gad_campaignid, 128) : null),
       gclid: read("gclid"), gbraid: read("gbraid"), wbraid: read("wbraid"),
       landing_path: read("landing_path"), captured_at: read("captured_at"),
     };
@@ -58,6 +60,10 @@ export async function readOrderAttribution(scope: "main" | "soulmate" = "main") 
   return {
     firstTouch,
     lastTouch,
+    campaignTouch: scope === "main" ? retainNormalCampaignTouch(
+      jar.has(`${prefix}_campaign`) ? parseTouch(jar.get(`${prefix}_campaign`)?.value) : firstTouch,
+      lastTouch,
+    ) as AttributionTouch | null : lastTouch,
     gaClientId: parseGaClientId(jar.get("_ga")?.value),
     gaSessionId: sessionCookie ? parseGaSessionId(jar.get(sessionCookie)?.value) : null,
   };
