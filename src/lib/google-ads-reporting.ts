@@ -1,6 +1,6 @@
 import { google } from 'googleapis';
 import { GOOGLE_SPLIT_HOUR_NOTICE } from './google-ads-reporting-notices';
-import { campaignNameKey, trackingDayStartUtc, nextTrackingDayStartUtc, type TrackingCampaign, type TrackingDayMode } from './tracking-dashboard';
+import { campaignNameKey, campaignNameMatches, trackingDayStartUtc, nextTrackingDayStartUtc, type TrackingCampaign, type TrackingDayMode } from './tracking-dashboard';
 import type { AcquisitionFunnel } from './admin-acquisition';
 import { acquisitionTags, acquisitionTouch, type Attribution } from './admin-acquisition';
 
@@ -282,7 +282,16 @@ export function googleOrderCampaign(order: Attribution, campaigns: GoogleCampaig
   const id = String(tags.google_campaign_id || tags.gad_campaignid || '').trim();
   const campaign = id || String(tags.utm_campaign || '').trim();
   if (!campaign) return null;
-  const matches = campaigns.filter(row => row.id === campaign || (!id && campaignNameKey(row.name) === campaignNameKey(campaign)));
+  if (id || /^\d+$/.test(campaign)) {
+    const matches = campaigns.filter(row => row.id === campaign);
+    return matches.length === 1 ? matches[0] : null;
+  }
+  const byName = new Map<string, GoogleCampaignAccount[]>();
+  for (const row of campaigns) {
+    const key = campaignNameKey(row.name);
+    byName.set(key, [...(byName.get(key) || []), row]);
+  }
+  const matches = campaignNameMatches(byName, campaign);
   return matches.length === 1 ? matches[0] : null;
 }
 export function googleOrderAccount(order: Attribution, campaigns: GoogleCampaignAccount[]): string | null {
@@ -319,9 +328,19 @@ export function googleSpendReport(results: {report: GoogleAccountReport; fetched
   return { failedAccountIds: results.filter(r => r.report.account.error).map(r => r.report.account.id), accounts: results.map(r => r.report).filter(r => r.campaigns.length > 0 || r.account.error), complete: results.every(r => !r.report.account.error), warnings: results.flatMap(r => r.report.warnings), fetchedAt: results.map(r => r.fetchedAt).sort()[0] };
 }
 /** Saved Google campaign IDs/names only. A click ID by itself cannot identify a campaign. */
-export function matchGoogleCampaign(campaigns: TrackingCampaign[], campaign: string | null | undefined) {
-  if (!campaign) return undefined;
-  const matches = campaigns.filter(row => row.network === 'google' && (row.campaignId === campaign || campaignNameKey(row.campaignName) === campaignNameKey(campaign)));
+export function matchGoogleCampaign(campaigns: TrackingCampaign[], campaign: string | null | undefined, explicitId?: string | null) {
+  const google = campaigns.filter(row => row.network === 'google');
+  const id = explicitId || (/^\d+$/.test(campaign || '') ? campaign : null);
+  if (id) {
+    const matches = google.filter(row => row.campaignId === id);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+  const byName = new Map<string, TrackingCampaign[]>();
+  for (const row of google) {
+    const key = campaignNameKey(row.campaignName);
+    byName.set(key, [...(byName.get(key) || []), row]);
+  }
+  const matches = campaignNameMatches(byName, campaign || null);
   return matches.length === 1 ? matches[0] : undefined;
 }
 

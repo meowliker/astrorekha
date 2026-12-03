@@ -1,3 +1,4 @@
+import { cleanCampaignTag } from "./attribution";
 import { CHAT_UNLIMITED_PASS_NAME, CHAT_UNLIMITED_PASS_TYPE } from "./chat-unlimited-pass";
 import type { PricingConfig } from "@/lib/pricing";
 
@@ -165,11 +166,27 @@ export function paidAt(payment: TrackingPayment): string {
 }
 
 export function isMetaSource(source: string | null): boolean {
-  return ["facebook", "fb", "instagram", "ig", "meta"].includes(String(source || "").trim().toLowerCase());
+  return ["facebook", "fb", "instagram", "ig", "meta", "facebook.com", "instagram.com", "m.facebook.com", "l.facebook.com", "l.instagram.com"].includes(String(source || "").trim().toLowerCase());
 }
 
 export function campaignNameKey(value: string | null): string {
   return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Exact names take priority. Decode legacy URL-encoded names only if all
+ * candidate representations identify one campaign; duplicate names stay ambiguous. */
+export function campaignNameMatches<T>(byName: Map<string, T[]>, value: string | null): T[] {
+  const name = cleanCampaignTag(value);
+  if (!name) return [];
+  const exact = byName.get(campaignNameKey(name));
+  if (exact?.length) return exact;
+  const candidates = new Set<T>();
+  let decoded = name;
+  for (let i = 0; i < 2; i++) {
+    try { decoded = decodeURIComponent(decoded.replace(/\+/g, " ")); } catch { break; }
+    for (const match of byName.get(campaignNameKey(decoded)) || []) candidates.add(match);
+  }
+  return [...candidates];
 }
 
 export function productLabel(payment: TrackingPayment, pricing: PricingConfig): { type: string; name: string } {

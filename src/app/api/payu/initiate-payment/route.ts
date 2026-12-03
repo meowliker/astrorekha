@@ -8,7 +8,7 @@ import { readOrderAttribution } from "@/lib/order-attribution";
 import { withCheckoutAttribution } from "@/lib/checkout-attribution";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "@/lib/pricing";
-import { sanitizePaymentAttribution, resolvePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
+import { attributionFromQuery, sanitizePaymentAttribution, resolvePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
 import { recordMarketingEvent } from "@/lib/marketing-events";
 import { normalizeIndianWhatsappNumber, toPayUPhoneNumber } from "@/lib/whatsapp";
 import { upsertWhatsappSubscriber } from "@/lib/whatsapp-subscriber";
@@ -76,25 +76,8 @@ function extractAttributionFromReferer(referer: string | undefined): PaymentAttr
   if (!referer) return {};
   try {
     const url = new URL(referer);
-    const get = (key: string) => url.searchParams.get(key)?.trim() || undefined;
     return sanitizePaymentAttribution({
-      fbclid: get("fbclid"),
-      gclid: get("gclid"), gbraid: get("gbraid"), wbraid: get("wbraid"),
-      utm_source: get("utm_source"),
-      utm_medium: get("utm_medium"),
-      utm_campaign: get("utm_campaign"),
-      utm_term: get("utm_term"),
-      utm_content: get("utm_content"),
-      utm_id: get("utm_id"),
-      meta_campaign_id:
-        get("meta_campaign_id") ||
-        get("campaign_id") ||
-        get("campaignid") ||
-        get("utm_campaign_id") ||
-        get("cid"),
-      meta_adset_id: get("meta_adset_id") || get("adset_id") || get("adsetid"),
-      meta_ad_id: get("meta_ad_id") || get("ad_id") || get("adid"),
-      click_id: get("gclid") || get("gbraid") || get("wbraid"),
+      ...attributionFromQuery(url.searchParams),
       landing_path: `${url.pathname}${url.search}`,
       landing_url: url.toString(),
       referrer_url: referer,
@@ -155,7 +138,7 @@ export async function POST(request: NextRequest) {
     // Persist the normalized touch, including source/medium inferred from auto-tagged Google clicks.
     const savedLastTouch = lastTouch || Object.values(finalAttribution).some(Boolean) ? {
       ...finalAttribution,
-      ...(campaignTouch !== lastTouch ? { attribution_origin: "retained_meta_before_instagram_bio", observed_last_touch: lastTouch } : {}),
+      ...(campaignTouch !== lastTouch ? { attribution_origin: "retained_meta_before_return_visit", observed_last_touch: lastTouch } : {}),
     } : null;
 
     // Independent configuration reads can run together; prices remain server-authoritative.

@@ -1,13 +1,8 @@
-import { cleanCampaignTag } from "@/lib/attribution";
+import { attributionFromQuery, hasAttributionQuery } from "@/lib/attribution";
 import { isNormalMetaCampaignTouch, retainNormalCampaignTouch } from "@/lib/normal-campaign-touch";
 import { customerLoginPath } from "@/lib/customer-login-path";
 import { type NextRequest, NextResponse } from "next/server";
 
-const ATTRIBUTION_KEYS = [
-  "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
-  "campaign_id", "adset_id", "ad_id", "fbclid", "gclid", "gbraid", "wbraid", "gad_campaignid",
-  "meta_campaign_id", "meta_adset_id", "meta_ad_id",
-] as const;
 const ATTRIBUTION_COOKIE_AGE = 30 * 24 * 60 * 60;
 
 function withAttribution(request: NextRequest, response: NextResponse): NextResponse {
@@ -15,7 +10,7 @@ function withAttribution(request: NextRequest, response: NextResponse): NextResp
   const prefix = /^\/us\/soulmate(?:\/|$)/.test(pathname) ? "ar_us_soulmate_utm" : /^\/soulmate(?:\/|$)/.test(pathname) ? "ar_soulmate_utm" : /^\/us(?:\/|$)/.test(pathname) ? "ar_us_main_utm" : "ar_utm";
   const params = request.nextUrl.searchParams;
   // A touch is a tagged landing, not every later navigation without campaign parameters.
-  const tagged = ATTRIBUTION_KEYS.some((key) => params.has(key));
+  const tagged = hasAttributionQuery(params);
   const entry = ["/", "/discover", "/soulmate", "/soulmate/discover", "/us", "/us/discover", "/us/soulmate", "/us/soulmate/discover"].includes(pathname.replace(/\/+$/, "") || "/");
   if (!tagged) {
     if (!entry) return response;
@@ -23,13 +18,12 @@ function withAttribution(request: NextRequest, response: NextResponse): NextResp
     try { if (JSON.parse(request.cookies.get(`${prefix}_last`)?.value || "null")?.landing_path === pathname) return response; } catch { /* Replace malformed cookies. */ }
   }
 
-  const touch: Record<string, string | null> = {
+  const touch = {
+    ...Object.fromEntries(Object.entries(attributionFromQuery(params)).map(([key, value]) => [key, value ?? null])),
     landing_path: request.nextUrl.pathname.slice(0, 512),
     captured_at: new Date().toISOString(),
+    tagged_arrival: tagged,
   };
-  for (const key of ATTRIBUTION_KEYS) {
-    touch[key] = cleanCampaignTag(params.get(key), 256);
-  }
   const cookieOptions = {
     path: "/",
     maxAge: ATTRIBUTION_COOKIE_AGE,

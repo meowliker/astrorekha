@@ -1,7 +1,8 @@
+import { cleanCampaignTag } from "@/lib/attribution";
 import { readGoogleSpend, matchGoogleCampaign, googleHourlySpendForDay } from "@/lib/google-ads-reporting";
 import {isStandaloneSoulmatePayment} from "@/lib/admin-order-funnel";
 import {withAdminAccess} from "@/lib/admin-access";
-import { parseAdSource, matchesAdSource, acquisitionChannel, acquisitionTouch, type AdSource } from "@/lib/admin-acquisition";
+import { parseAdSource, matchesAdSource, acquisitionChannel, acquisitionTouch, acquisitionTags, type AdSource } from "@/lib/admin-acquisition";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { DEFAULT_PRICING, normalizePricing } from "@/lib/pricing";
@@ -10,7 +11,7 @@ import { fetchMetaTrackingAccount, fetchMetaTrackingExactHourlySpend } from "@/l
 import { calculateProfitSheetGst, indianAdGstApplies } from "@/lib/profit-sheet-gst";
 import { readTrackedUtmVisits, visitHour, type TrackingUtmVisit } from "@/lib/tracking-utm-visits";
 import {
-  campaignNameKey, isMetaSource,
+  campaignNameKey, campaignNameMatches, isMetaSource,
   trackingDate, trackingDayStartUtc, nextTrackingDayStartUtc, trackingHourBucket, paidAt, productLabel,
   type TrackingCampaign, type TrackingDayMode, type TrackingHour, type TrackingPayment, type TrackingSale, type TrackingSummary,
 } from "@/lib/tracking-dashboard";
@@ -106,9 +107,9 @@ function attachOrders(campaigns: TrackingCampaign[], sales: TrackingPayment[], r
 
   function campaignFor(payment: TrackingPayment): TrackingCampaign {
     const google = matchesAdSource(payment, "google");
-    const googleMatch = google ? matchGoogleCampaign(campaigns, payment.utm_campaign) : undefined;
+    const googleMatch = google ? matchGoogleCampaign(campaigns, payment.utm_campaign, String(acquisitionTags(acquisitionTouch(payment)).google_campaign_id || "")) : undefined;
     if (googleMatch) { googleMatch.attribution = "utm_id"; return googleMatch; }
-    const id = google ? null : payment.meta_campaign_id || payment.fb_campaign_id;
+    const id = google ? null : cleanCampaignTag(payment.meta_campaign_id) || cleanCampaignTag(payment.fb_campaign_id);
     if (id) {
       const found = byId.get(id);
       if (found) { found.attribution = "meta_id"; return found; }
@@ -124,7 +125,7 @@ function attachOrders(campaigns: TrackingCampaign[], sales: TrackingPayment[], r
       return exactId;
     }
     if (payment.utm_campaign && (isMetaSource(payment.utm_source) || matchesAdSource(payment, "google"))) {
-      const matches = isMetaSource(payment.utm_source) ? byName.get(campaignNameKey(payment.utm_campaign)) || [] : [];
+      const matches = isMetaSource(payment.utm_source) ? campaignNameMatches(byName, payment.utm_campaign) : [];
       if (matches.length === 1) {
         if (matches[0].attribution === "none") matches[0].attribution = "unique_name";
         return matches[0];
@@ -211,7 +212,7 @@ function attachUtmVisits(campaigns: TrackingCampaign[], visits: TrackingUtmVisit
   for (const visit of visits) {
     // Use the tags on the actual landing URL, never attribution inherited from a later page view.
     const campaignId = visit.channel === "google" ? null : visit.campaignId || (/^\d{8,24}$/.test(visit.campaignName || "") ? visit.campaignName : null);
-    let row = visit.channel === "google" ? matchGoogleCampaign(campaigns, visit.campaignName) : campaignId ? byId.get(campaignId) : undefined;
+    let row = visit.channel === "google" ? matchGoogleCampaign(campaigns, visit.campaignName, visit.googleCampaignId) : campaignId ? byId.get(campaignId) : undefined;
     if (!row && campaignId) {
       const key = `utm-id:${campaignId}`;
       row = byKey.get(key);
@@ -219,7 +220,7 @@ function attachUtmVisits(campaigns: TrackingCampaign[], visits: TrackingUtmVisit
     }
     if (!row && visit.campaignName && (isMetaSource(visit.source) || visit.channel === "google" || visit.channel === "meta")) {
       const nameKey = campaignNameKey(visit.campaignName);
-      const matches = visit.channel === "google" ? [] : byName.get(nameKey) || [];
+      const matches = visit.channel === "google" ? [] : campaignNameMatches(byName, visit.campaignName);
       if (matches.length === 1) row = matches[0];
       else {
         const key = `utm-name:${visit.channel === "google" ? "google:" : ""}${nameKey}`;

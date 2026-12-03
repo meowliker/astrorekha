@@ -9,6 +9,7 @@ export type AttributionTouch = {
   utm_campaign: string | null;
   utm_term: string | null;
   utm_content: string | null;
+  utm_id: string | null;
   campaign_id: string | null;
   adset_id: string | null;
   ad_id: string | null;
@@ -19,6 +20,7 @@ export type AttributionTouch = {
   wbraid: string | null;
   landing_path: string | null;
   captured_at: string | null;
+  tagged_arrival?: boolean;
 };
 
 export function parseTouch(raw: string | undefined): AttributionTouch | null {
@@ -31,11 +33,12 @@ export function parseTouch(raw: string | undefined): AttributionTouch | null {
     return {
       utm_source: read("utm_source"), utm_medium: read("utm_medium"),
       utm_campaign: read("utm_campaign"), utm_term: read("utm_term"),
-      utm_content: read("utm_content"), campaign_id: read("campaign_id") || (typeof input.meta_campaign_id === "string" ? cleanCampaignTag(input.meta_campaign_id, 128) : null),
+      utm_content: read("utm_content"), utm_id: read("utm_id"), campaign_id: read("campaign_id") || (typeof input.meta_campaign_id === "string" ? cleanCampaignTag(input.meta_campaign_id, 128) : null),
       adset_id: read("adset_id") || (typeof input.meta_adset_id === "string" ? cleanCampaignTag(input.meta_adset_id, 128) : null), ad_id: read("ad_id") || (typeof input.meta_ad_id === "string" ? cleanCampaignTag(input.meta_ad_id, 128) : null), fbclid: read("fbclid"),
       google_campaign_id: read("google_campaign_id") || (typeof input.gad_campaignid === "string" ? cleanCampaignTag(input.gad_campaignid, 128) : null),
       gclid: read("gclid"), gbraid: read("gbraid"), wbraid: read("wbraid"),
       landing_path: read("landing_path"), captured_at: read("captured_at"),
+      tagged_arrival: input.tagged_arrival === true,
     };
   } catch {
     return null;

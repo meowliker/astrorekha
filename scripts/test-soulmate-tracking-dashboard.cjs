@@ -35,6 +35,11 @@ const db = { from(table) {
   }; return q;
 } };
 stub('../src/lib/supabase-admin',{getSupabaseAdmin:()=>db});
+// Meta-only fixtures must not call the subsequently added live Google integration.
+const googleReporting = require('../src/lib/google-ads-reporting');
+stub('../src/lib/google-ads-reporting', {...googleReporting,
+  readGoogleSpend: async () => ({accounts:[],complete:true,failedAccountIds:[],warnings:[],fetchedAt:'2026-10-17T00:00:00Z'}),
+});
 stub('../src/lib/soulmate-tracking-meta',{
   fetchMetaTrackingAccount:async()=>{if(metaResult) return metaResult; throw new Error('Unexpected Meta fetch without dedicated accounts');},
   fetchMetaTrackingExactHourlySpend:async()=>{throw new Error('Unexpected Meta call');},
@@ -161,7 +166,7 @@ test('Soulmate browser attribution cannot inherit or overwrite normal campaign s
   assert.equal(capture().meta_campaign_id,undefined);assert.equal(capture().utm_campaign,'second');
   assert.equal(store.get('astrorekha_attribution'),original);
   store.delete('astrorekha_soulmate_attribution');
-  store.set('astrorekha_attribution',JSON.stringify({meta_campaign_id:'legacy-soulmate',landing_url:'https://astrorekha.com/soulmate?meta_campaign_id=legacy-soulmate'}));
+  store.set('astrorekha_attribution',JSON.stringify({meta_campaign_id:'legacy-soulmate',captured_at:new Date().toISOString(),landing_url:'https://astrorekha.com/soulmate?meta_campaign_id=legacy-soulmate'}));
   window.location.href='https://astrorekha.com/soulmate/checkout';
   assert.equal(capture().meta_campaign_id,'legacy-soulmate');
   delete global.window;delete global.document;

@@ -1,6 +1,6 @@
 "use client";
 
-import { sanitizePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
+import { hasAttributionQuery, attributionQueryValue, sanitizePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
 
 import { isUSGoogleJourney } from './google-ads-funnel';
 function attributionStorageKey() { return isUSGoogleJourney() ? 'astrorekha_us_main_google_attribution' : 'astrorekha_us_main_attribution'; }
@@ -24,6 +24,8 @@ function readStoredAttribution(): PaymentAttributionPayload {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return {};
+    const captured = Date.parse(parsed.captured_at || "");
+    if (!Number.isFinite(captured) || captured > Date.now() || Date.now() - captured > 30 * 86400000) return {};
     return parsed as PaymentAttributionPayload;
   } catch {
     return {};
@@ -39,15 +41,7 @@ function writeStoredAttribution(payload: PaymentAttributionPayload): void {
   }
 }
 
-function getParamValue(params: URLSearchParams, keys: string[]): string | undefined {
-  for (const key of keys) {
-    const value = params.get(key);
-    if (value && value.trim()) {
-      return value.trim();
-    }
-  }
-  return undefined;
-}
+const getParamValue = attributionQueryValue;
 
 function buildFbcFromFbclid(fbclid: string): string {
   return `fb.1.${Date.now()}.${fbclid}`;
@@ -60,7 +54,7 @@ export function captureAttributionFromPage(): PaymentAttributionPayload {
   const params = url.searchParams;
   // A new tagged arrival replaces the previous campaign as a unit, so an old ad
   // ID cannot silently take precedence over a new campaign name.
-  const taggedArrival = [...params.keys()].some((key) => /^(utm_|meta_|campaign_id|adset_id|ad_id|fbclid|gclid|gbraid|wbraid|gad_campaignid)/.test(key));
+  const taggedArrival = hasAttributionQuery(params);
   const existing = taggedArrival ? {} : readStoredAttribution();
 
   const fbclid = getParamValue(params, ["fbclid"]);
@@ -84,7 +78,7 @@ export function captureAttributionFromPage(): PaymentAttributionPayload {
   const nowIso = new Date().toISOString();
 
   const merged: PaymentAttributionPayload = sanitizePaymentAttribution({
-    google_campaign_id: getParamValue(params, ["gad_campaignid"]) || existing.google_campaign_id,
+    google_campaign_id: getParamValue(params, ["google_campaign_id", "gad_campaignid"]) || existing.google_campaign_id,
     gclid: getParamValue(params, ["gclid"]) || existing.gclid,
     gbraid: getParamValue(params, ["gbraid"]) || existing.gbraid,
     wbraid: getParamValue(params, ["wbraid"]) || existing.wbraid,

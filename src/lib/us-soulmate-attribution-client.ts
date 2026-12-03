@@ -1,6 +1,6 @@
 "use client";
 
-import { sanitizePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
+import { hasAttributionQuery, attributionQueryValue, sanitizePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
 
 const ATTRIBUTION_STORAGE_KEY = "astrorekha_us_soulmate_attribution";
 
@@ -23,6 +23,8 @@ function readStoredAttribution(): PaymentAttributionPayload {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return {};
+    const captured = Date.parse(parsed.captured_at || "");
+    if (!Number.isFinite(captured) || captured > Date.now() || Date.now() - captured > 30 * 86400000) return {};
     return parsed as PaymentAttributionPayload;
   } catch {
     return {};
@@ -38,15 +40,7 @@ function writeStoredAttribution(payload: PaymentAttributionPayload): void {
   }
 }
 
-function getParamValue(params: URLSearchParams, keys: string[]): string | undefined {
-  for (const key of keys) {
-    const value = params.get(key);
-    if (value && value.trim()) {
-      return value.trim();
-    }
-  }
-  return undefined;
-}
+const getParamValue = attributionQueryValue;
 
 function buildFbcFromFbclid(fbclid: string): string {
   return `fb.1.${Date.now()}.${fbclid}`;
@@ -59,7 +53,7 @@ export function captureSoulmateAttributionFromPage(): PaymentAttributionPayload 
   const params = url.searchParams;
   // A new tagged arrival replaces the previous campaign as a unit, so an old ad
   // ID cannot silently take precedence over a new campaign name.
-  const taggedArrival = [...params.keys()].some((key) => /^(utm_|meta_|campaign_id|adset_id|ad_id|fbclid|gclid|gbraid|wbraid|gad_campaignid)/.test(key));
+  const taggedArrival = hasAttributionQuery(params);
   const stored = readStoredAttribution();
   const entry = ["/us/soulmate", "/us/soulmate/discover"].includes(url.pathname.replace(/\/+$/, ""));
   const existing = taggedArrival || (entry && (stored.landing_path || "").split("?")[0] !== url.pathname) ? {} : stored;
@@ -85,7 +79,7 @@ export function captureSoulmateAttributionFromPage(): PaymentAttributionPayload 
   const nowIso = new Date().toISOString();
 
   const merged: PaymentAttributionPayload = sanitizePaymentAttribution({
-    google_campaign_id: getParamValue(params, ["gad_campaignid"]) || existing.google_campaign_id,
+    google_campaign_id: getParamValue(params, ["google_campaign_id", "gad_campaignid"]) || existing.google_campaign_id,
     gclid: getParamValue(params, ["gclid"]) || existing.gclid,
     gbraid: getParamValue(params, ["gbraid"]) || existing.gbraid,
     wbraid: getParamValue(params, ["wbraid"]) || existing.wbraid,

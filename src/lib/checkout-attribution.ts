@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
-import { sanitizePaymentAttribution } from "./attribution";
+import { attributionFromQuery, sanitizePaymentAttribution } from "./attribution";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { gaSessionCookieName, parseGaClientId, parseGaSessionId } from "./ga-cookie-parsers";
 
@@ -45,10 +45,7 @@ export function checkoutAdTouch(rawUrl: unknown, origin: string) {
     if (url.origin !== origin || !/^\/(?:discover(?:\/.*)?|onboarding(?:\/.*)?)?$/.test(url.pathname)) return null;
     const p = url.searchParams;
     const touch = sanitizePaymentAttribution({
-      ...Object.fromEntries(p), google_campaign_id: p.get("gad_campaignid"),
-      meta_campaign_id: p.get("meta_campaign_id") || p.get("campaign_id"),
-      meta_adset_id: p.get("meta_adset_id") || p.get("adset_id"),
-      meta_ad_id: p.get("meta_ad_id") || p.get("ad_id"),
+      ...attributionFromQuery(p),
       landing_path: url.pathname + url.search, landing_url: url.href,
     });
     const paid = /^(cpc|ppc|paid|paid_social|paid-social|paidsocial|paid_search|paidsearch|cpm)$/i.test(touch.utm_medium || "");

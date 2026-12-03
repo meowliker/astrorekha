@@ -1,6 +1,8 @@
 "use client";
 
-import { sanitizePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
+import { hasAttributionQuery, attributionQueryValue, sanitizePaymentAttribution, type PaymentAttributionPayload } from "@/lib/attribution";
+
+import { retainNormalCampaignTouch } from "@/lib/normal-campaign-touch";
 
 const ATTRIBUTION_STORAGE_KEY = "astrorekha_attribution";
 
@@ -28,6 +30,8 @@ function readStoredAttribution(): PaymentAttributionPayload {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return {};
+    const captured = Date.parse(parsed.captured_at || "");
+    if (!Number.isFinite(captured) || captured > Date.now() || Date.now() - captured > 30 * 86400000) return {};
     return parsed as PaymentAttributionPayload;
   } catch {
     return {};
@@ -43,15 +47,7 @@ function writeStoredAttribution(payload: PaymentAttributionPayload): void {
   }
 }
 
-function getParamValue(params: URLSearchParams, keys: string[]): string | undefined {
-  for (const key of keys) {
-    const value = params.get(key);
-    if (value && value.trim()) {
-      return value.trim();
-    }
-  }
-  return undefined;
-}
+const getParamValue = attributionQueryValue;
 
 function buildFbcFromFbclid(fbclid: string): string {
   return `fb.1.${Date.now()}.${fbclid}`;
@@ -62,7 +58,7 @@ export function captureAttributionFromPage(): PaymentAttributionPayload {
 
   const url = new URL(window.location.href);
   const params = url.searchParams;
-  const taggedArrival = [...params.keys()].some((key) => /^(utm_|meta_|campaign_id|adset_id|ad_id|fbclid|gclid|gbraid|wbraid|gad_campaignid)/.test(key));
+  const taggedArrival = hasAttributionQuery(params);
   const stored = readStoredAttribution();
   const entry = ["/", "/discover"].includes(url.pathname.replace(/\/+$/, "") || "/");
   const oldPath = (stored.landing_path || "").split("?")[0];
@@ -92,7 +88,7 @@ export function captureAttributionFromPage(): PaymentAttributionPayload {
   const nowIso = new Date().toISOString();
 
   const merged: PaymentAttributionPayload = sanitizePaymentAttribution({
-    google_campaign_id: getParamValue(params, ["gad_campaignid"]) || existing.google_campaign_id,
+    google_campaign_id: getParamValue(params, ["google_campaign_id", "gad_campaignid"]) || existing.google_campaign_id,
     gclid: getParamValue(params, ["gclid"]) || existing.gclid,
     gbraid: getParamValue(params, ["gbraid"]) || existing.gbraid,
     wbraid: getParamValue(params, ["wbraid"]) || existing.wbraid,
@@ -115,8 +111,10 @@ export function captureAttributionFromPage(): PaymentAttributionPayload {
     captured_at: existing.captured_at || nowIso,
   });
 
-  writeStoredAttribution(merged);
-  return merged;
+  const selected = sanitizePaymentAttribution(retainNormalCampaignTouch(stored,
+    { ...merged, tagged_arrival: taggedArrival }));
+  writeStoredAttribution(selected);
+  return selected;
 }
 
 export function getPaymentAttributionPayload(): PaymentAttributionPayload {

@@ -42,6 +42,35 @@ export function cleanCampaignTag(value: unknown, maxLen = TEXT_LIMIT): string | 
   return cleaned;
 }
 
+/** The server, browser and checkout must recognize the same URL spellings. */
+export const CAMPAIGN_ID_KEYS = ["meta_campaign_id", "campaign_id", "campaignid", "utm_campaign_id", "cid"];
+export const ADSET_ID_KEYS = ["meta_adset_id", "adset_id", "adsetid"];
+export const AD_ID_KEYS = ["meta_ad_id", "ad_id", "adid"];
+export const ATTRIBUTION_QUERY_KEYS = [
+  "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
+  ...CAMPAIGN_ID_KEYS, ...ADSET_ID_KEYS, ...AD_ID_KEYS,
+  "fbclid", "gclid", "gbraid", "wbraid", "gad_campaignid", "google_campaign_id",
+];
+export function hasAttributionQuery(params: URLSearchParams): boolean {
+  return ATTRIBUTION_QUERY_KEYS.some(key => params.has(key));
+}
+export function attributionQueryValue(params: URLSearchParams, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = cleanCampaignTag(params.get(key));
+    if (value) return value;
+  }
+  return undefined;
+}
+export function attributionFromQuery(params: URLSearchParams): PaymentAttributionPayload {
+  return sanitizePaymentAttribution({
+    ...Object.fromEntries(ATTRIBUTION_QUERY_KEYS.map(key => [key, attributionQueryValue(params, [key])])),
+    meta_campaign_id: attributionQueryValue(params, CAMPAIGN_ID_KEYS),
+    meta_adset_id: attributionQueryValue(params, ADSET_ID_KEYS),
+    meta_ad_id: attributionQueryValue(params, AD_ID_KEYS),
+    google_campaign_id: attributionQueryValue(params, ["google_campaign_id", "gad_campaignid"]),
+  });
+}
+
 function cleanId(value: unknown): string | null {
   const cleaned = cleanCampaignTag(value, 128);
   if (!cleaned) return null;
@@ -108,6 +137,12 @@ export function resolvePaymentAttribution(serverTouch: unknown, browserInput: un
       meta_ad_id: touch.meta_ad_id || touch.ad_id,
     });
   }
-  return sanitizePaymentAttribution({ ...sanitizePaymentAttribution(refererInput),
-    ...Object.fromEntries(Object.entries(browser).filter(([, value]) => value !== undefined)) });
+  const referer = sanitizePaymentAttribution(refererInput);
+  const hasCampaign = (touch: PaymentAttributionPayload) => [touch.utm_source, touch.utm_medium,
+    touch.utm_campaign, touch.utm_id, touch.meta_campaign_id, touch.meta_adset_id, touch.meta_ad_id,
+    touch.gclid, touch.gbraid, touch.wbraid, touch.google_campaign_id, touch.fbclid].some(Boolean);
+  // A fallback must also be one whole visit, never a Google click combined with
+  // a different Meta campaign. Matching cookies are independent of acquisition.
+  const selected = hasCampaign(browser) ? browser : hasCampaign(referer) ? referer : browser.landing_path ? browser : referer;
+  return sanitizePaymentAttribution({ ...selected, fbc: browser.fbc || selected.fbc, fbp: browser.fbp || selected.fbp });
 }
