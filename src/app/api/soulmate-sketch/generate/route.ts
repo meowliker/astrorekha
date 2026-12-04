@@ -1,3 +1,5 @@
+import { persistSoulmateSketchImage } from "@/lib/soulmate-sketch-storage";
+import { resolveSketchImage } from "@/lib/sketch-image";
 import { reportSessionUser } from "@/lib/report-session";
 
 import { getErrorMessage } from "@/lib/error-message";
@@ -113,6 +115,7 @@ export async function POST(request: NextRequest) {
     user_id: userId,
     status: "generating",
     provider_job_id: null,
+    provider_missing_since: null, provider_missing_count: 0, next_poll_at: null, last_provider_error: null,
     question_answers: answers,
     prompt,
     provider: "kie-nano-banana-2",
@@ -140,11 +143,12 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const durableImage = await persistSoulmateSketchImage(generated.imageUrl, userId, generated.providerJobId || null);
     const { data: completed, error: completeError } = await supabase
       .from("soulmate_sketches")
       .update({
         status: "complete",
-        sketch_image_url: generated.imageUrl,
+        sketch_image_url: durableImage,
         provider_job_id: generated.providerJobId || null,
         generated_at: new Date().toISOString(),
         generation_count: 1,
@@ -163,7 +167,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      sketch: completed,
+      sketch: { ...completed, sketch_image_url: await resolveSketchImage(durableImage, userId) },
     });
   } catch (error) {
     if (error instanceof KieTimeoutError) {

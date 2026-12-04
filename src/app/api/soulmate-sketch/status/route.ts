@@ -3,7 +3,7 @@ import { reportSessionUser } from "@/lib/report-session";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { DEFAULT_LAYOUT_B_CONFIG, normalizeLayoutBConfig } from "@/lib/layout-b-funnel";
-import { reconcileSoulmateSketch, type SavedSketch } from "@/lib/soulmate-sketch-reconcile";
+import { reconcileSoulmateSketch, SKETCH_STATUS_FIELDS, type SavedSketch } from "@/lib/soulmate-sketch-reconcile";
 
 async function loadLayoutConfig() {
   const supabase = getSupabaseAdmin();
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     const { data: saved, error } = await supabase
       .from("soulmate_sketches")
-      .select("id, user_id, status, provider_job_id, sketch_image_url, question_answers, generated_at, generation_count, created_at, updated_at, support_recovery_action_id")
+      .select(SKETCH_STATUS_FIELDS)
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -64,7 +64,8 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({
       ...data,
-      providerState, providerDelayed, statusCheckUnavailable,
+      providerState, providerDelayed, statusCheckUnavailable: statusCheckUnavailable || data.last_provider_error === "status_check_unavailable",
+      recoveryRequired: ["submission_unconfirmed", "image_unavailable"].includes(data.last_provider_error || ""),
       sketch_image_url: privateImage && data.sketch_image_url ? await resolveSketchImage(data.sketch_image_url, userId) : data.sketch_image_url,
       maxSketchPerUser: config.maxSketchPerUser,
       remaining: Math.max(0, config.maxSketchPerUser - (data.generation_count || 0)),

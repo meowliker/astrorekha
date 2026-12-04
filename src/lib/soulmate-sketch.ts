@@ -18,6 +18,10 @@ export interface KieJobStatusResult {
   failMessage?: string | null;
 }
 
+export class KieMissingJobError extends Error {
+  constructor() { super("The saved sketch task is unavailable at the provider"); this.name = "KieMissingJobError"; }
+}
+
 export class KieTimeoutError extends Error {
   jobId: string;
 
@@ -140,7 +144,7 @@ export async function getSoulmateSketchJobStatusFromKie(jobId: string): Promise<
     throw new Error("Missing KIE_API_KEY");
   }
 
-  const statusPath = statusPathTemplate.replace("{job_id}", jobId);
+  const statusPath = statusPathTemplate.replace("{job_id}", encodeURIComponent(jobId));
   const statusRes = await fetch(`${baseUrl}${statusPath}`, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -150,6 +154,9 @@ export async function getSoulmateSketchJobStatusFromKie(jobId: string): Promise<
   });
   const statusPayload = await statusRes.json().catch(() => ({}));
 
+  if (Number(statusPayload.code) === 422 && /^recordInfo is null$/i.test(String(statusPayload.msg || "").trim())) {
+    throw new KieMissingJobError();
+  }
   if (!statusRes.ok || (statusPayload.code != null && Number(statusPayload.code) !== 200)) {
     console.error("[soulmate-sketch/kie] status failed", {
       status: statusRes.status,
@@ -306,7 +313,7 @@ export async function generateSoulmateSketchFromKie({
   if (onJobCreated) await onJobCreated(String(jobId));
   if (deferPolling) throw new KieTimeoutError("Sketch queued for background collection", String(jobId));
 
-  const statusPath = statusPathTemplate.replace("{job_id}", jobId);
+  const statusPath = statusPathTemplate.replace("{job_id}", encodeURIComponent(jobId));
   for (let attempt = 0; attempt < initialPollAttempts; attempt += 1) {
     await sleep(initialPollIntervalMs);
     const statusRes = await fetch(`${baseUrl}${statusPath}`, {

@@ -10,6 +10,8 @@ const admin=require('../src/lib/supabase-admin');
 const auth=require('../src/lib/report-session');
 const birth=require('../src/lib/birth-details');
 const provider=require('../src/lib/soulmate-sketch');
+const storage=require('../src/lib/soulmate-sketch-storage');
+storage.persistSoulmateSketchImage=async url=>url;
 const {loadPaidReportProfile}=require('../src/lib/paid-report-profile');
 const {reconcileSoulmateSketch,collectPendingSoulmateSketches}=require('../src/lib/soulmate-sketch-reconcile');
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -23,7 +25,7 @@ function database(tables){
    }
    if(sort)rows.sort((a,b)=>String(a[sort.key]).localeCompare(String(b[sort.key]))*(sort.asc?1:-1));
    return {data:clone(rows.slice(0,maximum)),error:null};};
-  const q={select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},is(k,v){filters.push(r=>r[k]==v);return q},not(k,op,v){assert.equal(op,'is');filters.push(r=>r[k]!=v);return q},lt(k,v){filters.push(r=>r[k]<v);return q},order(key,opts){sort={key,asc:opts?.ascending};return q},limit(n){maximum=n;return q},update(p){action='update';payload=p;return q},upsert(p,opts){action='upsert';payload=p;ignore=opts?.ignoreDuplicates;return q},maybeSingle:async()=>{const r=run();return {...r,data:r.data[0]||null}},then(a,b){return Promise.resolve(run()).then(a,b)}};return q;
+  const q={select(){return q},or(){filters.push(r=>!r.next_poll_at||Date.parse(r.next_poll_at)<=Date.now());return q},eq(k,v){filters.push(r=>r[k]===v);return q},is(k,v){filters.push(r=>r[k]==v);return q},not(k,op,v){assert.equal(op,'is');filters.push(r=>r[k]!=v);return q},lt(k,v){filters.push(r=>r[k]<v);return q},order(key,opts){sort={key,asc:opts?.ascending};return q},limit(n){maximum=n;return q},update(p){action='update';payload=p;return q},upsert(p,opts){action='upsert';payload=p;ignore=opts?.ignoreDuplicates;return q},maybeSingle:async()=>{const r=run();return {...r,data:r.data[0]||null}},then(a,b){return Promise.resolve(run()).then(a,b)}};return q;
  }};
 }
 const valid={birthMonth:'January',birthDay:'1',birthYear:'2000',birthHour:'12',birthMinute:'00',birthPeriod:'AM',birthPlace:'New York',knowsBirthTime:true};
@@ -95,4 +97,35 @@ test('unavailable old provider records do not starve newer jobs in the next batc
  let r=await collectPendingSoulmateSketches();assert.equal(r.errors,20);assert.ok(rows.slice(0,20).every(row=>row.status==='generating'&&row.generation_count===0));
  r=await collectPendingSoulmateSketches();assert.equal(r.complete,1);assert.equal(rows[20].status,'complete');assert.equal(rows[20].generation_count,1);
  assert.ok(db.writes.every(w=>w.table==='soulmate_sketches'));
+});
+
+test('explicit missing jobs back off and become retryable only after repeated checks over 15 minutes',async t=>{
+ const row=queued(),tables={soulmate_sketches:[row]},db=database(tables);t.mock.method(admin,'getSupabaseAdmin',()=>db);let calls=0;
+ t.mock.method(provider,'getSoulmateSketchJobStatusFromKie',async()=>{calls++;throw new provider.KieMissingJobError()});
+ let r=await reconcileSoulmateSketch(clone(row));assert.equal(r.sketch.status,'generating');assert.equal(row.provider_missing_count,1);assert.equal(row.last_provider_error,'provider_job_not_found');
+ await reconcileSoulmateSketch(clone(row));assert.equal(calls,1,'Persisted backoff applies across requests');
+ Object.assign(row,{updated_at:'2026-01-01',next_poll_at:null,provider_missing_since:new Date(Date.now()-16*60000).toISOString(),provider_missing_count:2});
+ r=await reconcileSoulmateSketch(clone(row));assert.equal(r.sketch.status,'failed');assert.equal(row.provider_job_id,'job-one');assert.equal(row.generation_count,0);assert.equal(row.last_provider_error,'provider_job_unavailable');
+ await collectPendingSoulmateSketches();assert.equal(calls,2,'Terminal missing jobs leave the polling queue');
+ assert.ok(db.writes.every(w=>w.table==='soulmate_sketches'));
+});
+test('transient provider/auth/credit errors do not become missing jobs or trigger new generation',async t=>{
+ const row=queued(),db=database({soulmate_sketches:[row]});t.mock.method(admin,'getSupabaseAdmin',()=>db);
+ t.mock.method(provider,'getSoulmateSketchJobStatusFromKie',async()=>{throw new Error('credits unavailable')});
+ await assert.rejects(reconcileSoulmateSketch(clone(row)),/temporarily unavailable/);assert.equal(row.status,'generating');assert.equal(row.provider_job_id,'job-one');assert.equal(row.provider_missing_count,undefined);assert.ok(Date.parse(row.next_poll_at)>Date.now());
+});
+test('duplicate collectors cannot count the same missing response twice or overwrite a newer job',async t=>{
+ const row=queued(),snapshot=clone(row),db=database({soulmate_sketches:[row]});t.mock.method(admin,'getSupabaseAdmin',()=>db);
+ t.mock.method(provider,'getSoulmateSketchJobStatusFromKie',async()=>{throw new provider.KieMissingJobError()});
+ await Promise.all([reconcileSoulmateSketch(snapshot),reconcileSoulmateSketch(snapshot)]);assert.equal(row.provider_missing_count,1);
+});
+test('legacy completed image fixes stale generating status; interrupted submission requests support without re-enqueue',async t=>{
+ const row={...queued(),sketch_image_url:'https://example.invalid/old.jpg',generation_count:1};const db=database({soulmate_sketches:[row]});t.mock.method(admin,'getSupabaseAdmin',()=>db);
+ t.mock.method(provider,'getSoulmateSketchJobStatusFromKie',async()=>{throw Error('must not poll')});
+ let r=await reconcileSoulmateSketch(clone(row));assert.equal(r.sketch.status,'complete');assert.equal(row.generation_count,1);
+ Object.assign(row,queued(),{provider_job_id:null});r=await reconcileSoulmateSketch(clone(row));assert.equal(row.status,'generating');assert.equal(row.last_provider_error,'submission_unconfirmed');assert.equal(row.provider_job_id,null);
+});
+test('provider missing-record response is typed, while other 422 responses remain errors',async t=>{
+ process.env.KIE_API_KEY='fixture-only';t.mock.method(global,'fetch',async()=>Response.json({code:422,msg:'recordInfo is null'}));await assert.rejects(provider.getSoulmateSketchJobStatusFromKie('old'),provider.KieMissingJobError);
+ t.mock.method(global,'fetch',async()=>Response.json({code:422,msg:'invalid parameters'}));await assert.rejects(provider.getSoulmateSketchJobStatusFromKie('old'),e=>!(e instanceof provider.KieMissingJobError));
 });

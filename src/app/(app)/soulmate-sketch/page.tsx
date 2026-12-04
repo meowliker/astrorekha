@@ -28,6 +28,7 @@ interface SketchStatus {
   providerState?: string | null;
   providerDelayed?: boolean;
   statusCheckUnavailable?: boolean;
+  recoveryRequired?: boolean;
 }
 
 const ANSWERS_STORAGE_KEY = "astrorekha_soulmate_answers";
@@ -333,7 +334,13 @@ export default function SoulmateSketchPage() {
             <ReportInfoButton report="soulmateSketch" />
           </div>
 
-          {status?.status === "generating" || isGenerating ? (
+          {status?.recoveryRequired ? (
+            <div className="mt-6 rounded-2xl border border-primary/30 bg-primary/10 p-6 text-center">
+              <p className="font-medium text-white">Your portrait needs recovery</p>
+              <p className="mt-2 text-sm text-white/75">Your purchase and answers are saved. Please contact support to restore your portrait at no extra charge.</p>
+              <a href="mailto:team.astrorekha@gmail.com" className="mt-4 inline-block text-primary underline">Contact support</a>
+            </div>
+          ) : status?.status === "generating" || isGenerating ? (
             <div className="mt-6 rounded-2xl border border-primary/30 bg-primary/10 p-6 text-center">
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
               <p className="mt-3 text-base font-medium text-white">{status?.providerState === "waiting" || status?.providerState === "queuing" ? "Your portrait is queued" : "Preparing your portrait..."}</p>
@@ -360,6 +367,7 @@ export default function SoulmateSketchPage() {
             </motion.div>
           ) : (
             <>
+              {status?.status === "failed" && <p className="mt-4 text-sm text-white/75">We couldn’t finish your portrait. Your answers are saved; you can try again at no extra charge.</p>}
               {activeQuestion ? (
                 <div className="mt-6">
                   <div className="mb-3 flex items-center justify-between text-xs text-white/50">
