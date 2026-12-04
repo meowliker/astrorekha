@@ -1,5 +1,5 @@
-import { metaReportingFetch } from "./meta-reporting-fetch";
-// Soulmate-only Meta reader. Normal tracking keeps its original account-wide reader.
+import { metaReportingFetch, metaReportingPages } from "./meta-reporting-fetch";
+// Campaign-scoped Meta reader shared by the normal and Soulmate workspaces.
 import { campaignInsightFilter, selectedCampaignIds, type SoulmateCredential } from "./soulmate-campaigns";
 import { getMetaAccountWindowForRequest } from "@/lib/meta-ad-accounts";
 import { trackingDayStartUtc, type TrackingCampaign, type TrackingDayMode } from "@/lib/tracking-dashboard";
@@ -18,7 +18,6 @@ type MetaCampaign = {
   id: string; name?: string; objective?: string; effective_status?: string;
   daily_budget?: string; lifetime_budget?: string;
 };
-type MetaPage<T> = { data?: T[]; paging?: { next?: string }; error?: { message?: string } };
 
 const number = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
 const action = (items: MetaAction[] | undefined, kinds: string[]) => {
@@ -39,18 +38,7 @@ async function metaJson<T>(url: string): Promise<T> {
   return payload as T;
 }
 
-async function collectPages<T>(url: string, limitPages: number): Promise<{ rows: T[]; truncated: boolean }> {
-  const rows: T[] = [];
-  let next: string | undefined = url;
-  let pages = 0;
-  while (next && pages < limitPages) {
-    pages++;
-    const payload: MetaPage<T> = await metaJson<MetaPage<T>>(next);
-    rows.push(...(payload.data || []));
-    next = payload.paging?.next;
-  }
-  return { rows, truncated: Boolean(next) };
-}
+const collectPages = metaReportingPages;
 
 /** Fetch each account-calendar day separately: Meta's multi-day hourly breakdown can differ from its single-day numbers. */
 export async function fetchMetaTrackingExactHourlySpend(

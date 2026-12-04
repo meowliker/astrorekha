@@ -1,10 +1,9 @@
-import { metaReportingFetch } from "./meta-reporting-fetch";
+import { metaReportingFetch, metaReportingPages } from "./meta-reporting-fetch";
 import { getMetaAccountWindowForRequest, type MetaAccountCredential } from "@/lib/meta-ad-accounts";
 import { bufferedMetaRange, campaignSpendForBusinessDays, metaPurchasesMatchWindow, normalizeHourlySpendToDailyTotals, type CampaignSpendRow } from "@/lib/tracking-meta-spend";
 import { trackingDayStartUtc, nextTrackingDayStartUtc, type TrackingActivity, type TrackingChild, type TrackingDayMode } from "@/lib/tracking-dashboard";
 
 const BASE = "https://graph.facebook.com/v21.0";
-type Page<T> = { data?: T[]; paging?: { next?: string }; error?: { message?: string } };
 type Action = { action_type?: string; value?: string | number };
 type Insight = { adset_id?: string; ad_id?: string; spend?: string; impressions?: string; reach?: string; clicks?: string; inline_link_clicks?: string; actions?: Action[]; action_values?: Action[] };
 type MetaObject = { id: string; name?: string; campaign_id?: string; adset_id?: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string; bid_amount?: string | number; bid_strategy?: string };
@@ -114,17 +113,9 @@ function activityDetail(extra: Record<string, unknown>, item: RawActivity, curre
 }
 
 async function pages<T>(url: string, maxPages = 20): Promise<T[]> {
-  const rows: T[] = [];
-  let next: string | undefined = url;
-  for (let page = 0; next && page < maxPages; page++) {
-    const response = await metaReportingFetch(next, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
-    const result = await response.json().catch(() => null) as Page<T> | null;
-    if (!response.ok || result?.error) throw new Error(result?.error?.message || `Meta HTTP ${response.status}`);
-    rows.push(...(result?.data || []));
-    next = result?.paging?.next;
-  }
-  if (next) throw new Error("Meta detail exceeded the page limit. Narrow the date range.");
-  return rows;
+  const result = await metaReportingPages<T>(url, maxPages);
+  if (result.truncated) throw new Error("Meta detail exceeded the page limit. Narrow the date range.");
+  return result.rows;
 }
 
 function url(path: string, token: string, params: Record<string, string>) {

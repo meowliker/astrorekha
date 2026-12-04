@@ -91,3 +91,24 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
   try { return toResponse(await promise); }
   finally { if (pending.get(key) === promise) pending.delete(key); }
 }
+
+/** Keep authentication across cursor pages without trusting credentials or hosts in paging.next. */
+export async function metaReportingPages<T>(input: string, maxPages = 20): Promise<{ rows: T[]; truncated: boolean }> {
+  const token = new URL(input).searchParams.get("access_token");
+  if (!token) throw new Error("Meta reporting credential is missing.");
+  const rows: T[] = [];
+  let next: string | undefined = input;
+  for (let page = 0; next && page < maxPages; page++) {
+    const pageUrl = new URL(next);
+    // metaReportingFetch validates the Graph host before it can send this header.
+    pageUrl.searchParams.delete("access_token");
+    const response = await metaReportingFetch(pageUrl, { headers: { Authorization: `Bearer ${token}` } });
+    const payload = await response.json().catch(() => null) as {data?: T[]; paging?: {next?: string}; error?: {message?: string}} | null;
+    if (!response.ok || payload?.error || !Array.isArray(payload?.data)) {
+      throw new Error(payload?.error?.message || `Meta returned incomplete reporting data (HTTP ${response.status}).`);
+    }
+    rows.push(...payload.data);
+    next = payload.paging?.next;
+  }
+  return { rows, truncated: Boolean(next) };
+}

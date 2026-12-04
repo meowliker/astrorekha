@@ -1,4 +1,6 @@
 "use client";
+import { applyVerifiedTrackingBudget } from "@/lib/tracking-budget-display";
+import type { MetaBudget } from "@/lib/tracking-meta-budget";
 import AcquisitionView, { useAdSource, sourceUrl } from "@/components/admin/AcquisitionView";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -161,7 +163,7 @@ function TrackingPage() {
   const [localActivities, setLocalActivities] = useState<TrackingActivity[]>([]);
   const [activityWarnings, setActivityWarnings] = useState<string[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
-  const [activityRefresh, setActivityRefresh] = useState(0);
+
   const [hourSelection, setHourSelection] = useState<{ key: string; dayMode: TrackingDayMode } | null>(null);
   const [exactHourlySpend, setExactHourlySpend] = useState<Partial<Record<TrackingDayMode, { day: string; hourlySpendInr: Record<string, number[]>; failedAccountIds: string[] }>>>({});
   const [exactHourlyError, setExactHourlyError] = useState<Partial<Record<TrackingDayMode, string>>>({});
@@ -185,6 +187,8 @@ function TrackingPage() {
   const toastTimers = useRef<Map<string, number>>(new Map());
   const summaryRequest = useRef<Record<TrackingDayMode, number>>({ business_1130_ist: 0, calendar_ist: 0 });
   const refreshCount = useRef(0);
+  const summaryPending = useRef(new Map<string, { promise: Promise<TrackingSummary>; startedAt: number }>());
+  const verifiedBudgets = useRef(new Map<string, { budget: MetaBudget; at: number }>());
   const liveLoading = useRef(false);
   const liveRequest = useRef(0);
   const reconciliationLoading = useRef(false);
@@ -199,8 +203,9 @@ function TrackingPage() {
   const showBoth = accountId === "all" && allTiming === "both";
   const maxDate = primaryMode === "calendar_ist" && !showBoth ? calendarToday() : businessToday();
   const secondaryMode: TrackingDayMode = "calendar_ist";
-  const businessSummary = summaries.business_1130_ist;
-  const indianSummary = summaries.calendar_ist;
+  const businessFetchedAt = summaries.business_1130_ist?.fetchedAt;
+  const needsExactHourly = hourMetric === "roas" || hourSelection !== null;
+  const indianFetchedAt = summaries.calendar_ist?.fetchedAt;
   const summary = summaries[primaryMode] || null;
   const secondarySummary = showBoth ? summaries[secondaryMode] || null : null;
 
@@ -250,18 +255,50 @@ function TrackingPage() {
     setSummaries({}); setExactHourlySpend({}); setLive(null); setAccountId("all"); setAccountCatalog([]); setActivities([]);
   }, [adSource]);
 
-  const fetchSummary = useCallback(async (session: string, range: typeof dates, dayMode: TrackingDayMode, quiet = false) => {
+  const fetchSummary = useCallback((session: string, range: typeof dates, dayMode: TrackingDayMode, quiet = false) => {
+    const params = new URLSearchParams({ start: range.start, end: range.end, dayMode, adSource });
+    const key = `${session}:${params}`;
+    let pending = summaryPending.current.get(key);
+    if (!pending) {
+      pending = { startedAt: Date.now(), promise: fetch(`/api/admin/tracking?${params}`, { headers: { "x-admin-session": session }, cache: "no-store" })
+        .then(async response => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Tracking data unavailable");
+          return data as TrackingSummary;
+        }) };
+      summaryPending.current.set(key, pending);
+    }
+    const responsePromise = pending;
     const request = ++summaryRequest.current[dayMode];
+    const startedAt = pending.startedAt;
     if (quiet) { refreshCount.current++; setRefreshing(true); }
-    try {
-      const params = new URLSearchParams({ start: range.start, end: range.end, dayMode, adSource });
-      const response = await fetch(`/api/admin/tracking?${params}`, { headers: { "x-admin-session": session }, cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Tracking data unavailable");
-      if (request === summaryRequest.current[dayMode]) { setSummaries((current) => ({ ...current, [dayMode]: data as TrackingSummary })); setAccountCatalog((data as TrackingSummary).accounts); setError(""); }
-    } catch (cause) { if (request === summaryRequest.current[dayMode]) setError(cause instanceof Error ? cause.message : "Tracking data unavailable"); }
-    finally { if (quiet) { refreshCount.current = Math.max(0, refreshCount.current - 1); setRefreshing(refreshCount.current > 0); } }
+    const task = (async () => {
+      try {
+        const data = await responsePromise.promise;
+        if (request === summaryRequest.current[dayMode]) {
+          let updated = data as TrackingSummary;
+          // A report started before an edit must not undo the verified budget displayed afterwards.
+          for (const { budget, at } of verifiedBudgets.current.values()) if (at >= startedAt) updated = applyVerifiedTrackingBudget(updated, budget);
+          setSummaries((current) => ({ ...current, [dayMode]: updated }));
+          setAccountCatalog(updated.accounts); setError("");
+        }
+      } catch (cause) { if (request === summaryRequest.current[dayMode]) setError(cause instanceof Error ? cause.message : "Tracking data unavailable"); }
+      finally {
+        if (summaryPending.current.get(key) === responsePromise) summaryPending.current.delete(key);
+        if (quiet) { refreshCount.current = Math.max(0, refreshCount.current - 1); setRefreshing(refreshCount.current > 0); }
+      }
+    })();
+    return task;
   }, [adSource]);
+
+  const handleMetaEditSaved = useCallback((activity: TrackingActivity, budget?: MetaBudget) => {
+    setLocalActivities(current => [activity, ...current]);
+    if (budget?.level === "campaign") {
+      verifiedBudgets.current.set(`${budget.accountId}:${budget.id}`, { budget, at: Date.now() });
+      setSummaries(current => Object.fromEntries(Object.entries(current).map(([mode, data]) => [mode, applyVerifiedTrackingBudget(data, budget)])));
+    }
+    // The dialog already read Meta back after saving. No full report/activity refresh per edit.
+  }, []);
 
   const fetchExactHourly = useCallback((session: string, day: string, dayMode: TrackingDayMode) => {
     const controller = new AbortController();
@@ -323,41 +360,42 @@ function TrackingPage() {
   };
 
   useEffect(() => {
-    if (!token || dates.end > businessToday()) return;
-    void fetchSummary(token, dates, "business_1130_ist");
-  }, [token, dates, fetchSummary]);
+    if (!token || (primaryMode === "business_1130_ist" && dates.end > businessToday())) return;
+    void fetchSummary(token, dates, primaryMode);
+    if (showBoth) void fetchSummary(token, dates, secondaryMode);
+  }, [token, dates, primaryMode, showBoth, secondaryMode, fetchSummary]);
+  const reportReady = !!summary;
   useEffect(() => {
-    if (!token || (primaryMode !== "calendar_ist" && !showBoth) || summaries.calendar_ist) return;
-    void fetchSummary(token, dates, "calendar_ist");
-  }, [token, dates, primaryMode, showBoth, summaries.calendar_ist, fetchSummary]);
-  useEffect(() => {
-    if (!token) return;
+    if (!token || !reportReady) return;
     let active = true;
+    let pending = false;
+    const controller = new AbortController();
     const load = async () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || pending) return;
+      pending = true;
       setActivityLoading(true);
       try {
         const params = new URLSearchParams({ mode: "activities", ...dates, accountId, dayMode: primaryMode, ...(showBoth ? { includeBoth: "1" } : {}) });
         if (adSource === "google") { setActivities([]); return; }
-        const response = await fetch(`/api/admin/tracking/details?${params}`, { headers: { "x-admin-session": token }, cache: "no-store" });
+        const response = await fetch(`/api/admin/tracking/details?${params}`, { headers: { "x-admin-session": token }, cache: "no-store", signal: controller.signal });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Meta action log unavailable");
         if (active) { setActivities(data.activities || []); setActivityWarnings(data.warnings || []); }
       } catch (cause) { if (active) setActivityWarnings([cause instanceof Error ? cause.message : "Meta action log unavailable"]); }
-      finally { if (active) setActivityLoading(false); }
+      finally { pending = false; if (active) setActivityLoading(false); }
     };
     void load();
     const timer = window.setInterval(() => void load(), 300_000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [token, dates, accountId, primaryMode, showBoth, activityRefresh, adSource]);
+    return () => { active = false; controller.abort(); window.clearInterval(timer); };
+  }, [token, dates, accountId, primaryMode, showBoth, reportReady, adSource]);
   useEffect(() => {
-    if (!token || !businessSummary || (primaryMode !== "business_1130_ist" && !showBoth) || hourDate < dates.start || hourDate > dates.end) return;
+    if (!token || !needsExactHourly || !businessFetchedAt || (primaryMode !== "business_1130_ist" && !showBoth) || hourDate < dates.start || hourDate > dates.end) return;
     return fetchExactHourly(token, hourDate, "business_1130_ist");
-  }, [token, businessSummary, primaryMode, showBoth, hourDate, dates.start, dates.end, fetchExactHourly]);
+  }, [token, businessFetchedAt, primaryMode, showBoth, hourDate, dates.start, dates.end, needsExactHourly, fetchExactHourly]);
   useEffect(() => {
-    if (!token || !indianSummary || (primaryMode !== "calendar_ist" && !showBoth) || hourDate < dates.start || hourDate > dates.end) return;
+    if (!token || !needsExactHourly || !indianFetchedAt || (primaryMode !== "calendar_ist" && !showBoth) || hourDate < dates.start || hourDate > dates.end) return;
     return fetchExactHourly(token, hourDate, "calendar_ist");
-  }, [token, indianSummary, primaryMode, showBoth, hourDate, dates.start, dates.end, fetchExactHourly]);
+  }, [token, indianFetchedAt, primaryMode, showBoth, hourDate, dates.start, dates.end, needsExactHourly, fetchExactHourly]);
   const fetchViews = useCallback(async (session: string) => {
     await fetch("/api/admin/tracking/views", { headers: { "x-admin-session": session }, cache: "no-store" })
       .then(async (response) => { if (!response.ok) throw new Error("Unable to load saved views"); return response.json(); })
@@ -368,7 +406,7 @@ function TrackingPage() {
   useEffect(() => {
     if (!token) return;
     void fetchLive(token, liveDayMode);
-    const timer = window.setInterval(() => void fetchLive(token, liveDayMode), 5_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void fetchLive(token, liveDayMode); }, 5_000);
     return () => window.clearInterval(timer);
   }, [token, liveDayMode, fetchLive]);
   useEffect(() => {
@@ -651,7 +689,7 @@ function TrackingPage() {
                         </div>
                       </th>)}</tr>
                   </thead>
-                  {data && <TrackingCampaignRows key={`${dayMode}:${dates.start}:${dates.end}`} rows={rows} columns={activeColumns} token={token} dates={dates} dayMode={dayMode} refreshKey={data.fetchedAt} activeOnly={adSource !== "google" && activeOnly} activeScope={activeScope} onMetaEditSaved={(activity) => { setLocalActivities((current) => [activity, ...current]); setActivityRefresh((value) => value + 1); if (token) void Promise.all((showBoth ? ["business_1130_ist", "calendar_ist"] as TrackingDayMode[] : [dayMode]).map((mode) => fetchSummary(token, dates, mode, true))); }} />}
+                  {data && <TrackingCampaignRows key={`${dayMode}:${dates.start}:${dates.end}`} rows={rows} columns={activeColumns} token={token} dates={dates} dayMode={dayMode} refreshKey={data.fetchedAt} activeOnly={adSource !== "google" && activeOnly} activeScope={activeScope} onMetaEditSaved={handleMetaEditSaved} />}
                 </table>
                 {data && rows.length === 0 && <div className="p-10 text-center text-sm text-slate-500">No campaigns or UTM orders for these filters.</div>}
                 {!data && <div className="p-10 text-center text-sm text-slate-500">Loading campaigns and orders…</div>}
@@ -665,7 +703,7 @@ function TrackingPage() {
               {(showBoth ? [{ dayMode: primaryMode, data: summary, table: primaryHourly }, { dayMode: secondaryMode, data: secondarySummary, table: secondaryHourly }] : [{ dayMode: primaryMode, data: summary, table: primaryHourly }]).map(({ dayMode, data, table }) => <div key={dayMode} className="mb-6">
                 <h3 className="mb-2 text-sm font-semibold text-cyan-200">{trackingWindowLabel(dayMode)}</h3>
                 {exactHourlyError[dayMode] && <p className="mb-2 text-xs text-amber-300">{exactHourlyError[dayMode]}</p>}
-                {data && !table?.exact && !exactHourlyError[dayMode] && <p className="mb-2 text-xs text-cyan-300">Loading selected-day ad spend…</p>}
+                {hourMetric === "roas" && data && !table?.exact && !exactHourlyError[dayMode] && <p className="mb-2 text-xs text-cyan-300">Loading selected-day ad spend…</p>}
                 {data && table ? <TrackingHourlyTable rows={table.hourly.campaigns} totals={table.hourly.totals} totalDetails={table.hourly.totalDetails} metric={hourMetric} dayMode={dayMode} budgetMarkers={hourlyBudgetMarkers(visibleActivities, dayMode === primaryMode ? filtered : secondaryFiltered, hourDate, dayMode)} onOpen={(key) => setHourSelection({ key, dayMode })} /> : <div className="rounded-xl border border-white/10 bg-[#141b2b] p-8 text-center text-sm text-slate-500">Loading hourly results…</div>}
               </div>)}
             </section>

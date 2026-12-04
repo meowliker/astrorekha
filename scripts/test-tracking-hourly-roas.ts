@@ -125,7 +125,8 @@ assert.equal(buildTrackingHourlyTable(summary, campaigns, day, "cvr", false).tot
 assert.equal(buildTrackingHourlyTable({ ...summary, utmVisitsAvailable: false }, campaigns, day, "cvr").totals[0], null);
 assert.equal(parseTrackedUtmVisit({ created_at: `${day}T13:00:00Z`, url: "https://astrorekha.com/?utm_source=facebook&utm_campaign=TEST&campaign_id=123" })?.campaignId, "123");
 assert.equal(parseTrackedUtmVisit({ created_at: `${day}T13:00:00Z`, url: "https://astrorekha.com/dashboard?utm_source=facebook" }), null);
-assert.equal(parseTrackedUtmVisit({ created_at: `${day}T13:00:00Z`, url: "https://astrorekha.com/?utm_campaign=TEST" }), null);
+// Campaign-only arrivals are retained by the attribution recovery implementation.
+assert.equal(parseTrackedUtmVisit({ created_at: `${day}T13:00:00Z`, url: "https://astrorekha.com/?utm_campaign=TEST" })?.campaignName, "TEST");
 assert.equal(parseTrackedUtmVisit({ created_at: `${day}T13:00:00Z`, url: "https://astrorekha.com/?utm_campaign=12345678" })?.campaignName, "12345678");
 assert.equal(roas.totals.length, 24);
 assert.equal(normalizeTrackingView({ columnIds: ["campaign"], hourMetric: "roas" })?.hourMetric, "roas");

@@ -9,7 +9,7 @@ import TrackingBudgetDialog, { type BudgetTarget } from "./TrackingBudgetDialog"
 import TrackingBidDialog, { type BidTarget } from "./TrackingBidDialog";
 
 type Column = { id: string; label: string; value: (row: TrackingCampaign) => string; align?: "right" };
-type Props = { rows: TrackingCampaign[]; columns: Column[]; token: string | null; dates: { start: string; end: string }; dayMode: TrackingDayMode; refreshKey: string; activeOnly: boolean; activeScope: "campaign" | "adset" | "ad" | "all"; onMetaEditSaved: (activity: TrackingActivity) => void };
+type Props = { rows: TrackingCampaign[]; columns: Column[]; token: string | null; dates: { start: string; end: string }; dayMode: TrackingDayMode; refreshKey: string; activeOnly: boolean; activeScope: "campaign" | "adset" | "ad" | "all"; onMetaEditSaved: (activity: TrackingActivity, budget?: MetaBudget) => void };
 type ChildData = { adsets: TrackingChild[]; ads: TrackingChild[] };
 type CachedChildren = { data: ChildData; fetchedAt: number };
 const money = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -67,7 +67,7 @@ function CampaignRow({ row, columns, token, dates, dayMode, refreshKey, activeOn
       object: budget.name, objectType: budget.level === "campaign" ? "Campaign" : "Ad set", objectId: budget.id,
       campaignId: budget.level === "campaign" ? budget.id : row.campaignId,
       detail: `${metaMoney(previousAmountMinor, budget.currency, budget.fractionDigits)} → ${metaMoney(budget.amountMinor, budget.currency, budget.fractionDigits)}`,
-      budgetChange: { before: previousAmountMinor / 10 ** budget.fractionDigits, after: budget.amountMinor / 10 ** budget.fractionDigits, currency: budget.currency } });
+      budgetChange: { before: previousAmountMinor / 10 ** budget.fractionDigits, after: budget.amountMinor / 10 ** budget.fractionDigits, currency: budget.currency } }, budget);
   }
 
   function savedBid(bid: MetaBid, previousAmountMinor: number) {

@@ -1,0 +1,67 @@
+const {test}=require('node:test'), assert=require('node:assert/strict'), Module=require('node:module'), path=require('node:path');
+const resolve=Module._resolveFilename;
+Module._resolveFilename=function(id,...args){return resolve.call(this,id.startsWith('@/')?path.join(__dirname,'../src',id.slice(2)):id,...args)};
+require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node',jsx:'react-jsx'}});
+const React=require('react'),{create,act}=require('react-test-renderer');
+global.IS_REACT_ACT_ENVIRONMENT=true;
+let rowProps, dateProps;
+const router={push(){},replace(){}};
+const load=Module._load;
+Module._load=function(id,...args){
+ if(id==='next/navigation')return{useRouter:()=>router};
+ if(id==='@/components/admin/AcquisitionView')return{__esModule:true,default:({children})=>children,useAdSource:()=> 'meta',sourceUrl:x=>x};
+ if(id==='./TrackingCampaignRows')return{__esModule:true,default:props=>{rowProps=props;return null}};
+ if(id==='./TrackingDateRangePicker')return{__esModule:true,default:props=>{dateProps=props;return null}};
+ if(['./TrackingHourlyTable','./TrackingHourlyModal'].includes(id))return{__esModule:true,default:()=>null};
+ if(id==='framer-motion')return{motion:new Proxy({}, {get:(_,key)=>key}),AnimatePresence:({children})=>children};
+ return load.call(this,id,...args);
+};
+const Page=require('../src/app/(app)/admin/tracking/page').default;
+Module._load=load;
+const campaign={key:'meta:123456789:987654321',accountId:'123456789',campaignId:'987654321',accountName:'Fixture',campaignName:'Fixture campaign',currency:'INR',status:'ACTIVE',dailyBudget:1000,lifetimeBudget:null,spend:100,spendInr:100,orders:5,grossRevenue:500,revenue:500,refunds:0,refundAmount:0,utmSources:[],utmMediums:[],utmTerms:[],utmContents:[],metaPurchaseWindowAligned:false};
+function report(params){return{campaigns:[campaign],accounts:[{id:'123456789',name:'Fixture',currency:'INR',timezone:'Asia/Kolkata'}],totals:{orders:5,grossRevenue:500,revenue:500,refundAmount:0,spendInr:100,indianSpendInr:100,gst:72,profit:328,attributedOrders:5},warnings:[],hourly:[],hourlyUtmVisits:{},hourlySpendInr:{},accountDailySpendInr:{},utmVisitsAvailable:true,dates:{start:params.get('start'),end:params.get('end')},dayMode:params.get('dayMode'),fetchedAt:new Date().toISOString()}}
+
+test('consecutive verified edits update UI without report storms; refreshes coalesce and hourly spend is on demand',async t=>{
+ const store=new Map([['admin_session_token','a'.repeat(64)],['admin_session_expiry','2099-01-01']]);
+ global.localStorage={getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,value)};
+ global.document={visibilityState:'visible'};
+ const intervals=new Map();let timer=0;
+ global.window={setInterval:(fn,ms)=>{intervals.set(++timer,{fn,ms});return timer},clearInterval:id=>intervals.delete(id),setTimeout,clearTimeout};
+ const requests=[];let hold=false,finish;
+ t.mock.method(global,'fetch',async(input)=>{
+  const url=new URL(input,'https://fixture.invalid');requests.push(url);
+  if(url.pathname.endsWith('/details'))return Response.json({activities:[],warnings:[]});
+  if(url.pathname.endsWith('/views'))return Response.json({views:[]});
+  if(url.pathname.endsWith('/reconcile'))return Response.json({});
+  if(url.searchParams.get('mode')==='live')return Response.json({sales:[],todayCount:0,todayRevenue:0});
+  if(url.searchParams.get('mode')==='hourly-spend')return Response.json({hourlySpendInr:{},warnings:[]});
+  if(hold)return new Promise(resolve=>{finish=()=>resolve(Response.json(report(url.searchParams)))});
+  return Response.json(report(url.searchParams));
+ });
+ let tree;
+ t.after(async()=>{if(tree)await act(async()=>tree.unmount());delete global.localStorage;delete global.document;delete global.window});
+ await act(async()=>{tree=create(React.createElement(Page))});
+ const summaries=()=>requests.filter(u=>u.pathname==='/api/admin/tracking'&&!u.searchParams.has('mode')).length;
+ const histories=()=>requests.filter(u=>u.pathname.endsWith('/details')).length;
+ assert.equal(summaries(),1);assert.equal(histories(),1);
+ assert.equal(requests.some(u=>u.searchParams.get('mode')==='hourly-spend'),false);
+ for(let i=0;i<4;i++)await act(async()=>rowProps.onMetaEditSaved({id:`local:${i}`,at:new Date().toISOString(),accountId:campaign.accountId,objectId:campaign.campaignId,action:'Campaign budget updated',detail:'fixture'}, {accountId:campaign.accountId,id:campaign.campaignId,level:'campaign',type:'daily',amountMinor:110000+i*10000,fractionDigits:2}));
+ assert.equal(rowProps.rows[0].dailyBudget,1400);assert.equal(rowProps.rows[0].orders,5);assert.equal(rowProps.rows[0].revenue,500);
+ assert.equal(summaries(),1);assert.equal(histories(),1);
+ const refresh=tree.root.findAllByType('button').find(b=>b.props.title==='Refresh tracking data');
+ assert.ok(refresh,'Refresh control');
+ hold=true;
+ await act(async()=>{refresh.props.onClick();refresh.props.onClick()});
+ assert.equal(summaries(),2,'Two concurrent refresh clicks share one request');
+ await act(async()=>rowProps.onMetaEditSaved({id:'local:race',at:new Date().toISOString(),accountId:campaign.accountId,objectId:campaign.campaignId,action:'Campaign budget updated',detail:'fixture'}, {accountId:campaign.accountId,id:campaign.campaignId,level:'campaign',type:'daily',amountMinor:150000,fractionDigits:2}));
+ await act(async()=>refresh.props.onClick());
+ assert.equal(summaries(),2);
+ await act(async()=>finish());hold=false;
+ assert.equal(rowProps.rows[0].dailyBudget,1500,'In-flight stale report must not undo a verified edit');
+ const metric=tree.root.findByProps({'aria-label':'Hourly breakdown metric'});
+ await act(async()=>metric.props.onChange({target:{value:'roas'}}));
+ assert.equal(requests.filter(u=>u.searchParams.get('mode')==='hourly-spend').length,1);
+ const before=requests.length;document.visibilityState='hidden';
+ await act(async()=>{for(const {fn,ms} of intervals.values())if(ms===5000)await fn()});
+ assert.equal(requests.length,before,'Hidden live feed must not poll');
+});

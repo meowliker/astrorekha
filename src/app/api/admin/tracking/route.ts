@@ -246,10 +246,17 @@ function attachUtmVisits(campaigns: TrackingCampaign[], visits: TrackingUtmVisit
 async function summary(supabase: ReturnType<typeof getSupabaseAdmin>, dates: { start: string; end: string }, dayMode: TrackingDayMode, adSource: AdSource): Promise<TrackingSummary> {
   const start = trackingDayStartUtc(dates.start, dayMode);
   const end = nextTrackingDayStartUtc(dates.end, dayMode);
-  const [rate, allSales, allRefunds, visitResult] = await Promise.all([
-    fxRate(supabase), paidPayments(supabase, start, end), refundPayments(supabase, start, end),
+  const ratePromise = fxRate(supabase);
+  const credentialsPromise = adSource === "google" ? Promise.resolve([]) : normalMetaCredentials(supabase, { startMillis: Date.parse(start), endMillis: Date.parse(end) });
+  const metaPromise = Promise.all([ratePromise, credentialsPromise]).then(([rate, credentials]) =>
+    Promise.all(Array.from(new Map(credentials.map(credential => [credential.accountId, credential])).values())
+      .map(credential => fetchMetaTrackingAccount(credential, dates, rate.rate, dayMode))));
+  const googlePromise = ratePromise.then(rate => adSource === "meta" ? null : readGoogleSpend("astrorekha", dates.start, dates.end, dayMode, rate.rate));
+  const [rate, allSales, allRefunds, visitResult, credentials, meta, google] = await Promise.all([
+    ratePromise, paidPayments(supabase, start, end), refundPayments(supabase, start, end),
     readTrackedUtmVisits(supabase, start, end).then((visits) => ({ visits, error: null as string | null }))
       .catch((error) => ({ visits: [] as TrackingUtmVisit[], error: error instanceof Error ? error.message : "UTM arrivals unavailable" })),
+    credentialsPromise, metaPromise, googlePromise,
   ]);
   const parents = new Map(allSales.map((sale) => [sale.id, sale]));
   const missingParentIds = Array.from(new Set(allRefunds.map((row) => row.payu_txn_id).filter((id): id is string => !!id && !parents.has(id))));
@@ -261,13 +268,6 @@ async function summary(supabase: ReturnType<typeof getSupabaseAdmin>, dates: { s
   const sales = allSales.filter(row => matchesAdSource(row, adSource));
   const refunds = allRefunds.filter(row => adSource === "all" || matchesAdSource(parents.get(row.payu_txn_id || "") || row, adSource));
   visitResult.visits = visitResult.visits.filter(v => adSource === "all" || v.channel === adSource);
-  const accountRange = { startMillis: Date.parse(start), endMillis: Date.parse(end) };
-  const credentials = adSource === "google" ? [] : await normalMetaCredentials(supabase, accountRange);
-  const distinct = adSource === "google" ? [] : Array.from(new Map(credentials.map((credential) => [credential.accountId, credential])).values());
-  const meta = await Promise.all(distinct.map(async (credential) => {
-    return fetchMetaTrackingAccount(credential, dates, rate.rate, dayMode);
-  }));
-  const google = adSource === "meta" ? null : await readGoogleSpend("astrorekha", dates.start, dates.end, dayMode, rate.rate);
   meta.push(...(google?.accounts || []));
   const campaigns = meta.flatMap((result) => result.campaigns);
   const joined = attachOrders(campaigns, sales, refunds, parents, dayMode);
