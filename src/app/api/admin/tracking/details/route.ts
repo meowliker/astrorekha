@@ -59,7 +59,7 @@ async function handleGET(request: NextRequest) {
     return json({ error: "Unknown detail request." }, 400);
   } catch (error) {
     if (error instanceof MetaReportingRateLimitError) {
-      const response = json({ error: error.message, retryAfterSeconds: error.retryAfterSeconds }, 429);
+      const response = json({ error: error.message, retryAfterSeconds: error.retryAfterSeconds, source: error.source, metaCode: error.metaCode, metaSubcode: error.metaSubcode }, 429);
       response.headers.set("Retry-After", String(error.retryAfterSeconds));
       return response;
     }

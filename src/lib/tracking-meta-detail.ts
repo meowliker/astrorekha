@@ -112,8 +112,8 @@ function activityDetail(extra: Record<string, unknown>, item: RawActivity, curre
   return `${activityValue(oldValue, currency, budget)} → ${activityValue(newValue, currency, budget)}`;
 }
 
-async function pages<T>(url: string, maxPages = 20): Promise<T[]> {
-  const result = await metaReportingPages<T>(url, maxPages);
+async function pages<T>(url: string, maxPages = 20, accountId?: string): Promise<T[]> {
+  const result = await metaReportingPages<T>(url, maxPages, { accountId });
   if (result.truncated) throw new Error("Meta detail exceeded the page limit. Narrow the date range.");
   return result.rows;
 }
@@ -162,13 +162,13 @@ export async function fetchMetaTrackingChildren(credential: MetaAccountCredentia
     const metadataFields = level === "adset" ? "id,name,campaign_id,effective_status,daily_budget,lifetime_budget,bid_amount,bid_strategy" : "id,name,adset_id,campaign_id,effective_status";
     const insight = (fields: string, range: { since: string; until: string }, hourly: boolean) => url(`${campaignId}/insights`, token, {
       fields, level, time_range: JSON.stringify(range), limit: "5000",
-      ...(hourly ? { time_increment: "1", breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone" } : {}),
+      ...(hourly ? { time_increment: "1", breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone" } : fields.includes("date_start") ? { time_increment: "1" } : {}),
     });
     const [objects, metrics, hourly, daily] = await Promise.all([
-      pages<MetaObject>(url(`${campaignId}/${level === "adset" ? "adsets" : "ads"}`, token, { fields: metadataFields, limit: "500" })),
-      pages<Insight>(insight(`${idField},spend,impressions,reach,clicks,inline_link_clicks,actions,action_values`, { since: dates.start, until: dates.end }, false)),
-      pages<CampaignSpendRow & Record<string, string>>(insight(`${idField},date_start,spend`, buffered, true)),
-      pages<CampaignSpendRow & Record<string, string>>(insight(`${idField},date_start,spend`, buffered, false)),
+      pages<MetaObject>(url(`${campaignId}/${level === "adset" ? "adsets" : "ads"}`, token, { fields: metadataFields, limit: "500" }), 20, accountId),
+      pages<Insight>(insight(`${idField},spend,impressions,reach,clicks,inline_link_clicks,actions,action_values`, { since: dates.start, until: dates.end }, false), 20, accountId),
+      metaPurchaseWindowAligned ? Promise.resolve([]) : pages<CampaignSpendRow & Record<string, string>>(insight(`${idField},date_start,spend`, buffered, true), 20, accountId),
+      metaPurchaseWindowAligned ? Promise.resolve([]) : pages<CampaignSpendRow & Record<string, string>>(insight(`${idField},date_start,spend`, buffered, false), 20, accountId),
     ]);
     const rows = new Map(objects.map((object) => [object.id, emptyChild(object, level, account, campaignId, metaPurchaseWindowAligned)]));
     for (const metric of metrics) {
@@ -187,7 +187,9 @@ export async function fetchMetaTrackingChildren(credential: MetaAccountCredentia
       rows.set(id, row);
     }
     const keyed = (items: Array<CampaignSpendRow & Record<string, string>>) => items.map((item) => ({ ...item, campaign_id: item[idField] }));
-    const spend = campaignSpendForBusinessDays({ hourly: normalizeHourlySpendToDailyTotals(keyed(hourly), keyed(daily)), daily: keyed(daily), start: dates.start, end: dates.end,
+    // Aligned full account days already have exact spend in the main insight result.
+    // Avoid four extra hourly/daily queries per expansion; keep reach and action metrics untouched.
+    const spend = metaPurchaseWindowAligned ? new Map(Array.from(rows, ([id, row]) => [id, row.metaCalendarSpend || 0])) : campaignSpendForBusinessDays({ hourly: normalizeHourlySpendToDailyTotals(keyed(hourly), keyed(daily)), daily: keyed(daily), start: dates.start, end: dates.end,
       timezoneOffsetHoursUtc: offset, accountWindow: window, nowMillis: Date.now(), dayMode });
     for (const [id, value] of spend) {
       const row = rows.get(id) || emptyChild({ id }, level, account, campaignId, metaPurchaseWindowAligned);
@@ -264,7 +266,7 @@ export async function fetchMetaTrackingHourlySpend(credential: MetaAccountCreden
   const rows = await pages<CampaignSpendRow>(url(`${campaignId}/insights`, token, {
     fields: "campaign_id,date_start,spend", level: "campaign", time_increment: "1",
     breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone", time_range: JSON.stringify(buffered), limit: "5000",
-  }));
+  }), 20, credential.accountId);
   const start = Date.parse(trackingDayStartUtc(day, dayMode));
   const end = start + 86_400_000;
   const now = Date.now();

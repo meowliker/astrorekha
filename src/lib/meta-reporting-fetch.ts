@@ -2,13 +2,16 @@ import { createHash } from "node:crypto";
 
 /** Reporting GETs only. Never use this for mutations, conversion delivery or edit authorization. */
 export class MetaReportingRateLimitError extends Error {
-  constructor(public readonly retryAfterSeconds: number) {
-    super(`Meta reporting is temporarily rate limited. Retry in ${Math.ceil(retryAfterSeconds / 60)} minute(s).`);
+  constructor(public readonly retryAfterSeconds: number, public readonly source: "meta" | "app_cooldown" = "meta", public readonly metaCode?: number, public readonly metaSubcode?: number) {
+    super(source === "meta" ? `Meta temporarily limited this report. Retry in ${retryAfterSeconds} seconds.` : `Waiting ${retryAfterSeconds} seconds before retrying Meta after its rate-limit response.`);
     this.name = "MetaReportingRateLimitError";
   }
 }
 type Snapshot = { body: string; status: number; headers: [string, string][]; until: number };
-type Gate = { active: number; waiting: (() => void)[]; until: number };
+type Gate = { active: number; waiting: (() => void)[] };
+export type MetaReportingScope = { accountId?: string };
+type Cooldown = { until: number; code?: number; subcode?: number };
+const cooldowns = new Map<string, Cooldown>();
 const snapshots = new Map<string, Snapshot>();
 const pending = new Map<string, Promise<Snapshot>>();
 const gates = new Map<string, Gate>();
@@ -33,10 +36,10 @@ function cooldown(response: Response, error: { code?: number; message?: string }
       }
     }
   } catch { /* A malformed usage header must not bypass the default cooldown. */ }
-  return Math.max(60, Number.isFinite(seconds) && seconds > 0 ? seconds : 300);
+  return Math.max(60, Number.isFinite(seconds) && seconds > 0 ? seconds : 60);
 }
 
-export async function metaReportingFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function metaReportingFetch(input: string | URL, init: RequestInit = {}, scope: MetaReportingScope = {}): Promise<Response> {
   const url = new URL(input);
   if (url.protocol !== "https:" || url.hostname !== "graph.facebook.com" || (init.method && init.method !== "GET") || init.body) {
     throw new Error("Meta reporting cache only accepts Graph API GET requests.");
@@ -49,6 +52,9 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
   url.searchParams.sort();
   headers.set("Authorization", `Bearer ${token}`);
   const credentialKey = hash(token);
+  const accountId = scope.accountId || url.pathname.match(/\/act_(\d+)(?:\/|$)/)?.[1];
+  const useCase = /\/insights$/.test(url.pathname) ? "ads_insights" : "ads_management";
+  const scopedKey = accountId ? `${credentialKey}:${accountId}:${useCase}` : credentialKey;
   const key = hash(`${credentialKey}:${url.toString()}`);
   // Editable amounts must reflect a just-saved budget/bid on the next refresh.
   const cacheable = !/daily_budget|lifetime_budget|bid_amount|bid_strategy/.test(url.searchParams.get("fields") || "");
@@ -56,22 +62,35 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
   if (cached && cached.until > Date.now()) return toResponse(cached);
   if (pending.has(key)) return toResponse(await pending.get(key)!);
   let gate = gates.get(credentialKey);
-  if (!gate) { gate = { active: 0, waiting: [], until: 0 }; gates.set(credentialKey, gate); }
+  if (!gate) { gate = { active: 0, waiting: [] }; gates.set(credentialKey, gate); }
   const state = gate;
   const promise = (async () => {
     // Two concurrent reads per credential, including across accounts sharing the same token.
     if (state.active >= 2) await new Promise<void>(resolve => state.waiting.push(resolve));
     else state.active++;
     try {
-      if (state.until > Date.now()) throw new MetaReportingRateLimitError(Math.ceil((state.until - Date.now()) / 1000));
+      for (const limitKey of new Set([credentialKey, scopedKey])) {
+        const limit = cooldowns.get(limitKey);
+        if (limit && limit.until > Date.now()) throw new MetaReportingRateLimitError(Math.ceil((limit.until - Date.now()) / 1000), "app_cooldown", limit.code, limit.subcode);
+        if (limit) cooldowns.delete(limitKey);
+      }
       const response = await fetch(url, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(20_000) });
       const body = await response.text();
-      let data: { error?: { code?: number; message?: string } } | null = null;
+      let data: { error?: { code?: number; error_subcode?: number; message?: string } } | null = null;
       try { data = JSON.parse(body); } catch { /* Invalid responses are never cached. */ }
       const delay = cooldown(response, data?.error);
       if (delay) {
-        state.until = Math.max(state.until, Date.now() + delay * 1000);
-        throw new MetaReportingRateLimitError(delay);
+        const code = Number(data?.error?.code) || undefined;
+        const subcode = Number(data?.error?.error_subcode) || undefined;
+        // App/user-wide limits remain global; BUC limits belong to one account/use case.
+        const globalLimit = code === 4 || (code === 17 && subcode !== 2446079) || !accountId;
+        const limitedUseCase = code === 80000 ? "ads_insights" : code === 80004 || (code === 17 && subcode === 2446079) ? "ads_management" : useCase;
+        const limitKey = globalLimit ? credentialKey : `${credentialKey}:${accountId}:${limitedUseCase}`;
+        cooldowns.set(limitKey, { until: Math.max(cooldowns.get(limitKey)?.until || 0, Date.now() + delay * 1000), code, subcode });
+        for (const [id, value] of cooldowns) if (value.until <= Date.now()) cooldowns.delete(id);
+        if (cooldowns.size > 256) cooldowns.delete(cooldowns.keys().next().value!);
+        console.warn("[meta/reporting/rate-limit]", { source: "meta", accountId, endpoint: url.pathname, code, subcode, retryAfterSeconds: delay });
+        throw new MetaReportingRateLimitError(delay, "meta", code, subcode);
       }
       const snapshot = { body, status: response.status, headers: [...response.headers.entries()], until: Date.now() + TTL };
       if (cacheable && response.ok && data && !data.error && body.length <= 1_000_000) {
@@ -84,7 +103,7 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
     } finally {
       const next = state.waiting.shift();
       if (next) next(); else state.active--;
-      if (!state.active && !state.waiting.length && state.until <= Date.now()) gates.delete(credentialKey);
+      if (!state.active && !state.waiting.length) gates.delete(credentialKey);
     }
   })();
   pending.set(key, promise);
@@ -93,7 +112,7 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
 }
 
 /** Keep authentication across cursor pages without trusting credentials or hosts in paging.next. */
-export async function metaReportingPages<T>(input: string, maxPages = 20): Promise<{ rows: T[]; truncated: boolean }> {
+export async function metaReportingPages<T>(input: string, maxPages = 20, scope: MetaReportingScope = {}): Promise<{ rows: T[]; truncated: boolean }> {
   const token = new URL(input).searchParams.get("access_token");
   if (!token) throw new Error("Meta reporting credential is missing.");
   const rows: T[] = [];
@@ -102,7 +121,7 @@ export async function metaReportingPages<T>(input: string, maxPages = 20): Promi
     const pageUrl = new URL(next);
     // metaReportingFetch validates the Graph host before it can send this header.
     pageUrl.searchParams.delete("access_token");
-    const response = await metaReportingFetch(pageUrl, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await metaReportingFetch(pageUrl, { headers: { Authorization: `Bearer ${token}` } }, scope);
     const payload = await response.json().catch(() => null) as {data?: T[]; paging?: {next?: string}; error?: {message?: string}} | null;
     if (!response.ok || payload?.error || !Array.isArray(payload?.data)) {
       throw new Error(payload?.error?.message || `Meta returned incomplete reporting data (HTTP ${response.status}).`);

@@ -1,3 +1,4 @@
+import { MetaReportingRateLimitError } from "./meta-reporting-fetch";
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeMetaAdAccountsSettings, getMetaAccountCredentialsFromSettings, type MetaAccountCredential, type MetaAdAccountCredentialRange } from './meta-ad-accounts';
 import { listSoulmateCampaigns } from './soulmate-campaigns';
@@ -31,6 +32,7 @@ export async function scopeNormalMetaCredentials(db: SupabaseClient, credentials
     try {
       return {...credential, campaignIds: normalCampaignIds(credential.accountId, await listSoulmateCampaigns(credential), assignments)};
     } catch (error) {
+      if (!onUnavailable && error instanceof MetaReportingRateLimitError) throw error;
       if (!onUnavailable) throw new Error(`${credential.label || credential.accountId} (${credential.accountId}): ${error instanceof Error ? error.message : 'Meta reporting is unavailable.'}`);
       onUnavailable(credential);
       return null;
