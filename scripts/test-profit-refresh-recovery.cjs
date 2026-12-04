@@ -1,0 +1,29 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const page=fs.readFileSync('src/app/(app)/admin/revenue/page.tsx','utf8');
+const source=page.slice(page.indexOf('  const fetchProfitSheet = async'),page.indexOf('  const fetchMetaBreakdown = async'))+'\nexports.run=fetchProfitSheet;';
+function fixture(responses, sameQuery=true){
+ const updates={},calls=[],exports={};
+ const context={exports,console:{error(){}},URL,Date,Error,encodeURIComponent,
+ profitSheetRequestIdRef:{current:0},profitSheetDayMode:'calendar_ist',profitSheetStartDate:'2026-10-01',profitSheetEndDate:'2026-10-14',profitSheetCustomExchangeRate:'93',adSource:'all',sourceRef:{current:'all'},profitGoogleAccount:'all',
+ profitLoadedQueryRef:{current:sameQuery?'all:calendar_ist:2026-10-01:2026-10-14:93':''},INDIAN_AD_GST_START_DATE:'2026-10-01',
+ localStorage:{getItem:()=> 'test-session',removeItem(){}},router:{push(){}},sourceUrl:x=>x,
+ getIstDateTimeParts:()=>({dayKey:'2026-12-04'}),getCurrentBusinessDateIso:()=> '2026-12-04',
+ fetch:async url=>{calls.push(url);const item=responses.shift();if(item instanceof Error)throw item;assert.ok(item,'Unexpected request');return {ok:item.status<400,status:item.status,json:async()=>item.body};}};
+ for(const key of ['Loading','Error','Data','FetchedAt','Preparing','Refreshing','LoadedMode','CustomExchangeRate'])context['setProfitSheet'+key]=v=>{updates[key]=v};
+ context.setGoogleUnassigned=()=>{};
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);
+ return {run:()=>exports.run(undefined,true),updates,calls};
+}
+test('a failed manual Meta refresh still loads saved rows and shows its warning',async()=>{
+ const rows=[{date:'2026-10-01',revenue:123,spendUnavailable:true}];
+ const f=fixture([{status:500,body:{error:'Taskmaster IND: ads_read denied'}},{status:200,body:{rows}}]);
+ await f.run();assert.deepEqual(f.updates.Data,rows);assert.match(f.updates.Error,/Taskmaster IND/);assert.equal(f.calls.length,2);assert.ok(!f.calls[1].includes('sync=range'));
+});
+test('successful chunks continue despite missing-day warnings elsewhere in the selected range',async()=>{
+ const f=fixture([{status:200,body:{syncedRange:{start:'2026-10-01',end:'2026-10-07'},syncWarning:'Other days missing'}},{status:200,body:{syncedRange:{start:'2026-10-08',end:'2026-10-14'}}},{status:200,body:{rows:[]}}]);
+ await f.run();assert.equal(f.calls.length,3);assert.match(f.calls[1],/syncStartDate=2026-10-08/);
+});
+test('network failure retains same-query rows but never retains another reporting window',async()=>{
+ const same=fixture([Error('Network unavailable')]);await same.run();assert.equal(same.updates.Data,undefined);assert.match(same.updates.Error,/Network/);
+ const other=fixture([Error('Network unavailable')],false);await other.run();assert.equal(other.updates.Data.length,0);
+});

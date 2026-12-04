@@ -28,3 +28,11 @@ test('an explicit partial read returns inaccessible account windows without wide
  assert.deepEqual(unavailable,[failed]);assert.equal(scoped.length,1);assert.equal(scoped[0].accountId,'888888');assert.deepEqual(scoped[0].campaignIds,['999999']);
  await assert.rejects(scopeNormalMetaCredentials(db(true),[good],()=>{}),/assignments/);
 });
+
+test('campaign permission errors identify the account and never expose its token',async()=>{
+  global.fetch=async()=>Response.json({error:{code:200,message:'Ad account owner has NOT grant ads_read permission'}},{status:403});
+  await assert.rejects(scopeNormalMetaCredentials(db(),[{...cred,accountId:'789123',label:'Taskmaster IND',accessToken:'secret-permission-fixture'}]),e=>{
+    assert.match(e.message,/Taskmaster IND.*789123.*ads_read/);
+    assert.ok(!e.message.includes('secret-permission-fixture'));return true;
+  });
+});

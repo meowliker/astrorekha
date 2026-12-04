@@ -58,7 +58,7 @@ test('campaign and ad-set ownership protects read/write endpoints on shared acco
 });
 test('campaign picker paginates without exposing access tokens in returned options',async()=>{
  global.fetch=async(url,options)=>{
-  const u=new URL(url);assert.equal(options.headers.Authorization,'Bearer fixture-token');assert.equal(u.searchParams.has('access_token'),false);
+  const u=new URL(url);assert.equal(new Headers(options.headers).get('authorization'),'Bearer fixture-token');assert.equal(u.searchParams.has('access_token'),false);
   return u.searchParams.has('after') ? response({data:[{id:'222222',name:'Paused campaign',effective_status:'PAUSED'}]}) : response({data:[{id:'111111',name:'Soulmate',effective_status:'ACTIVE'}],paging:{next:'yes',cursors:{after:'page2'}}});
  };
  const rows=await scope.listSoulmateCampaigns(credential);assert.equal(rows.length,2);assert.ok(!JSON.stringify(rows).includes('fixture-token'));

@@ -23,7 +23,13 @@ async function metaRead(path: string, token: string, params: Record<string, stri
   Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
   const res = await (reporting ? metaReportingFetch : fetch)(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(20000) });
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data || data.error) throw new Error("Unable to read Meta campaigns. Check this account’s token and ads_read permission.");
+  if (!res.ok || !data || data.error) {
+    if (Number(data?.error?.code) === 200 && /ads_read|ads_management/i.test(String(data?.error?.message || ""))) {
+      throw new Error("Meta denied ads_read permission. The account owner must restore reporting access in Meta Business Settings.");
+    }
+    if (Number(data?.error?.code) === 190) throw new Error("The Meta access token is expired or invalid. Update it in Ad Accounts.");
+    throw new Error("Unable to read Meta campaigns. Check this account’s token and ads_read permission.");
+  }
   return data;
 }
 

@@ -9,11 +9,11 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 
 function loadTS(file, requireModule, globals = {}) {
-  const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8').replace('withAdminAccess(handleCachedGET)', 'withAdminAccess(handleGET)'), {
+  const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8').replace('withAdminAccess(handleCachedGET)', globals.cached ? 'withAdminAccess(handleCachedGET)' : 'withAdminAccess(handleGET)'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(source, { exports, require: requireModule, console, URL, Date, Intl, Map,
+  vm.runInNewContext(source, { exports, require: requireModule, console, URL, Date, Intl, Map, Error,
     process: { env: {} }, AbortSignal, ...globals }, { filename: file });
   return exports;
 }
@@ -80,8 +80,9 @@ function fixture(options = {}) {
   };
   const route = loadTS('src/app/api/admin/profit-sheet/route.ts', (name) => {
     // Workspace authorization is exercised separately by test-admin-access-gate.cjs.
-    if (name === '@/lib/normal-meta-campaigns') return { scopeNormalMetaCredentials: async (_db, accounts) => accounts.map(a => ({...a,campaignIds:['111111']})), normalCampaignFilter: () => JSON.stringify([{field:'campaign.id',operator:'IN',value:['111111']}]) };
-    if (name === '@/lib/profit-report-cache') return {};
+    if (name === '@/lib/normal-meta-campaigns') return { scopeNormalMetaCredentials: async (_db, accounts) => { if(options.campaignFailure) throw Error('Taskmaster IND (1162666038376290): Meta denied ads_read permission.'); return accounts.map(a => ({...a,campaignIds:['111111']})); }, normalCampaignFilter: () => JSON.stringify([{field:'campaign.id',operator:'IN',value:['111111']}]) };
+    if (name === '@/lib/google-profit-sheet') return {};
+    if (name === '@/lib/profit-report-cache') return {cachedProfitReport: async (_db, _key, load) => load(), profitReportCacheKey: () => 'fixture', invalidateProfitReports: async () => {}};
     if (name === '@/lib/admin-access') return { withAdminAccess: handler => handler };
     if (name === '@/lib/admin-acquisition') return { parseAdSource: params => params.get('adSource') || 'all' };
     if (name === '@/lib/admin-source-finance') return { readAdSourceFinance: async () => { if (!options.finance) throw new Error('Unexpected source-finance call'); return options.finance; } };
@@ -95,7 +96,7 @@ function fixture(options = {}) {
     if (name === '@/lib/payu-purchase-metadata') return purchaseMetadata;
     if (name === '@/lib/payu-api') return { getPayUTransactions: async () => options.payuTransactions || [] };
     return require(name);
-  }, { Date: FixedDate, fetch, console: { ...console, error() {} } });
+  }, { cached: options.cached, Date: FixedDate, fetch, console: { ...console, error() {} } });
   return { requests, storedRows, get: async (query = 'token=test&breakdownDate=2026-09-07') => {
     const response = await route.GET({ url: `http://localhost/api/admin/profit-sheet?${query}`, headers: new Headers() });
     return { status: response.status, body: await response.json() };
@@ -187,9 +188,10 @@ test('calendar sync stores midnight-window PayU revenue in its own ledger', asyn
   assert.equal(f.storedRows[0].revenue, 300);
 });
 
-test('calendar reads saved rows and identifies missing dates without a sync', async () => {
+test('calendar keeps saved days and includes receipts with unknown spend for missing days', async () => {
   const f = fixture({
     dayMode: 'calendar_ist',
+    finance: [{date:'2026-09-06',received:50000,refund:0,bundleReceived:50000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}],
     savedRows: [
       { date: '2026-09-05', day: 'Sat', revenue: 100 },
       { date: '2026-09-07', day: 'Mon', revenue: 200 },
@@ -197,7 +199,13 @@ test('calendar reads saved rows and identifies missing dates without a sync', as
   });
   const { status, body } = await f.get('token=test&startDate=2026-09-05&endDate=2026-09-07&dayMode=calendar_ist&exchangeRate=100');
   assert.equal(status, 200);
-  assert.equal(body.rows.length, 2);
+  assert.equal(body.rows.length, 3);
+  assert.equal(body.rows[1].revenue, 500);
+  assert.equal(body.rows[1].adsCostINR, null);
+  assert.equal(body.rows[1].netRevenue, null);
+  assert.equal(body.totals.revenue, 800);
+  assert.equal(body.totals.adsCostINR, null);
+  assert.equal(f.storedRows.length, 2);
   assert.equal(body.missingRanges.length, 1);
   assert.equal(body.missingRanges[0].startDate, '2026-09-06');
   assert.equal(body.missingRanges[0].endDate, '2026-09-06');
@@ -269,7 +277,7 @@ test('gateway breakdown matches received/refunds/net in the synced sheet, with t
   const result = await f.get('token=test&revenueBreakdownDate=2026-10-28&sync=range');
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.gateways.map(g => [g.gateway, g.received, g.refunds, g.revenue, g.salesCount]),
-    [['payu', 100.25, 10.05, 90.2, 1], ['paytm', 659.62, 59.62, 600, 1], ['pinelabs', 0, 0, 0, 0]]);
+    [['airpay', 0, 0, 0, 0], ['payu', 100.25, 10.05, 90.2, 1], ['paytm', 659.62, 59.62, 600, 1], ['pinelabs', 0, 0, 0, 0]]);
   assert.equal(result.body.revenue, 690.2); assert.equal(f.storedRows.length, 0); assert.equal(f.requests.length, 0);
   const synced = await f.get('token=test&startDate=2026-10-28&endDate=2026-10-28&sync=range&exchangeRate=85');
   assert.equal(synced.status, 200);
@@ -292,7 +300,7 @@ test('revenue breakdown validates authentication/date and never converts source 
 test('revenue breakdown reads all pages of Paytm payments', async () => {
   const paytmRows = Array.from({length:1001}, (_, i) => ({id:'ptm'+i, amount:100, type:'bundle', paid_at:'2026-09-07T06:30:00Z', payment_status:'paid', payment_mode:'live'}));
   const result = await fixture({paytmRows}).get('token=test&revenueBreakdownDate=2026-09-07');
-  assert.equal(result.status,200); assert.equal(result.body.gateways[1].received,1001); assert.equal(result.body.gateways[1].salesCount,1001);
+  assert.equal(result.status,200); assert.equal(result.body.gateways.find(g=>g.gateway==='paytm').received,1001); assert.equal(result.body.gateways.find(g=>g.gateway==='paytm').salesCount,1001);
 });
 
 test('Pine Labs verified revenue and refunds use the same day boundaries and sheet totals', async () => {
@@ -304,7 +312,7 @@ test('Pine Labs verified revenue and refunds use the same day boundaries and she
     {id:'pnlfailed',amount:50000,type:'bundle',paid_at:'2026-10-28T06:00:00Z',payment_status:'failed',payment_mode:'live'},
   ]});
   const {body,status}=await f.get('token=test&revenueBreakdownDate=2026-10-28');assert.equal(status,200);
-  assert.equal(body.gateways[2].gateway,'pinelabs');assert.equal(body.gateways[2].received,659.62);assert.equal(body.gateways[2].refunds,59.62);assert.equal(body.revenue,600);
+  assert.equal(body.gateways.find(g=>g.gateway==='pinelabs').gateway,'pinelabs');assert.equal(body.gateways.find(g=>g.gateway==='pinelabs').received,659.62);assert.equal(body.gateways.find(g=>g.gateway==='pinelabs').refunds,59.62);assert.equal(body.revenue,600);
   const synced=await f.get('token=test&startDate=2026-10-28&endDate=2026-10-28&sync=range&exchangeRate=85');assert.equal(synced.body.rows[0].revenue,600);
 });
 
@@ -349,3 +357,33 @@ test('Google-only ranges exclude Meta costs and retain source-specific sales',as
  const {status,body}=await f.get('token=test&adSource=google&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
  assert.equal(status,200);assert.deepEqual(body.rows[0].financialBounds.adsCostINR,{min:200,max:250});assert.deepEqual(body.rows[0].financialBounds.netRevenue,{min:700,max:750});assert.equal(f.storedRows.length,0);
 });
+
+for (const dayMode of ['calendar_ist','business_1130_ist']) {
+  for (const source of ['all','meta']) {
+    for (const cached of [false,true]) {
+      test(`Meta access failure preserves saved figures and missing-day revenue: ${dayMode}/${source}/${cached?'automatic':'manual'}`, async()=>{
+        const saved={date:'2026-09-07',day:'Mon',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1,bundle_revenue:1000,transaction_count:1};
+        const finance=[{date:'2026-09-06',received:50000,refund:1000,bundleReceived:50000,bundleRefund:1000,orders:2,refunds:1,bundleOrders:2},
+          {date:'2026-09-07',received:100000,refund:0,bundleReceived:100000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}];
+        const f=fixture({savedRows:[saved],finance,campaignFailure:true,dayMode,cached});
+        const query=`token=test&startDate=2026-09-06&endDate=2026-09-07&dayMode=${dayMode}&adSource=${source}&exchangeRate=100${cached?'':'&sync=range'}`;
+        for(let i=0;i<2;i++){
+          const {status,body}=await f.get(query);
+          assert.equal(status,200,JSON.stringify(body));
+          assert.equal(body.rows.length,2);
+          assert.equal(body.rows[0].revenue,490);
+          assert.equal(body.rows[0].adsCostINR,null);
+          assert.equal(body.rows[0].netRevenue,null);
+          assert.equal(body.rows[1].adsCostINR,100);
+          assert.equal(body.rows[1].revenue,1000);
+          assert.equal(body.rows.reduce((s,r)=>s+r.revenue,0),1490);
+          assert.equal(new Set(body.rows.map(r=>r.date)).size,2);
+          assert.match(body.syncWarning,/Taskmaster IND.*ads_read/);
+          assert.equal(body.syncedRange,null);
+        }
+        assert.deepEqual(f.storedRows,[saved]);
+        assert.equal(f.requests.length,0);
+      });
+    }
+  }
+}

@@ -899,7 +899,7 @@ function AdminRevenuePage() {
     const requestedEndDate = profitSheetEndDate;
     const rateInput = profitSheetCustomExchangeRate;
     const queryKey = `${adSource}:${dayMode}:${requestedStartDate}:${requestedEndDate}:${customRate || rateInput}`;
-    const keepSaved = adSource === "google" && profitLoadedQueryRef.current === queryKey;
+    const keepSaved = profitLoadedQueryRef.current === queryKey;
     try {
       if (!backgroundRefresh && !keepSaved) setProfitSheetLoading(true);
       setProfitSheetError(null);
@@ -914,6 +914,7 @@ function AdminRevenuePage() {
         url += `&exchangeRate=${rateToUse}`;
       }
 
+      let refreshWarning: string | null = null;
       if (syncLastTwoDays && adSource !== "google") {
         // Refresh the selected dates in bounded requests, including older incomplete days.
         const today = dayMode === "calendar_ist" ? getIstDateTimeParts(new Date()).dayKey : getCurrentBusinessDateIso();
@@ -923,7 +924,12 @@ function AdminRevenuePage() {
           const to = end < last ? end : last;
           const response = await fetch(sourceUrl(`${url}&sync=range&syncStartDate=${from}&syncEndDate=${to}`, adSource), {cache: "no-store"});
           if (requestId !== profitSheetRequestIdRef.current) return;
-          if (!response.ok) throw new Error((await response.json()).error || "Unable to refresh selected dates.");
+          if (response.status === 401 || response.status === 403) throw new Error("Your admin session is unavailable. Please sign in again.");
+          const refreshResult = await response.json();
+          if (!response.ok || (!refreshResult.syncedRange && refreshResult.syncWarning)) {
+            refreshWarning = refreshResult.syncWarning || refreshResult.error || "Unable to refresh selected dates. Showing saved figures.";
+            break;
+          }
           from = new Date(Date.parse(to) + 86400000).toISOString().slice(0, 10);
         }
       }
@@ -956,7 +962,7 @@ function AdminRevenuePage() {
       setProfitSheetRefreshing(Boolean(result.refreshing));
       let gstWarning: string | null = null;
       const missingOctoberDates: string[] = (adSource === "all" ? result.rows || [] : [])
-        .filter((row: ProfitSheetRow) => row.date >= INDIAN_AD_GST_START_DATE && !row.gstBreakdown)
+        .filter((row: ProfitSheetRow) => row.date >= INDIAN_AD_GST_START_DATE && !row.gstBreakdown && !row.spendUnavailable)
         .map((row: ProfitSheetRow) => row.date)
         .sort();
       if (missingOctoberDates.length > 0) {
@@ -989,7 +995,7 @@ function AdminRevenuePage() {
       setProfitSheetData(result.rows || []);
       setGoogleUnassigned(result.unassigned);
       setProfitSheetFetchedAt(result.fetchedAt || new Date().toISOString());
-      setProfitSheetError(gstWarning || result.syncWarning || null);
+      setProfitSheetError([refreshWarning, gstWarning, result.syncWarning].filter(Boolean).join(" ") || null);
       setProfitSheetLoadedMode(dayMode);
       if (result.exchangeRate) {
         if (!rateInput) {
@@ -2074,7 +2080,7 @@ function ProfitSheetTab({
   let filteredData = selectedDates.length > 0
     ? data.filter((row) => selectedDateSet.has(row.date))
     : [...data];
-  const missingGstDates = filteredData.filter((row) => row.date >= INDIAN_AD_GST_START_DATE && !row.gstBreakdown).map((row) => row.date).sort();
+  const missingGstDates = filteredData.filter((row) => row.date >= INDIAN_AD_GST_START_DATE && !row.gstBreakdown && !row.spendUnavailable).map((row) => row.date).sort();
 
   const refreshMissingGst = async () => {
     const token = localStorage.getItem("admin_session_token");
