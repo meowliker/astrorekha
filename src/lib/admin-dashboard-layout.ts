@@ -1,6 +1,6 @@
 import { canAccess, type AdminAccess, type Workspace } from './admin-workspaces';
 
-export type CardSize = 'compact' | 'standard' | 'wide';
+export type CardSize = 'compact' | 'standard' | 'large' | 'wide';
 export type DashboardCard = { id: string; title: string; description: string; href: string; icon: string; tone: string; scope: Workspace | 'administrator' | 'any-funnel'; size?: CardSize };
 export type DashboardGroup = { id: string; title: string; cards: DashboardCard[] };
 const card = (id: string, title: string, description: string, href: string, icon: string, tone: string, scope: DashboardCard['scope'], size?: CardSize): DashboardCard => ({id,title,description,href,icon,tone,scope,size});
@@ -56,7 +56,7 @@ export function normalizeDashboardLayout(input:unknown):DashboardLayout {
     const cards:LayoutCard[]=[];
     for(const value of (Array.isArray(g.cards)?g.cards:[]).slice(0,100)){
       const c=record(value),def=DASHBOARD_CARDS.get(String(c.id));if(!def||seenCards.has(def.id))continue;seenCards.add(def.id);
-      cards.push({id:def.id,title:label(c.title,def.title,80),description:label(c.description,def.description,240),size:['compact','standard','wide'].includes(String(c.size))?c.size as CardSize:def.size||'standard'});
+      cards.push({id:def.id,title:label(c.title,def.title,80),description:label(c.description,def.description,240),size:['compact','standard','large','wide'].includes(String(c.size))?c.size as CardSize:def.size||'standard'});
     }
     groups.push({id:definition.id,title:label(g.title,definition.title,80),cards});
   }
@@ -73,4 +73,11 @@ export function moveDashboardCard(layout:DashboardLayout,id:string,targetGroup:s
 export function moveDashboardGroup(layout:DashboardLayout,id:string,beforeId?:string):DashboardLayout {
   if(id===beforeId)return layout;const group=layout.groups.find(g=>g.id===id);if(!group)return layout;
   const groups=layout.groups.filter(g=>g.id!==id),at=groups.findIndex(g=>g.id===beforeId);groups.splice(at<0?groups.length:at,0,group);return {...layout,groups};
+}
+
+export const CARD_SIZES: CardSize[] = ['compact','standard','large','wide'];
+/** Snap a dragged width to one of four grid spans, including the gaps. */
+export function dashboardSizeForWidth(width:number, gridWidth:number, gap=16):CardSize {
+  const span=Math.max(1,Math.min(4,Math.round((width+gap)/((gridWidth+gap)/4))));
+  return CARD_SIZES[span-1];
 }
