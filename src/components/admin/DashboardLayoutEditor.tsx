@@ -4,7 +4,7 @@ import {useRouter} from 'next/navigation';
 import {GripVertical,Pencil,Check,X,RotateCcw,ChevronRight,DollarSign,Wallet,ShoppingBag,Radar,Tag,FlaskConical,ChartNoAxesCombined,Activity,MessageCircle,Shield,LogOut,MoveDiagonal2} from 'lucide-react';
 import {useAdminAccess} from './AdminAccessGate';
 import {useAdSource,sourceUrl} from './AcquisitionView';
-import {DASHBOARD_CARDS,CARD_SIZES,dashboardSizeForWidth,defaultDashboardLayout,normalizeDashboardLayout,visibleDashboardLayout,moveDashboardCard,moveDashboardGroup,type CardSize} from '@/lib/admin-dashboard-layout';
+import {DASHBOARD_CARDS,CARD_SIZES,dashboardSizeForWidth,defaultDashboardLayout,normalizeDashboardLayout,visibleDashboardLayout,moveDashboardCard,moveDashboardGroup,type CardSize,type LayoutCard} from '@/lib/admin-dashboard-layout';
 const icons:Record<string,typeof Shield>={revenue:DollarSign,wallet:Wallet,orders:ShoppingBag,tracking:Radar,pricing:Tag,tests:FlaskConical,analytics:ChartNoAxesCombined,activity:Activity,messages:MessageCircle,shield:Shield};
 const tones:Record<string,string>={green:'bg-emerald-400/10 text-emerald-300',cyan:'bg-cyan-400/10 text-cyan-300',rose:'bg-rose-400/10 text-rose-300',blue:'bg-blue-400/10 text-blue-300',violet:'bg-violet-400/10 text-violet-300'};
 const widths:Record<CardSize,string>={compact:'col-span-1',standard:'col-span-1 lg:col-span-2',large:'col-span-1 sm:col-span-2 lg:col-span-3',wide:'col-span-1 sm:col-span-2 lg:col-span-4'};
@@ -20,13 +20,15 @@ function InlineText({value,label,multiline=false,className,onChange}:{value:stri
   return multiline?<textarea {...props} rows={2} className={`${props.className} resize-none`}/>:<input {...props}/>;
 }
 type DropPosition={id:string;after:boolean};
-type Gesture={kind:'card'|'group'|'resize';id:string;groupId?:string;startX:number;startY:number;width:number;gridWidth:number;size?:CardSize;moved:boolean};
+type CardGhost={card:LayoutCard;x:number;y:number;width:number;height:number};
+type Gesture={card?:LayoutCard;offsetX?:number;offsetY?:number;height?:number;kind:'card'|'group'|'resize';id:string;groupId?:string;startX:number;startY:number;width:number;gridWidth:number;size?:CardSize;moved:boolean};
 export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:ReactNode;onLogout?:()=>void}){
   const access=useAdminAccess(),router=useRouter(),adSource=useAdSource();
   const [saved,setSaved]=useState(defaultDashboardLayout),[draft,setDraft]=useState(defaultDashboardLayout);
   const [revision,setRevision]=useState(0),[ready,setReady]=useState(false),[editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[retry,setRetry]=useState(0);
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[dragId,setDragId]=useState(''),[dropTarget,setDropTarget]=useState<DropPosition|null>(null);
-  const gesture=useRef<Gesture|null>(null);
+  const gesture=useRef<Gesture|null>(null),lastDrop=useRef<DropPosition|null>(null);
+  const [ghost,setGhost]=useState<CardGhost|null>(null);
   useEffect(()=>{
     if(!access?.id)return;
     const controller=new AbortController();setReady(false);setEditing(false);setError('');
@@ -36,7 +38,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
   },[access?.id,retry]);
   useEffect(()=>{
     if(!editing)return;
-    // Resolve the same insertion position for both the preview line and the drop.
+    // Resolve the same insertion position for both the placement preview and the drop.
     const targetAt=(e:PointerEvent,g:Gesture):DropPosition|null=>{
       const el=document.elementFromPoint(e.clientX,e.clientY);
       let target:HTMLElement|null|undefined;
@@ -45,7 +47,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
         const workspace=el?.closest<HTMLElement>('[data-workspace-id]');
         if(!workspace||workspace.dataset.workspaceId!==g.groupId)return null;
         target=el?.closest<HTMLElement>('[data-card-id]');
-        // Keep the insertion line usable in the gaps between cards too.
+        // Keep the placement preview usable in the gaps between cards too.
         if(!target&&el?.closest('[data-card-grid]')){
           let distance=Infinity;
           for(const card of workspace.querySelectorAll<HTMLElement>('[data-card-id]')){
@@ -57,6 +59,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
         }
       }
       const id=g.kind==='group'?target?.dataset.workspaceId:target?.dataset.cardId;
+      if(id===g.id&&g.kind==='card')return lastDrop.current;
       if(!target||!id||id===g.id)return null;
       const rect=target.getBoundingClientRect();
       return {id,after:g.kind==='group'?e.clientY>rect.top+rect.height/2:e.clientX>rect.left+rect.width/2};
@@ -68,7 +71,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
       if(g.kind==='resize'){
         const size=dashboardSizeForWidth(g.width+e.clientX-g.startX,g.gridWidth);
         setDraft(d=>({...d,groups:d.groups.map(group=>({...group,cards:group.cards.map(c=>c.id===g.id?{...c,size}:c)}))}));
-      }else{setDropTarget(targetAt(e,g));}
+      }else{const target=targetAt(e,g);lastDrop.current=target;setDropTarget(target);if(g.kind==='card'&&g.card)setGhost({card:g.card,x:e.clientX-(g.offsetX||0),y:e.clientY-(g.offsetY||0),width:g.width,height:g.height||0});}
       if(g.kind!=='resize'){if(e.clientY<70)window.scrollBy(0,-20);else if(e.clientY>window.innerHeight-70)window.scrollBy(0,20);}
     };
     const end=(e:PointerEvent)=>{
@@ -80,21 +83,24 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
             const cards=d.groups.find(x=>x.id===g.groupId)!.cards.filter(x=>x.id!==g.id);const before=after?cards[cards.findIndex(x=>x.id===id)+1]?.id:id;return moveDashboardCard(d,g.id,g.groupId!,before);});
         }
       }
-      gesture.current=null;setDragId('');setDropTarget(null);
+      gesture.current=null;lastDrop.current=null;setGhost(null);setDragId('');setDropTarget(null);
     };
-    const cancel=()=>{const g=gesture.current;if(g?.kind==='resize')setDraft(d=>({...d,groups:d.groups.map(group=>({...group,cards:group.cards.map(c=>c.id===g.id?{...c,size:g.size!}:c)}))}));gesture.current=null;setDragId('');setDropTarget(null);};
+    const cancel=()=>{const g=gesture.current;if(g?.kind==='resize')setDraft(d=>({...d,groups:d.groups.map(group=>({...group,cards:group.cards.map(c=>c.id===g.id?{...c,size:g.size!}:c)}))}));gesture.current=null;lastDrop.current=null;setGhost(null);setDragId('');setDropTarget(null);};
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')cancel();};
     window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',cancel);window.addEventListener('keydown',key);window.addEventListener('blur',cancel);
     return()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',cancel);window.removeEventListener('keydown',key);window.removeEventListener('blur',cancel);gesture.current=null;};
   },[editing]);
   if(!access)return null;
-  const layout=editing?draft:saved,groups=visibleDashboardLayout(layout,access).groups;
+  const layout=editing?draft:saved;
+  const projected=ghost&&dropTarget?(()=>{const group=layout.groups.find(g=>g.cards.some(c=>c.id===ghost.card.id));if(!group)return layout;const others=group.cards.filter(c=>c.id!==ghost.card.id);const before=dropTarget.after?others[others.findIndex(c=>c.id===dropTarget.id)+1]?.id:dropTarget.id;return moveDashboardCard(layout,ghost.card.id,group.id,before);})():layout;
+  const groups=visibleDashboardLayout(projected,access).groups;
   const reportLink=(href:string)=>(/\/(revenue|tracking|analytics|profit|orders)$/.test(href)?sourceUrl(href,adSource):href);
   function changeCard(id:string,change:Partial<{title:string;description:string;size:CardSize}>){setDraft(d=>({...d,groups:d.groups.map(g=>({...g,cards:g.cards.map(c=>c.id===id?{...c,...change}:c)}))}));}
   function start(e:ReactPointerEvent<HTMLElement>,kind:Gesture['kind'],id:string,groupId?:string,size?:CardSize){
-    if(saving||e.button!==0)return;e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);
+    if(saving||e.button!==0)return;e.preventDefault();e.stopPropagation();(e.currentTarget.closest<HTMLElement>('fieldset')||e.currentTarget).setPointerCapture(e.pointerId);
     const card=e.currentTarget.closest<HTMLElement>('[data-card-id]'),grid=card?.parentElement;
-    gesture.current={kind,id,groupId,startX:e.clientX,startY:e.clientY,width:card?.getBoundingClientRect().width||0,gridWidth:grid?.getBoundingClientRect().width||1,size,moved:false};
+    const rect=card?.getBoundingClientRect();
+    gesture.current={kind,id,groupId,startX:e.clientX,startY:e.clientY,width:rect?.width||0,height:rect?.height||0,offsetX:e.clientX-(rect?.left||0),offsetY:e.clientY-(rect?.top||0),card:kind==='card'?draft.groups.flatMap(g=>g.cards).find(c=>c.id===id):undefined,gridWidth:grid?.getBoundingClientRect().width||1,size,moved:false};
   }
   function reorderKey(e:React.KeyboardEvent,id:string,groupId?:string){
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const direction=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
@@ -114,6 +120,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
     {editing&&<p className="mb-5 text-xs text-white/45">Click text to edit · Drag handles to reorder · Drag a card’s bottom-right corner to resize · Only your account</p>}
     {error&&<div role="alert" className="mb-5 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-200">{error}{!editing&&<button className={`${control} ml-3`} onClick={()=>setRetry(n=>n+1)}>Reload saved layout</button>}</div>}
     <p role="status" aria-live="polite" className={message?'mb-3 text-sm text-emerald-300':'sr-only'}>{message}</p>
+    {ghost&&(()=>{const def=DASHBOARD_CARDS.get(ghost.card.id)!,Icon=icons[def.icon]||Shield;return <div aria-hidden="true" data-dragged-card={ghost.card.id} className={`pointer-events-none fixed z-50 flex items-start gap-3 overflow-hidden rounded-2xl border border-primary/70 bg-[#202a40] text-white shadow-2xl ring-2 ring-primary/20 ${ghost.card.size==='compact'?'p-4':'p-6'}`} style={{left:ghost.x,top:ghost.y,width:ghost.width,minHeight:ghost.height}}><span className={`shrink-0 rounded-xl p-2.5 ${tones[def.tone]}`}><Icon size={ghost.card.size==='compact'?20:24}/></span><div className="min-w-0 break-words"><div className={`font-semibold ${ghost.card.size==='compact'?'text-sm':'text-lg'}`}>{ghost.card.title}</div><p className="mt-1 text-sm leading-relaxed text-white/50">{ghost.card.description}</p></div></div>;})()}
     <fieldset disabled={saving} className={`min-w-0 space-y-8 ${dragId?'select-none':''}`}>
       <legend className="sr-only">Dashboard workspaces</legend>
       {groups.map(group=><section key={group.id} data-workspace-id={group.id} aria-label={group.title} className={`relative rounded-2xl ${dragId===group.id?'opacity-60':''}`}>
@@ -127,8 +134,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
             const content=<><span className={`shrink-0 rounded-xl p-2.5 ${tones[def.tone]}`}><Icon className={card.size==='compact'?'h-5 w-5':'h-6 w-6'}/></span><div className="min-w-0 flex-1 break-words">{editing?<><InlineText label={`Name for ${def.title}`} value={card.title} className={titleClass} onChange={title=>changeCard(card.id,{title})}/><InlineText multiline label={`Description for ${def.title}`} value={card.description} className={descriptionClass} onChange={description=>changeCard(card.id,{description})}/></>:<><span className={titleClass}>{card.title}</span><span className={descriptionClass}>{card.description}</span></>}{card.id==='system-status'&&systemStatus}</div><ChevronRight className="mt-1 h-4 w-4 shrink-0 text-white/30 group-hover:text-primary"/></>;
             const cardClass=`group flex h-full w-full items-start gap-3 rounded-2xl border border-white/10 bg-[#1A2235] text-left text-white transition-colors hover:border-primary/50 hover:bg-[#202a40] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${card.size==='compact'?'p-4':'p-6'}`;
             return <div key={card.id} data-card-id={card.id} data-card-size={card.size} className={`relative ${widths[card.size]} min-w-0 ${dragId===card.id?'ring-1 ring-primary/60 rounded-2xl':''}`}>
-              {editing&&dropTarget?.id===card.id&&<span aria-hidden="true" data-drop-indicator="card" data-drop-side={dropTarget.after?'after':'before'} className={`pointer-events-none absolute inset-y-0 z-10 w-[3px] rounded-full bg-primary shadow-[0_0_8px_2px_rgba(244,63,94,0.5)] ${dropTarget.after?'-right-[10px]':'-left-[10px]'}`}/>}
-              {editing?<div className={cardClass}>{content}
+              {ghost?.card.id===card.id?<div aria-hidden="true" data-card-placement-preview={card.id} data-drop-side={dropTarget?.after?'after':'before'} className="pointer-events-none relative h-full rounded-2xl border-2 border-dashed border-primary/70 bg-primary/10" style={{minHeight:ghost.height}}><div className={`${cardClass} invisible`}>{content}</div><span className="absolute inset-0 flex items-center justify-center text-sm font-medium text-primary">Place {card.title} here</span></div>:editing?<div className={cardClass}>{content}
                 <button title="Drag within this workspace; arrow keys also work" aria-label={`Drag ${card.title} card`} onPointerDown={e=>start(e,'card',card.id,group.id)} onKeyDown={e=>reorderKey(e,card.id,group.id)} className={`${handle} absolute right-1 top-1 cursor-grab p-1`}><GripVertical size={14}/></button>
                 <button title={`${sizeNames[card.size]} · Drag to resize or use arrow keys`} aria-label={`Resize ${card.title} card`} onPointerDown={e=>start(e,'resize',card.id,group.id,card.size)} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;changeCard(card.id,{size:CARD_SIZES[Math.max(0,Math.min(3,CARD_SIZES.indexOf(card.size)+delta))]});}} className={`${handle} absolute bottom-0 right-0 cursor-nwse-resize p-2`}><MoveDiagonal2 size={15}/><span className="sr-only">{sizeNames[card.size]}</span></button>
                 {dragId===card.id&&gesture.current?.kind==='resize'&&<span className="pointer-events-none absolute bottom-1 right-9 rounded bg-[#0A0E1A] px-2 py-1 text-xs text-white/70">{sizeNames[card.size]}</span>}

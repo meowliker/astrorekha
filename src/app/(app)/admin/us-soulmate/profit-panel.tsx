@@ -1,4 +1,6 @@
 "use client";
+import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader} from "@/components/admin/DraggableProfitTable";
+
 import { profitPanelColumns, profitPanelValue, summarizeProfitColumn } from "@/lib/profit-panel-display";
 import type { ProfitPanelColumnKey as ColumnKey } from "@/lib/profit-panel-display";
 import GoogleProfitUnmatched, { type GoogleUnmatched } from "@/components/admin/GoogleProfitUnmatched";
@@ -155,21 +157,21 @@ export function SoulmateProfitPanel() {
     <div key={report?.account.id || "primary"} className="overflow-hidden rounded-xl border border-white/10 bg-[#1A2235]">
       <div className="border-b border-white/10 px-4 py-3">{adSource === "google" && <p className="mb-1 text-base font-semibold">{report ? `${report.account.name} · ${report.account.timezone}` : `${googleProfitRegion("us-soulmate").name} · ${googleProfitRegion("us-soulmate").timezone}`}</p>}<h2 className="text-sm font-semibold">US Soulmate Profit Sheet — {days.length ? `${days.length} selected days` : `${formatDate(start)} – ${formatDate(end, { day: "numeric", month: "short", year: "numeric" })}`}</h2></div>
       {error && <p role="alert" className="px-4 py-4 text-sm text-red-300">{error}</p>}
-      <div className="overflow-x-auto"><table className="w-full min-w-[1450px] text-sm">
+      <div className="overflow-x-auto"><DraggableProfitTable preferenceKey={`us-soulmate:${adSource}`} columnIds={columns.map(c=>c.key)} className="w-full min-w-[1450px] text-sm">
         <caption className="sr-only">Soulmate daily receipts and profit. A dash means the data is unavailable.</caption>
-        <thead className="border-b border-white/10 bg-white/5 text-xs text-white/65"><tr>{columns.map(({ key, label, hint }, i) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.asc ? "ascending" : "descending" : "none"} className="px-4 py-5 text-right font-medium"><button type="button" title={hint} onClick={() => setSort({ key, asc: sort.key === key ? !sort.asc : true })} className={`flex w-full items-center gap-2 ${i ? "justify-end" : "justify-start"}`}>{label}{sort.key === key ? sort.asc ? <ArrowUp size={13} /> : <ArrowDown size={13} /> : <ArrowUpDown size={13} className="text-white/30" />}</button></th>)}</tr></thead>
-        <tbody>{loading ? <tr><td colSpan={columns.length} className="py-16 text-center text-white/50">Loading Soulmate sales…</td></tr> : error ? null : accountVisible.length ? accountVisible.map((row) => <tr key={row.date} className="border-b border-white/10 odd:bg-white/[0.025] hover:bg-white/[0.045]">
-          {columns.map(({ key }, i) => <td key={key} title={key === "gst" ? `Sales GST: ${money(row.salesGst)} · Ad GST: ${money(row.adGst)}` : undefined} className={`whitespace-nowrap px-4 py-4 ${i ? "text-right" : "text-left"} ${(key === "received" && row.received > 0) || (key === "profit" && (row.profit ?? 0) >= 0) ? "text-emerald-400" : ["refund", "adsInr", "adsUsd"].includes(key) || (key === "profit" && (row.profit ?? 0) < 0) ? "text-red-300" : key === "gst" ? "text-amber-400" : profitPanelValue(row, key) === null ? "text-white/30" : "text-white/75"}`}>
+        <thead className="border-b border-white/10 bg-white/5 text-xs text-white/65"><ProfitColumnRow>{columns.map(({ key, label, hint }) => <ProfitColumnHeader columnId={key} key={key} scope="col" aria-sort={sort.key === key ? sort.asc ? "ascending" : "descending" : "none"} className={`px-4 py-5 font-medium ${key === "date" || key === "day" ? "text-left" : "text-right"}`}><button type="button" title={hint} onClick={() => setSort({ key, asc: sort.key === key ? !sort.asc : true })} className={`flex w-full items-center gap-2 ${key === "date" || key === "day" ? "justify-start" : "justify-end"}`}>{label}{sort.key === key ? sort.asc ? <ArrowUp size={13} /> : <ArrowDown size={13} /> : <ArrowUpDown size={13} className="text-white/30" />}</button></ProfitColumnHeader>)}</ProfitColumnRow></thead>
+        <tbody>{loading ? <ProfitColumnRow><td colSpan={columns.length} className="py-16 text-center text-white/50">Loading Soulmate sales…</td></ProfitColumnRow> : error ? null : accountVisible.length ? accountVisible.map((row) => <ProfitColumnRow key={row.date} className="border-b border-white/10 odd:bg-white/[0.025] hover:bg-white/[0.045]">
+          {columns.map(({ key }) => <td key={key} title={key === "gst" ? `Sales GST: ${money(row.salesGst)} · Ad GST: ${money(row.adGst)}` : undefined} className={`whitespace-nowrap px-4 py-4 ${key === "date" || key === "day" ? "text-left" : "text-right"} ${(key === "received" && row.received > 0) || (key === "profit" && (row.profit ?? 0) >= 0) ? "text-emerald-400" : ["refund", "adsInr", "adsUsd"].includes(key) || (key === "profit" && (row.profit ?? 0) < 0) ? "text-red-300" : key === "gst" ? "text-amber-400" : profitPanelValue(row, key) === null ? "text-white/30" : "text-white/75"}`}>
             {key === "date" ? <>{formatDate(row.date, { day: "numeric", month: "short", year: "numeric" })}<span className="mt-1 block text-xs text-white/40">{row.stale ? " · Recalculate" : row.spendUnavailableReason ? " · Ad account not configured" : ""}</span><GoogleProfitSavedNote at={row.retainedAt} /></> : key === "day" ? formatDate(row.date, { weekday: "short" }) : key === "margin" ? row.profit === null || row.revenue === null ? "—" : `${Number(profitPanelValue(row, key)).toFixed(2)}%` : (key === "orders" || key === "bundles") ? profitPanelValue(row, key) ?? "—" : key === "roas" ? row.roas === null ? "—" : `${row.roas.toFixed(2)}×` : money(profitPanelValue(row, key) as number | null, key === "adsUsd" || key === "balance" ? "USD" : "USD")}
           </td>)}
-        </tr>) : <tr><td colSpan={columns.length} className="py-16 text-center text-white/50">No saved days match these filters. Use Refresh or Backfill to populate missing dates.</td></tr>}</tbody>
-        {!loading && !error && accountVisible.length > 0 && <tfoot className="bg-white/5 font-medium"><tr>{columns.map(({ key }, i) => {
+        </ProfitColumnRow>) : <ProfitColumnRow><td colSpan={columns.length} className="py-16 text-center text-white/50">No saved days match these filters. Use Refresh or Backfill to populate missing dates.</td></ProfitColumnRow>}</tbody>
+        {!loading && !error && accountVisible.length > 0 && <tfoot className="bg-white/5 font-medium"><ProfitColumnRow>{columns.map(({ key }) => {
           const { value } = summary(key);
-          return <td key={key} className={`whitespace-nowrap px-4 py-4 ${i ? "text-right" : "text-left"} text-white/80`}>
+          return <td key={key} className={`whitespace-nowrap px-4 py-4 ${key === "date" || key === "day" ? "text-left" : "text-right"} text-white/80`}>
             {key === "date" ? `Total · ${accountVisible.length} days` : key === "day" || key === "balance" ? "—" : value === null ? "—" : (key === "orders" || key === "bundles") ? value : key === "roas" ? `${value.toFixed(2)}×` : key === "margin" ? `${value.toFixed(2)}%` : money(value, key === "adsUsd" ? "USD" : "USD")}
           </td>;
-        })}</tr></tfoot>}
-      </table></div>
+        })}</ProfitColumnRow></tfoot>}
+      </DraggableProfitTable></div>
     </div>
       );
     })}

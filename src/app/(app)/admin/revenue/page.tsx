@@ -1,4 +1,6 @@
 "use client";
+import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader,ProfitColumnGroup} from "@/components/admin/DraggableProfitTable";
+
 import GoogleProfitUnmatched, { type GoogleUnmatched } from "@/components/admin/GoogleProfitUnmatched";
 import GoogleProfitSavedNote from "@/components/admin/GoogleProfitSavedNote";
 import GoogleProfitReportingDay from "@/components/admin/GoogleProfitReportingDay";
@@ -2207,20 +2209,19 @@ function ProfitSheetTab({
     const Icon = profitSortDirection === "asc" ? ArrowUp : ArrowDown;
 
     return (
-      <th className={`px-4 py-3 ${align === "right" ? "text-right" : "text-left"}`}>
+      <ProfitColumnHeader aria-sort={isActive ? (profitSortDirection === "asc" ? "ascending" : "descending") : "none"} columnId={sortKey} className={`px-4 py-3 ${align === "right" ? "text-right" : "text-left"}`}>
         <button
           type="button"
           onClick={() => handleProfitSort(sortKey)}
           className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
             align === "right" ? "justify-end" : "justify-start"
           } ${isActive ? "text-primary" : "text-white/70 hover:text-white"}`}
-          aria-sort={isActive ? (profitSortDirection === "asc" ? "ascending" : "descending") : "none"}
           title="Click to sort"
         >
           <span>{children}</span>
           {isActive ? <Icon className="w-3.5 h-3.5" /> : <ArrowUpDown className="w-3.5 h-3.5 opacity-45" />}
         </button>
-      </th>
+      </ProfitColumnHeader>
     );
   };
 
@@ -2282,16 +2283,17 @@ function ProfitSheetTab({
     ? selectedDates.some((date) => date >= gstChangeDate)
     : endDate >= gstChangeDate;
   const showCombinedTotals = hasLegacyDateSelection && hasCurrentDateSelection;
+  const profitColumnIds = ["date","day","grossRevenue","refundAmount","revenue","adsCostUSD","adsCostINR","gst","balance","netRevenue","profitPercent","roas","bundlePurchases","transactionCount"];
   const profitTableColumnWidths = [96, 72, 120, 105, 120, 105, 135, 135, 120, 90, 80, 125, 85];
   const getProfitTableColumnWidths = (showAccountBalance: boolean) => showAccountBalance
     ? [...profitTableColumnWidths.slice(0, 8), 150, ...profitTableColumnWidths.slice(8)]
     : profitTableColumnWidths;
   const renderProfitTableColumns = (showAccountBalance: boolean) => (
-    <colgroup>
+    <ProfitColumnGroup>
       {getProfitTableColumnWidths(showAccountBalance).map((width, index) => (
         <col key={`${index}-${width}`} style={{ width }} />
       ))}
-    </colgroup>
+    </ProfitColumnGroup>
   );
 
   const renderProfitTable = ({
@@ -2336,10 +2338,10 @@ function ProfitSheetTab({
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed" style={{ minWidth: tableMinWidth }}>
+        <DraggableProfitTable preferenceKey={`india:${adSource}`} allColumnIds={profitColumnIds} columnIds={profitColumnIds.filter(id=>showAccountBalance||id!=="balance")} className="w-full table-fixed" style={{ minWidth: tableMinWidth }}>
           {renderProfitTableColumns(showAccountBalance)}
           <thead>
-            <tr className="border-b border-white/10 bg-white/5">
+            <ProfitColumnRow className="border-b border-white/10 bg-white/5">
               <SortableHeader sortKey="date" align="left">Date</SortableHeader>
               <SortableHeader sortKey="day" align="left">Day</SortableHeader>
               <SortableHeader sortKey="grossRevenue">Received</SortableHeader>
@@ -2349,25 +2351,25 @@ function ProfitSheetTab({
               <SortableHeader sortKey="adsCostINR">Ads (INR)</SortableHeader>
               <SortableHeader sortKey="gst">GST ({gstLabel})</SortableHeader>
               {showAccountBalance && (
-                <th className="px-4 py-3 text-right text-xs font-semibold text-white/70">Account Balance</th>
+                <ProfitColumnHeader columnId="balance" className="px-4 py-3 text-right text-xs font-semibold text-white/70">Account Balance</ProfitColumnHeader>
               )}
               <SortableHeader sortKey="netRevenue">Profit</SortableHeader>
               <SortableHeader sortKey="profitPercent">Profit %</SortableHeader>
               <SortableHeader sortKey="roas">ROAS</SortableHeader>
               <SortableHeader sortKey="bundlePurchases">Bundle Purchases</SortableHeader>
               <SortableHeader sortKey="transactionCount">Orders</SortableHeader>
-            </tr>
+            </ProfitColumnRow>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr>
+              <ProfitColumnRow>
                 <td colSpan={showAccountBalance ? 14 : 13} className="py-8 text-center text-white/40">
                   No data in this table for the selected dates and filters
                 </td>
-              </tr>
+              </ProfitColumnRow>
             ) : (
               rows.map((row, idx) => (
-                  <tr key={row.date} className={`border-b border-white/5 hover:bg-white/5 ${idx % 2 === 0 ? "bg-white/[0.02]" : ""}`}>
+                  <ProfitColumnRow key={row.date} className={`border-b border-white/5 hover:bg-white/5 ${idx % 2 === 0 ? "bg-white/[0.02]" : ""}`}>
                     <td className="px-4 py-3 text-sm text-white/80">{formatDate(row.date)}<GoogleProfitSavedNote at={row.retainedAt} /></td>
                     <td className="px-4 py-3 text-sm text-white/60">{row.day}</td>
                     <td className="px-4 py-3 text-right text-sm font-medium text-green-400">{formatCurrency(row.grossRevenue ?? row.revenue)}</td>
@@ -2397,11 +2399,11 @@ function ProfitSheetTab({
                     <td className={`px-4 py-3 text-right text-sm font-medium ${row.roas >= 1 ? "text-green-400" : row.roas > 0 ? "text-amber-400" : "text-white/30"}`}>{row.roas > 0 ? row.roas.toFixed(2) : "-"}</td>
                     <td className="px-4 py-3 text-right text-sm text-white/80">{row.bundlePurchases}</td>
                     <td className="px-4 py-3 text-right text-sm text-white/60">{row.transactionCount}</td>
-                  </tr>
+                  </ProfitColumnRow>
                 ))
             )}
-            <tr className="border-t-2 border-white/20 bg-white/10 font-semibold">
-              <td className="px-4 py-3 text-sm text-white" colSpan={2}>TABLE TOTAL</td>
+            <ProfitColumnRow className="border-t-2 border-white/20 bg-white/10 font-semibold">
+              <td className="px-4 py-3 text-sm text-white">TABLE TOTAL</td><td />
               <td className="px-4 py-3 text-right text-sm text-green-400">{formatCurrency(tableTotals.grossRevenue)}</td>
               <td className="px-4 py-3 text-right text-sm text-red-400">-{formatCurrency(tableTotals.refundAmount)}</td>
               <td className="px-4 py-3 text-right text-sm text-green-400">{formatCurrency(tableTotals.revenue)}</td>
@@ -2414,10 +2416,10 @@ function ProfitSheetTab({
               <td className={`px-4 py-3 text-right text-sm ${tableTotals.roas >= 1 ? "text-green-400" : "text-amber-400"}`}>{profitUnavailable ? "—" : tableTotals.roas > 0 ? tableTotals.roas.toFixed(2) : "-"}</td>
               <td className="px-4 py-3 text-right text-sm text-white">{tableTotals.bundlePurchases}</td>
               <td className="px-4 py-3 text-right text-sm text-white">{tableTotals.transactionCount}</td>
-            </tr>
+            </ProfitColumnRow>
             {overallTotals && (
-              <tr className="border-t border-primary/30 bg-primary/15 font-bold">
-                <td className="px-4 py-3 text-sm text-white" colSpan={2}>OVERALL TOTAL</td>
+              <ProfitColumnRow className="border-t border-primary/30 bg-primary/15 font-bold">
+                <td className="px-4 py-3 text-sm text-white">OVERALL TOTAL</td><td />
                 <td className="px-4 py-3 text-right text-sm text-green-400">{formatCurrency(overallTotals.grossRevenue)}</td>
                 <td className="px-4 py-3 text-right text-sm text-red-400">-{formatCurrency(overallTotals.refundAmount)}</td>
                 <td className="px-4 py-3 text-right text-sm text-green-400">{formatCurrency(overallTotals.revenue)}</td>
@@ -2430,10 +2432,10 @@ function ProfitSheetTab({
                 <td className={`px-4 py-3 text-right text-sm ${overallTotals.roas >= 1 ? "text-green-400" : "text-amber-400"}`}>{profitUnavailable ? "—" : overallTotals.roas > 0 ? overallTotals.roas.toFixed(2) : "-"}</td>
                 <td className="px-4 py-3 text-right text-sm text-white">{overallTotals.bundlePurchases}</td>
                 <td className="px-4 py-3 text-right text-sm text-white">{overallTotals.transactionCount}</td>
-              </tr>
+              </ProfitColumnRow>
             )}
           </tbody>
-        </table>
+        </DraggableProfitTable>
       </div>
       </section>
     );
