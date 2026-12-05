@@ -19,12 +19,13 @@ function InlineText({value,label,multiline=false,className,onChange}:{value:stri
   const props={autoFocus:true,'aria-label':label,value:text,maxLength:multiline?240:80,onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setText(e.target.value),onBlur:finish,onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setActive(false);}else if(e.key==='Enter'&&(!multiline||!e.shiftKey)){e.preventDefault();finish();}},className:`block w-full min-w-0 rounded bg-white/5 outline outline-1 outline-primary ${className}`};
   return multiline?<textarea {...props} rows={2} className={`${props.className} resize-none`}/>:<input {...props}/>;
 }
+type DropPosition={id:string;after:boolean};
 type Gesture={kind:'card'|'group'|'resize';id:string;groupId?:string;startX:number;startY:number;width:number;gridWidth:number;size?:CardSize;moved:boolean};
 export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:ReactNode;onLogout?:()=>void}){
   const access=useAdminAccess(),router=useRouter(),adSource=useAdSource();
   const [saved,setSaved]=useState(defaultDashboardLayout),[draft,setDraft]=useState(defaultDashboardLayout);
   const [revision,setRevision]=useState(0),[ready,setReady]=useState(false),[editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[retry,setRetry]=useState(0);
-  const [error,setError]=useState(''),[message,setMessage]=useState(''),[dragId,setDragId]=useState(''),[dropTarget,setDropTarget]=useState('');
+  const [error,setError]=useState(''),[message,setMessage]=useState(''),[dragId,setDragId]=useState(''),[dropTarget,setDropTarget]=useState<DropPosition|null>(null);
   const gesture=useRef<Gesture|null>(null);
   useEffect(()=>{
     if(!access?.id)return;
@@ -35,11 +36,30 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
   },[access?.id,retry]);
   useEffect(()=>{
     if(!editing)return;
-    const targetAt=(e:PointerEvent,g:Gesture)=>{
+    // Resolve the same insertion position for both the preview line and the drop.
+    const targetAt=(e:PointerEvent,g:Gesture):DropPosition|null=>{
       const el=document.elementFromPoint(e.clientX,e.clientY);
-      if(g.kind==='group')return el?.closest<HTMLElement>('[data-workspace-id]');
-      const target=el?.closest<HTMLElement>('[data-card-id]');
-      return target?.closest<HTMLElement>('[data-workspace-id]')?.dataset.workspaceId===g.groupId?target:null;
+      let target:HTMLElement|null|undefined;
+      if(g.kind==='group')target=el?.closest<HTMLElement>('[data-workspace-id]');
+      else{
+        const workspace=el?.closest<HTMLElement>('[data-workspace-id]');
+        if(!workspace||workspace.dataset.workspaceId!==g.groupId)return null;
+        target=el?.closest<HTMLElement>('[data-card-id]');
+        // Keep the insertion line usable in the gaps between cards too.
+        if(!target&&el?.closest('[data-card-grid]')){
+          let distance=Infinity;
+          for(const card of workspace.querySelectorAll<HTMLElement>('[data-card-id]')){
+            if(card.dataset.cardId===g.id)continue;
+            const rect=card.getBoundingClientRect();
+            const next=Math.hypot(Math.max(rect.left-e.clientX,0,e.clientX-rect.right),Math.max(rect.top-e.clientY,0,e.clientY-rect.bottom));
+            if(next<distance){distance=next;target=card;}
+          }
+        }
+      }
+      const id=g.kind==='group'?target?.dataset.workspaceId:target?.dataset.cardId;
+      if(!target||!id||id===g.id)return null;
+      const rect=target.getBoundingClientRect();
+      return {id,after:g.kind==='group'?e.clientY>rect.top+rect.height/2:e.clientX>rect.left+rect.width/2};
     };
     const move=(e:PointerEvent)=>{
       const g=gesture.current;if(!g)return;
@@ -48,21 +68,21 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
       if(g.kind==='resize'){
         const size=dashboardSizeForWidth(g.width+e.clientX-g.startX,g.gridWidth);
         setDraft(d=>({...d,groups:d.groups.map(group=>({...group,cards:group.cards.map(c=>c.id===g.id?{...c,size}:c)}))}));
-      }else{const target=targetAt(e,g);setDropTarget((g.kind==='group'?target?.dataset.workspaceId:target?.dataset.cardId)||'');}
+      }else{setDropTarget(targetAt(e,g));}
       if(g.kind!=='resize'){if(e.clientY<70)window.scrollBy(0,-20);else if(e.clientY>window.innerHeight-70)window.scrollBy(0,20);}
     };
     const end=(e:PointerEvent)=>{
       const g=gesture.current;if(!g)return;
       if(g.moved&&g.kind!=='resize'){
-        const target=targetAt(e,g),id=g.kind==='group'?target?.dataset.workspaceId:target?.dataset.cardId;
-        if(target&&id&&id!==g.id){const rect=target.getBoundingClientRect();const after=g.kind==='group'?e.clientY>rect.top+rect.height/2:e.clientX>rect.left+rect.width/2;
+        const position=targetAt(e,g);
+        if(position){const {id,after}=position;
           setDraft(d=>{if(g.kind==='group'){const others=d.groups.filter(x=>x.id!==g.id);const before=after?others[others.findIndex(x=>x.id===id)+1]?.id:id;return moveDashboardGroup(d,g.id,before);}
             const cards=d.groups.find(x=>x.id===g.groupId)!.cards.filter(x=>x.id!==g.id);const before=after?cards[cards.findIndex(x=>x.id===id)+1]?.id:id;return moveDashboardCard(d,g.id,g.groupId!,before);});
         }
       }
-      gesture.current=null;setDragId('');setDropTarget('');
+      gesture.current=null;setDragId('');setDropTarget(null);
     };
-    const cancel=()=>{const g=gesture.current;if(g?.kind==='resize')setDraft(d=>({...d,groups:d.groups.map(group=>({...group,cards:group.cards.map(c=>c.id===g.id?{...c,size:g.size!}:c)}))}));gesture.current=null;setDragId('');setDropTarget('');};
+    const cancel=()=>{const g=gesture.current;if(g?.kind==='resize')setDraft(d=>({...d,groups:d.groups.map(group=>({...group,cards:group.cards.map(c=>c.id===g.id?{...c,size:g.size!}:c)}))}));gesture.current=null;setDragId('');setDropTarget(null);};
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')cancel();};
     window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',cancel);window.addEventListener('keydown',key);window.addEventListener('blur',cancel);
     return()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',cancel);window.removeEventListener('keydown',key);window.removeEventListener('blur',cancel);gesture.current=null;};
@@ -96,16 +116,18 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
     <p role="status" aria-live="polite" className={message?'mb-3 text-sm text-emerald-300':'sr-only'}>{message}</p>
     <fieldset disabled={saving} className={`min-w-0 space-y-8 ${dragId?'select-none':''}`}>
       <legend className="sr-only">Dashboard workspaces</legend>
-      {groups.map(group=><section key={group.id} data-workspace-id={group.id} aria-label={group.title} className={`relative rounded-2xl ${dropTarget===group.id?'ring-2 ring-primary/60':''} ${dragId===group.id?'opacity-60':''}`}>
+      {groups.map(group=><section key={group.id} data-workspace-id={group.id} aria-label={group.title} className={`relative rounded-2xl ${dragId===group.id?'opacity-60':''}`}>
+        {editing&&dropTarget?.id===group.id&&<span aria-hidden="true" data-drop-indicator="workspace" data-drop-side={dropTarget.after?'after':'before'} className={`pointer-events-none absolute inset-x-0 z-10 h-[3px] rounded-full bg-primary shadow-[0_0_8px_2px_rgba(244,63,94,0.5)] ${dropTarget.after?'-bottom-4':'-top-4'}`}/>}
         <div className="relative mb-4 flex items-center gap-2">
           {editing&&<button title="Drag to reorder; arrow keys also work" aria-label={`Drag ${group.title} workspace`} onPointerDown={e=>start(e,'group',group.id)} onKeyDown={e=>reorderKey(e,group.id)} className={`${handle} -ml-1 shrink-0 cursor-grab p-1 sm:absolute sm:-left-6 sm:ml-0`}><GripVertical size={16}/></button>}
           <h2 className="w-full text-sm font-semibold tracking-wide text-white/65">{editing?<InlineText label={`Workspace name for ${group.id}`} value={group.title} className="text-sm font-semibold tracking-wide text-white/65" onChange={title=>setDraft(d=>({...d,groups:d.groups.map(g=>g.id===group.id?{...g,title}:g)}))}/>:group.title}</h2>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div data-card-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {group.cards.map(card=>{const def=DASHBOARD_CARDS.get(card.id)!;const Icon=icons[def.icon]||Shield;const href=reportLink(def.href);const titleClass=`block font-semibold ${card.size==='compact'?'text-sm':'text-lg'}`,descriptionClass='mt-1 block text-sm leading-relaxed text-white/50';
             const content=<><span className={`shrink-0 rounded-xl p-2.5 ${tones[def.tone]}`}><Icon className={card.size==='compact'?'h-5 w-5':'h-6 w-6'}/></span><div className="min-w-0 flex-1 break-words">{editing?<><InlineText label={`Name for ${def.title}`} value={card.title} className={titleClass} onChange={title=>changeCard(card.id,{title})}/><InlineText multiline label={`Description for ${def.title}`} value={card.description} className={descriptionClass} onChange={description=>changeCard(card.id,{description})}/></>:<><span className={titleClass}>{card.title}</span><span className={descriptionClass}>{card.description}</span></>}{card.id==='system-status'&&systemStatus}</div><ChevronRight className="mt-1 h-4 w-4 shrink-0 text-white/30 group-hover:text-primary"/></>;
             const cardClass=`group flex h-full w-full items-start gap-3 rounded-2xl border border-white/10 bg-[#1A2235] text-left text-white transition-colors hover:border-primary/50 hover:bg-[#202a40] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${card.size==='compact'?'p-4':'p-6'}`;
-            return <div key={card.id} data-card-id={card.id} data-card-size={card.size} className={`relative ${widths[card.size]} min-w-0 ${dropTarget===card.id?'rounded-2xl ring-2 ring-primary':''} ${dragId===card.id?'ring-1 ring-primary/60 rounded-2xl':''}`}>
+            return <div key={card.id} data-card-id={card.id} data-card-size={card.size} className={`relative ${widths[card.size]} min-w-0 ${dragId===card.id?'ring-1 ring-primary/60 rounded-2xl':''}`}>
+              {editing&&dropTarget?.id===card.id&&<span aria-hidden="true" data-drop-indicator="card" data-drop-side={dropTarget.after?'after':'before'} className={`pointer-events-none absolute inset-y-0 z-10 w-[3px] rounded-full bg-primary shadow-[0_0_8px_2px_rgba(244,63,94,0.5)] ${dropTarget.after?'-right-[10px]':'-left-[10px]'}`}/>}
               {editing?<div className={cardClass}>{content}
                 <button title="Drag within this workspace; arrow keys also work" aria-label={`Drag ${card.title} card`} onPointerDown={e=>start(e,'card',card.id,group.id)} onKeyDown={e=>reorderKey(e,card.id,group.id)} className={`${handle} absolute right-1 top-1 cursor-grab p-1`}><GripVertical size={14}/></button>
                 <button title={`${sizeNames[card.size]} · Drag to resize or use arrow keys`} aria-label={`Resize ${card.title} card`} onPointerDown={e=>start(e,'resize',card.id,group.id,card.size)} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;changeCard(card.id,{size:CARD_SIZES[Math.max(0,Math.min(3,CARD_SIZES.indexOf(card.size)+delta))]});}} className={`${handle} absolute bottom-0 right-0 cursor-nwse-resize p-2`}><MoveDiagonal2 size={15}/><span className="sr-only">{sizeNames[card.size]}</span></button>
