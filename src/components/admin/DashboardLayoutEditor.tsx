@@ -98,7 +98,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
       <legend className="sr-only">Dashboard workspaces</legend>
       {groups.map(group=><section key={group.id} data-workspace-id={group.id} aria-label={group.title} className={`relative rounded-2xl ${dropTarget===group.id?'ring-2 ring-primary/60':''} ${dragId===group.id?'opacity-60':''}`}>
         <div className="relative mb-4 flex items-center gap-2">
-          {editing&&<button title="Drag to reorder; arrow keys also work" aria-label={`Drag ${group.title} workspace`} onPointerDown={e=>start(e,'group',group.id)} onKeyDown={e=>reorderKey(e,group.id)} className={`${handle} absolute -left-6 cursor-grab p-1`}><GripVertical size={16}/></button>}
+          {editing&&<button title="Drag to reorder; arrow keys also work" aria-label={`Drag ${group.title} workspace`} onPointerDown={e=>start(e,'group',group.id)} onKeyDown={e=>reorderKey(e,group.id)} className={`${handle} -ml-1 shrink-0 cursor-grab p-1 sm:absolute sm:-left-6 sm:ml-0`}><GripVertical size={16}/></button>}
           <h2 className="w-full text-sm font-semibold tracking-wide text-white/65">{editing?<InlineText label={`Workspace name for ${group.id}`} value={group.title} className="text-sm font-semibold tracking-wide text-white/65" onChange={title=>setDraft(d=>({...d,groups:d.groups.map(g=>g.id===group.id?{...g,title}:g)}))}/>:group.title}</h2>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
