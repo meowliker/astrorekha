@@ -1,11 +1,11 @@
 /** Optional ad selection for a campaign whose ads lead to different funnels. */
-export type MetaAdScope = { adIds?: string[] };
+export type MetaAdScope = { adIds?: string[]; excludedAdIds?: string[] };
 
 export function selectedAdIds(account: { adIds?: unknown }): string[] | undefined {
   if (account.adIds === undefined) return undefined;
-  if (!Array.isArray(account.adIds) || !account.adIds.length || account.adIds.length > 500 ||
+  if (!Array.isArray(account.adIds) || account.adIds.length > 500 ||
       account.adIds.some(id => typeof id !== 'string' || !/^\d{5,30}$/.test(id))) {
-    throw new Error('Choose valid ad IDs for this funnel. An empty selection cannot include the whole campaign.');
+    throw new Error('Choose valid ad IDs for this funnel. An empty selection excludes all ads.');
   }
   return [...new Set(account.adIds)] as string[];
 }
@@ -13,12 +13,12 @@ export function selectedAdIds(account: { adIds?: unknown }): string[] | undefine
 export function scopedCampaignFilter(campaignIds: string[], scope: MetaAdScope): string {
   const adIds = selectedAdIds(scope);
   return JSON.stringify([{ field: 'campaign.id', operator: 'IN', value: campaignIds },
-    ...(adIds ? [{ field: 'ad.id', operator: 'IN', value: adIds }] : [])]);
+    ...(adIds ? [{ field: 'ad.id', operator: 'IN', value: adIds.length ? adIds : ['0'] }] : [])]);
 }
 
 export function adInsightParams(scope: MetaAdScope): Record<string, string> {
   const adIds = selectedAdIds(scope);
-  return adIds ? { filtering: JSON.stringify([{ field: 'ad.id', operator: 'IN', value: adIds }]) } : {};
+  return adIds ? { filtering: JSON.stringify([{ field: 'ad.id', operator: 'IN', value: adIds.length ? adIds : ['0'] }]) } : {};
 }
 
 /** Full-campaign assignments conflict with every subset; disjoint ad subsets can share a campaign. */

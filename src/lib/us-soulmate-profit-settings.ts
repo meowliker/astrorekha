@@ -34,6 +34,13 @@ export function validateSoulmateAccounts(input: unknown, existing: SoulmateAdAcc
     if (raw.balanceMode && !["outstanding", "remaining_spend_limit"].includes(raw.balanceMode)) throw new Error("Choose a valid balance type.");
     const campaignIds = selectedCampaignIds({ accountId, campaignIds: raw.campaignIds });
     const adIds = selectedAdIds({ adIds: raw.adIds === undefined ? existing.find(a => a.accountId === accountId)?.adIds : raw.adIds });
-    return { accountId, accessToken, campaignIds, ...(adIds ? { adIds } : {}), label: String(raw.label || "").trim().slice(0, 100), startDate, startTime, active, endDate, endTime, balanceMode: raw.balanceMode || "outstanding" };
+    const prior = existing.find(a => a.accountId === accountId);
+    const requestedExclusions = raw.excludedAdIds === undefined ? prior?.excludedAdIds : raw.excludedAdIds;
+    const excludedAdIds = selectedAdIds({ adIds: requestedExclusions });
+    // Deselecting an assigned ad is an explicit exclusion from future discovery.
+    const removed = (prior?.adIds || []).filter(id => adIds && !adIds.includes(id));
+    const exclusions = [...new Set([...(excludedAdIds || []), ...removed])].filter(id => !adIds?.includes(id));
+    if (exclusions.length > 500) throw new Error('Too many excluded ads.');
+    return { accountId, accessToken, campaignIds, ...(adIds ? { adIds } : {}), ...(exclusions.length ? { excludedAdIds: exclusions } : {}), label: String(raw.label || "").trim().slice(0, 100), startDate, startTime, active, endDate, endTime, balanceMode: raw.balanceMode || "outstanding" };
   });
 }

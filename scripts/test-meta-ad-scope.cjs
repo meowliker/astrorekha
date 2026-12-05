@@ -6,8 +6,9 @@ const scope=require('../src/lib/meta-ad-scope');
 const base={accountId:'123456',accessToken:'fixture',campaignIds:['111111'],startDate:'2026-11-26',startTime:'11:30',active:true};
 const first={...base,adIds:['222222']},second={...base,adIds:['333333']};
 test('invalid selections fail closed; existing full-campaign selection remains unchanged',()=>{
- for(const adIds of [[],null,['bad'],Array(501).fill('222222')])assert.throws(()=>scope.selectedAdIds({adIds}));
+ for(const adIds of [null,['bad'],Array(501).fill('222222')])assert.throws(()=>scope.selectedAdIds({adIds}));
  assert.deepEqual(scope.selectedAdIds({adIds:['222222','222222']}),['222222']);
+ assert.deepEqual(JSON.parse(scope.scopedCampaignFilter(base.campaignIds,{adIds:[]}))[1].value,['0']);
  assert.deepEqual(JSON.parse(scope.scopedCampaignFilter(base.campaignIds,base)),[{field:'campaign.id',operator:'IN',value:['111111']}]);
  assert.equal(JSON.parse(scope.scopedCampaignFilter(base.campaignIds,first))[1].field,'ad.id');
  assert.equal(scope.profitAdScope([base]),'selected_campaigns_v1');assert.equal(scope.profitAdScope([base,first]),'selected_ads_v1');
@@ -29,7 +30,7 @@ test('selected ads must belong to the account and campaign; missing or paginated
 for(const funnel of ['us-main','us-soulmate']){
  test(funnel+' settings retain the selection when an older client omits it',()=>{
   const settings=require('../src/lib/'+funnel+'-profit-settings');const [saved]=settings.validateSoulmateAccounts([base],[first]);assert.deepEqual(saved.adIds,first.adIds);
-  assert.throws(()=>settings.validateSoulmateAccounts([{...base,adIds:[]}],[first]));
+  assert.deepEqual(settings.validateSoulmateAccounts([{...base,adIds:[]}],[first])[0].adIds,[]);
   assert.ok(!JSON.stringify(settings.publicSoulmateSettings({accounts:[saved],revision:1,exchange_rate:1})).includes('fixture'));
  });
  test(funnel+' daily and hourly readers request only selected ads and split totals exactly',async()=>{
