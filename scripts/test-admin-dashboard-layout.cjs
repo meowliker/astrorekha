@@ -47,3 +47,51 @@ test('pointer gestures resize, reorder cards/workspaces, reject other workspaces
  await act(async()=>view.root.findByProps({'aria-label':'Drag Account Balances card'}).props.onPointerDown(down));await act(async()=>listeners.pointermove(event(110)));assert.equal(view.root.findByProps({'data-card-placement-preview':'account-balances'}).props['data-drop-side'],'after');await act(async()=>listeners.keydown({key:'Escape'}));assert.equal(view.root.findAllByProps({'data-card-placement-preview':'account-balances'}).length,0);assert.deepEqual(cards(),before);
  target={closest:()=>({dataset:{workspaceId:'astrorekha'},getBoundingClientRect:()=>({top:100,height:100})})};await act(async()=>view.root.findByProps({'aria-label':'Drag Overview workspace'}).props.onPointerDown(down));await act(async()=>listeners.pointermove(event(250)));await act(async()=>listeners.pointerup(event(250)));assert.equal(view.root.findAll(n=>typeof n.type==='string'&&n.props['data-workspace-id'])[1].props['data-workspace-id'],'overview');await act(async()=>view.unmount());
 });
+
+test('free grid slots persist across normalization without overlaps, duplicate cards or changes to other widths',()=>{
+ const {dashboardGrid,placeDashboardCard,canPlaceDashboardCard,dashboardCardSpan}=require('../src/lib/admin-dashboard-layout');
+ const layout=defaultDashboardLayout(),group=layout.groups.find(g=>g.id==='astrorekha');
+ assert.deepEqual(dashboardGrid(group.cards,4).get('ab-tests'),{row:3,column:1});
+ assert.equal(canPlaceDashboardCard(group.cards,'ab-tests',4,{row:1,column:1}),false);
+ assert.equal(canPlaceDashboardCard(group.cards,'ab-tests',4,{row:3,column:4}),false);
+ const saved=normalizeDashboardLayout(placeDashboardCard(layout,'ab-tests',group.id,4,{row:3,column:3}));
+ const cards=saved.groups.find(g=>g.id===group.id).cards;
+ assert.deepEqual(dashboardGrid(cards,4).get('ab-tests'),{row:3,column:3});
+ assert.deepEqual(dashboardGrid(cards,4).get('pricing'),{row:2,column:3});
+ assert.deepEqual(dashboardGrid(cards,2),dashboardGrid(group.cards,2));
+ assert.equal(new Set(saved.groups.flatMap(g=>g.cards.map(c=>c.id))).size,DASHBOARD_CARDS.size);
+ for(const columns of [1,2,4]){
+  const placed=placeDashboardCard(saved,'ab-tests',group.id,columns,{row:8,column:1});
+  const current=normalizeDashboardLayout(placed).groups.find(g=>g.id===group.id).cards;
+  assert.deepEqual(dashboardGrid(current,columns).get('ab-tests'),{row:8,column:1});
+  current[0].size='wide';const plan=dashboardGrid(current,columns),cells=new Set();
+  for(const c of current){const slot=plan.get(c.id);for(let i=0;i<dashboardCardSpan(c.size,columns);i++){const key=`${slot.row}:${slot.column+i}`;assert.ok(!cells.has(key));cells.add(key);}}
+ }
+ group.cards[0].slots={4:{row:999,column:1},2:{row:1,column:100},1:{row:-1,column:1}};
+ assert.equal(normalizeDashboardLayout(layout).groups.find(g=>g.id===group.id).cards[0].slots,undefined);
+});
+
+test('dragging to the empty third-row right slot previews a text-free glowing border and saves that exact slot',async()=>{
+ const listeners={};global.window={innerHeight:1000,scrollBy(){},addEventListener:(name,fn)=>listeners[name]=fn,removeEventListener:(name)=>delete listeners[name]};
+ let saved=defaultDashboardLayout();global.fetch=async(url,opts)=>{if(opts.method==='PUT')saved=normalizeDashboardLayout(JSON.parse(opts.body).layout);return Response.json({layout:saved,revision:0});};
+ const grid={getBoundingClientRect:()=>({left:0,top:0,width:1000,height:460})};
+ global.getComputedStyle=()=>({gridTemplateColumns:'238px 238px 238px 238px',gridTemplateRows:'104px 104px 104px',rowGap:'16px'});
+ const workspace={dataset:{workspaceId:'astrorekha'}};
+ global.document={elementFromPoint:()=>({closest:selector=>selector==='[data-workspace-id]'?workspace:selector==='[data-card-grid]'?grid:null})};
+ let view;await act(async()=>{view=create(React.createElement(DashboardLayoutEditor));});await act(async()=>button(view,'Edit').props.onClick());
+ const down={button:0,pointerId:1,clientX:450,clientY:250,preventDefault(){},stopPropagation(){},currentTarget:{setPointerCapture(){},closest:selector=>selector==='fieldset'?null:({getBoundingClientRect:()=>({width:492,height:104,left:0,top:240}),parentElement:grid})}};
+ const event={clientX:750,clientY:290,preventDefault(){}};
+ await act(async()=>view.root.findByProps({'data-card-id':'ab-tests'}).findByProps({'aria-label':'Drag A/B Tests card'}).props.onPointerDown(down));
+ await act(async()=>listeners.pointermove(event));
+ const preview=view.root.findByProps({'data-card-placement-preview':'ab-tests'});assert.equal(preview.children.length,0);assert.ok(preview.props.className.includes('border-[#ff1744]'));assert.ok(!preview.props.className.includes('dashed'));
+ assert.equal(view.root.findByProps({'data-card-id':'ab-tests'}).props.style['--col-4'],'3 / span 2');
+ assert.equal(view.root.findByProps({'data-card-id':'ab-tests'}).props.style['--row-4'],3);
+ await act(async()=>listeners.pointerup(event));await act(async()=>button(view,'Save layout').props.onClick());
+ assert.deepEqual(saved.groups.find(g=>g.id==='astrorekha').cards.find(c=>c.id==='ab-tests').slots[4],{row:3,column:3});
+ await act(async()=>view.unmount());await act(async()=>{view=create(React.createElement(DashboardLayoutEditor));});assert.equal(view.root.findByProps({'data-card-id':'ab-tests'}).props.style['--col-4'],'3 / span 2');await act(async()=>button(view,'Edit').props.onClick());
+ await act(async()=>view.root.findByProps({'data-card-id':'pricing'}).findByProps({'aria-label':'Drag Pricing Management card'}).props.onPointerDown(down));
+ const leftGap={...event,clientX:400};await act(async()=>listeners.pointermove(leftGap));
+ assert.equal(view.root.findByProps({'data-card-id':'pricing'}).props.style['--col-4'],'1 / span 2');
+ assert.equal(view.root.findByProps({'data-card-id':'pricing'}).props.style['--row-4'],3);
+ await act(async()=>listeners.keydown({key:'Escape'}));await act(async()=>view.unmount());delete global.getComputedStyle;
+});

@@ -1,13 +1,13 @@
 "use client";
-import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode,type CSSProperties} from 'react';
 import {useRouter} from 'next/navigation';
 import {GripVertical,Pencil,Check,X,RotateCcw,ChevronRight,DollarSign,Wallet,ShoppingBag,Radar,Tag,FlaskConical,ChartNoAxesCombined,Activity,MessageCircle,Shield,LogOut,MoveDiagonal2} from 'lucide-react';
 import {useAdminAccess} from './AdminAccessGate';
 import {useAdSource,sourceUrl} from './AcquisitionView';
-import {DASHBOARD_CARDS,CARD_SIZES,dashboardSizeForWidth,defaultDashboardLayout,normalizeDashboardLayout,visibleDashboardLayout,moveDashboardCard,moveDashboardGroup,type CardSize,type LayoutCard} from '@/lib/admin-dashboard-layout';
+import {DASHBOARD_CARDS,CARD_SIZES,dashboardSizeForWidth,defaultDashboardLayout,normalizeDashboardLayout,visibleDashboardLayout,moveDashboardCard,moveDashboardGroup,dashboardGrid,dashboardCardSpan,canPlaceDashboardCard,placeDashboardCard,type GridColumns,type GridSlot,type CardSize,type LayoutCard} from '@/lib/admin-dashboard-layout';
 const icons:Record<string,typeof Shield>={revenue:DollarSign,wallet:Wallet,orders:ShoppingBag,tracking:Radar,pricing:Tag,tests:FlaskConical,analytics:ChartNoAxesCombined,activity:Activity,messages:MessageCircle,shield:Shield};
 const tones:Record<string,string>={green:'bg-emerald-400/10 text-emerald-300',cyan:'bg-cyan-400/10 text-cyan-300',rose:'bg-rose-400/10 text-rose-300',blue:'bg-blue-400/10 text-blue-300',violet:'bg-violet-400/10 text-violet-300'};
-const widths:Record<CardSize,string>={compact:'col-span-1',standard:'col-span-1 lg:col-span-2',large:'col-span-1 sm:col-span-2 lg:col-span-3',wide:'col-span-1 sm:col-span-2 lg:col-span-4'};
+const gridPlacement='[grid-row:var(--row-1)] [grid-column:var(--col-1)] sm:[grid-row:var(--row-2)] sm:[grid-column:var(--col-2)] lg:[grid-row:var(--row-4)] lg:[grid-column:var(--col-4)]';
 const sizeNames:Record<CardSize,string>={compact:'Small',standard:'Medium',large:'Large',wide:'Full width'};
 const control='rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white/80 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35';
 const handle='touch-none rounded text-white/35 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
@@ -19,9 +19,9 @@ function InlineText({value,label,multiline=false,className,onChange}:{value:stri
   const props={autoFocus:true,'aria-label':label,value:text,maxLength:multiline?240:80,onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setText(e.target.value),onBlur:finish,onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setActive(false);}else if(e.key==='Enter'&&(!multiline||!e.shiftKey)){e.preventDefault();finish();}},className:`block w-full min-w-0 rounded bg-white/5 outline outline-1 outline-primary ${className}`};
   return multiline?<textarea {...props} rows={2} className={`${props.className} resize-none`}/>:<input {...props}/>;
 }
-type DropPosition={id:string;after:boolean};
+type DropPosition={id:string;after:boolean;slot?:GridSlot;columns?:GridColumns;visibleIds?:string[]};
 type CardGhost={card:LayoutCard;x:number;y:number;width:number;height:number};
-type Gesture={card?:LayoutCard;offsetX?:number;offsetY?:number;height?:number;kind:'card'|'group'|'resize';id:string;groupId?:string;startX:number;startY:number;width:number;gridWidth:number;size?:CardSize;moved:boolean};
+type Gesture={grid?:HTMLElement;columns?:GridColumns;cards?:LayoutCard[];rows?:number[];gap?:number;card?:LayoutCard;offsetX?:number;offsetY?:number;height?:number;kind:'card'|'group'|'resize';id:string;groupId?:string;startX:number;startY:number;width:number;gridWidth:number;size?:CardSize;moved:boolean};
 export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:ReactNode;onLogout?:()=>void}){
   const access=useAdminAccess(),router=useRouter(),adSource=useAdSource();
   const [saved,setSaved]=useState(defaultDashboardLayout),[draft,setDraft]=useState(defaultDashboardLayout);
@@ -47,6 +47,22 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
         const workspace=el?.closest<HTMLElement>('[data-workspace-id]');
         if(!workspace||workspace.dataset.workspaceId!==g.groupId)return null;
         target=el?.closest<HTMLElement>('[data-card-id]');
+        // Hit-test the original grid, not the preview's reflowed geometry.
+        if(g.grid&&g.columns&&g.cards&&g.card&&el?.closest('[data-card-grid]')){
+          const rect=g.grid.getBoundingClientRect(),gap=g.gap||0;
+          const x=e.clientX-rect.left,y=e.clientY-rect.top;
+          if(x>=0&&x<=rect.width&&y>=0){
+            let row=1,top=0;const rows=g.rows||[];
+            while(row<32&&y>top+(rows[row-1]||104)+gap/2){top+=(rows[row-1]||104)+gap;row++;}
+            const column=Math.max(1,Math.min(g.columns-dashboardCardSpan(g.card.size,g.columns)+1,Math.floor(x/((rect.width+gap)/g.columns))+1));
+            const span=dashboardCardSpan(g.card.size,g.columns),pointerColumn=Math.min(g.columns,Math.floor(x/((rect.width+gap)/g.columns))+1);
+            // A pointer in either half of a wide free slot can select the whole slot.
+            const candidates=Array.from({length:g.columns-span+1},(_,i)=>i+1).filter(c=>c<=pointerColumn&&c+span>pointerColumn).sort((a,b)=>Math.abs(a-column)-Math.abs(b-column));
+            for(const candidate of candidates){const slot={row,column:candidate};if(canPlaceDashboardCard(g.cards,g.id,g.columns,slot))return {id:g.groupId!,after:false,slot,columns:g.columns,visibleIds:g.cards.map(c=>c.id)};}
+          }
+          // Empty space that cannot fit the card must not imply a valid placement.
+          if(!target)return null;
+        }
         // Keep the placement preview usable in the gaps between cards too.
         if(!target&&el?.closest('[data-card-grid]')){
           let distance=Infinity;
@@ -79,7 +95,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
       if(g.moved&&g.kind!=='resize'){
         const position=targetAt(e,g);
         if(position){const {id,after}=position;
-          setDraft(d=>{if(g.kind==='group'){const others=d.groups.filter(x=>x.id!==g.id);const before=after?others[others.findIndex(x=>x.id===id)+1]?.id:id;return moveDashboardGroup(d,g.id,before);}
+          setDraft(d=>{if(position.slot&&position.columns)return placeDashboardCard(d,g.id,g.groupId!,position.columns,position.slot,position.visibleIds);if(g.kind==='group'){const others=d.groups.filter(x=>x.id!==g.id);const before=after?others[others.findIndex(x=>x.id===id)+1]?.id:id;return moveDashboardGroup(d,g.id,before);}
             const cards=d.groups.find(x=>x.id===g.groupId)!.cards.filter(x=>x.id!==g.id);const before=after?cards[cards.findIndex(x=>x.id===id)+1]?.id:id;return moveDashboardCard(d,g.id,g.groupId!,before);});
         }
       }
@@ -92,7 +108,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
   },[editing]);
   if(!access)return null;
   const layout=editing?draft:saved;
-  const projected=ghost&&dropTarget?(()=>{const group=layout.groups.find(g=>g.cards.some(c=>c.id===ghost.card.id));if(!group)return layout;const others=group.cards.filter(c=>c.id!==ghost.card.id);const before=dropTarget.after?others[others.findIndex(c=>c.id===dropTarget.id)+1]?.id:dropTarget.id;return moveDashboardCard(layout,ghost.card.id,group.id,before);})():layout;
+  const projected=ghost&&dropTarget?(()=>{const group=layout.groups.find(g=>g.cards.some(c=>c.id===ghost.card.id));if(!group)return layout;if(dropTarget.slot&&dropTarget.columns)return placeDashboardCard(layout,ghost.card.id,group.id,dropTarget.columns,dropTarget.slot,dropTarget.visibleIds);const others=group.cards.filter(c=>c.id!==ghost.card.id);const before=dropTarget.after?others[others.findIndex(c=>c.id===dropTarget.id)+1]?.id:dropTarget.id;return moveDashboardCard(layout,ghost.card.id,group.id,before);})():layout;
   const groups=visibleDashboardLayout(projected,access).groups;
   const reportLink=(href:string)=>(/\/(revenue|tracking|analytics|profit|orders)$/.test(href)?sourceUrl(href,adSource):href);
   function changeCard(id:string,change:Partial<{title:string;description:string;size:CardSize}>){setDraft(d=>({...d,groups:d.groups.map(g=>({...g,cards:g.cards.map(c=>c.id===id?{...c,...change}:c)}))}));}
@@ -100,7 +116,10 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
     if(saving||e.button!==0)return;e.preventDefault();e.stopPropagation();(e.currentTarget.closest<HTMLElement>('fieldset')||e.currentTarget).setPointerCapture(e.pointerId);
     const card=e.currentTarget.closest<HTMLElement>('[data-card-id]'),grid=card?.parentElement;
     const rect=card?.getBoundingClientRect();
-    gesture.current={kind,id,groupId,startX:e.clientX,startY:e.clientY,width:rect?.width||0,height:rect?.height||0,offsetX:e.clientX-(rect?.left||0),offsetY:e.clientY-(rect?.top||0),card:kind==='card'?draft.groups.flatMap(g=>g.cards).find(c=>c.id===id):undefined,gridWidth:grid?.getBoundingClientRect().width||1,size,moved:false};
+    const computed=grid&&typeof getComputedStyle==='function'?getComputedStyle(grid):null;
+    const count=computed?.gridTemplateColumns.split(' ').filter(Boolean).length;
+    const columns=count===1||count===2||count===4?count as GridColumns:undefined;
+    gesture.current={grid:grid||undefined,columns,cards:visibleDashboardLayout(draft,access!).groups.find(g=>g.id===groupId)?.cards,rows:computed?.gridTemplateRows.split(' ').map(parseFloat),gap:parseFloat(computed?.rowGap||'16'),kind,id,groupId,startX:e.clientX,startY:e.clientY,width:rect?.width||0,height:rect?.height||0,offsetX:e.clientX-(rect?.left||0),offsetY:e.clientY-(rect?.top||0),card:kind==='card'?draft.groups.flatMap(g=>g.cards).find(c=>c.id===id):undefined,gridWidth:grid?.getBoundingClientRect().width||1,size,moved:false};
   }
   function reorderKey(e:React.KeyboardEvent,id:string,groupId?:string){
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const direction=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
@@ -123,18 +142,19 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
     {ghost&&(()=>{const def=DASHBOARD_CARDS.get(ghost.card.id)!,Icon=icons[def.icon]||Shield;return <div aria-hidden="true" data-dragged-card={ghost.card.id} className={`pointer-events-none fixed z-50 flex items-start gap-3 overflow-hidden rounded-2xl border border-primary/70 bg-[#202a40] text-white shadow-2xl ring-2 ring-primary/20 ${ghost.card.size==='compact'?'p-4':'p-6'}`} style={{left:ghost.x,top:ghost.y,width:ghost.width,minHeight:ghost.height}}><span className={`shrink-0 rounded-xl p-2.5 ${tones[def.tone]}`}><Icon size={ghost.card.size==='compact'?20:24}/></span><div className="min-w-0 break-words"><div className={`font-semibold ${ghost.card.size==='compact'?'text-sm':'text-lg'}`}>{ghost.card.title}</div><p className="mt-1 text-sm leading-relaxed text-white/50">{ghost.card.description}</p></div></div>;})()}
     <fieldset disabled={saving} className={`min-w-0 space-y-8 ${dragId?'select-none':''}`}>
       <legend className="sr-only">Dashboard workspaces</legend>
-      {groups.map(group=><section key={group.id} data-workspace-id={group.id} aria-label={group.title} className={`relative rounded-2xl ${dragId===group.id?'opacity-60':''}`}>
-        {editing&&dropTarget?.id===group.id&&<span aria-hidden="true" data-drop-indicator="workspace" data-drop-side={dropTarget.after?'after':'before'} className={`pointer-events-none absolute inset-x-0 z-10 h-[3px] rounded-full bg-primary shadow-[0_0_8px_2px_rgba(244,63,94,0.5)] ${dropTarget.after?'-bottom-4':'-top-4'}`}/>}
+      {groups.map(group=>{const plans={1:dashboardGrid(group.cards,1),2:dashboardGrid(group.cards,2),4:dashboardGrid(group.cards,4)};return <section key={group.id} data-workspace-id={group.id} aria-label={group.title} className={`relative rounded-2xl ${dragId===group.id?'opacity-60':''}`}>
+        {editing&&!ghost&&dropTarget?.id===group.id&&<span aria-hidden="true" data-drop-indicator="workspace" data-drop-side={dropTarget.after?'after':'before'} className={`pointer-events-none absolute inset-x-0 z-10 h-[3px] rounded-full bg-primary shadow-[0_0_8px_2px_rgba(244,63,94,0.5)] ${dropTarget.after?'-bottom-4':'-top-4'}`}/>}
         <div className="relative mb-4 flex items-center gap-2">
           {editing&&<button title="Drag to reorder; arrow keys also work" aria-label={`Drag ${group.title} workspace`} onPointerDown={e=>start(e,'group',group.id)} onKeyDown={e=>reorderKey(e,group.id)} className={`${handle} -ml-1 shrink-0 cursor-grab p-1 sm:absolute sm:-left-6 sm:ml-0`}><GripVertical size={16}/></button>}
           <h2 className="w-full text-sm font-semibold tracking-wide text-white/65">{editing?<InlineText label={`Workspace name for ${group.id}`} value={group.title} className="text-sm font-semibold tracking-wide text-white/65" onChange={title=>setDraft(d=>({...d,groups:d.groups.map(g=>g.id===group.id?{...g,title}:g)}))}/>:group.title}</h2>
         </div>
-        <div data-card-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div data-card-grid className="grid auto-rows-[minmax(104px,auto)] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" style={ghost&&group.cards.some(c=>c.id===ghost.card.id)?{paddingBottom:120}:undefined}>
           {group.cards.map(card=>{const def=DASHBOARD_CARDS.get(card.id)!;const Icon=icons[def.icon]||Shield;const href=reportLink(def.href);const titleClass=`block font-semibold ${card.size==='compact'?'text-sm':'text-lg'}`,descriptionClass='mt-1 block text-sm leading-relaxed text-white/50';
             const content=<><span className={`shrink-0 rounded-xl p-2.5 ${tones[def.tone]}`}><Icon className={card.size==='compact'?'h-5 w-5':'h-6 w-6'}/></span><div className="min-w-0 flex-1 break-words">{editing?<><InlineText label={`Name for ${def.title}`} value={card.title} className={titleClass} onChange={title=>changeCard(card.id,{title})}/><InlineText multiline label={`Description for ${def.title}`} value={card.description} className={descriptionClass} onChange={description=>changeCard(card.id,{description})}/></>:<><span className={titleClass}>{card.title}</span><span className={descriptionClass}>{card.description}</span></>}{card.id==='system-status'&&systemStatus}</div><ChevronRight className="mt-1 h-4 w-4 shrink-0 text-white/30 group-hover:text-primary"/></>;
             const cardClass=`group flex h-full w-full items-start gap-3 rounded-2xl border border-white/10 bg-[#1A2235] text-left text-white transition-colors hover:border-primary/50 hover:bg-[#202a40] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${card.size==='compact'?'p-4':'p-6'}`;
-            return <div key={card.id} data-card-id={card.id} data-card-size={card.size} className={`relative ${widths[card.size]} min-w-0 ${dragId===card.id?'ring-1 ring-primary/60 rounded-2xl':''}`}>
-              {ghost?.card.id===card.id?<div aria-hidden="true" data-card-placement-preview={card.id} data-drop-side={dropTarget?.after?'after':'before'} className="pointer-events-none relative h-full rounded-2xl border-2 border-dashed border-primary/70 bg-primary/10" style={{minHeight:ghost.height}}><div className={`${cardClass} invisible`}>{content}</div><span className="absolute inset-0 flex items-center justify-center text-sm font-medium text-primary">Place {card.title} here</span></div>:editing?<div className={cardClass}>{content}
+            const placement=Object.fromEntries(([1,2,4] as const).flatMap(columns=>{const slot=plans[columns].get(card.id)!;return [[`--row-${columns}`,slot.row],[`--col-${columns}`,`${slot.column} / span ${dashboardCardSpan(card.size,columns)}`]]})) as CSSProperties;
+            return <div key={card.id} style={placement} data-card-id={card.id} data-card-size={card.size} className={`relative ${gridPlacement} min-w-0 ${dragId===card.id?'ring-1 ring-primary/60 rounded-2xl':''}`}>
+              {ghost?.card.id===card.id?<div aria-hidden="true" data-card-placement-preview={dropTarget?card.id:undefined} data-drop-side={dropTarget?.after?'after':'before'} className={`pointer-events-none h-full rounded-2xl ${dropTarget?"border-2 border-[#ff1744] shadow-[0_0_12px_2px_rgba(255,23,68,0.7),inset_0_0_8px_rgba(255,23,68,0.25)]":""}`} style={{minHeight:ghost.height}}/>:editing?<div className={cardClass}>{content}
                 <button title="Drag within this workspace; arrow keys also work" aria-label={`Drag ${card.title} card`} onPointerDown={e=>start(e,'card',card.id,group.id)} onKeyDown={e=>reorderKey(e,card.id,group.id)} className={`${handle} absolute right-1 top-1 cursor-grab p-1`}><GripVertical size={14}/></button>
                 <button title={`${sizeNames[card.size]} · Drag to resize or use arrow keys`} aria-label={`Resize ${card.title} card`} onPointerDown={e=>start(e,'resize',card.id,group.id,card.size)} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;changeCard(card.id,{size:CARD_SIZES[Math.max(0,Math.min(3,CARD_SIZES.indexOf(card.size)+delta))]});}} className={`${handle} absolute bottom-0 right-0 cursor-nwse-resize p-2`}><MoveDiagonal2 size={15}/><span className="sr-only">{sizeNames[card.size]}</span></button>
                 {dragId===card.id&&gesture.current?.kind==='resize'&&<span className="pointer-events-none absolute bottom-1 right-9 rounded bg-[#0A0E1A] px-2 py-1 text-xs text-white/70">{sizeNames[card.size]}</span>}
@@ -142,7 +162,7 @@ export function DashboardLayoutEditor({systemStatus,onLogout}:{systemStatus?:Rea
             </div>;
           })}
         </div>
-      </section>)}
+      </section>;})}
     </fieldset>
   </div>;
 }

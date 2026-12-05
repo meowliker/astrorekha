@@ -39,7 +39,9 @@ export const DASHBOARD_GROUPS: DashboardGroup[] = [
   {id:'google',title:'Google Ads workspace',cards:[card('google-workspace','Google Ads workspace','Google campaigns, orders, analytics and profit sheets for each funnel','/admin/google','analytics','cyan','any-funnel','wide')]},
 ];
 export const DASHBOARD_CARDS = new Map(DASHBOARD_GROUPS.flatMap(g=>g.cards.map(c=>[c.id,c] as const)));
-export type LayoutCard = {id:string;title:string;description:string;size:CardSize};
+export type GridColumns = 1 | 2 | 4;
+export type GridSlot = {row:number;column:number};
+export type LayoutCard = {id:string;title:string;description:string;size:CardSize;slots?:Partial<Record<GridColumns,GridSlot>>};
 export type LayoutGroup = {id:string;title:string;cards:LayoutCard[]};
 export type DashboardLayout = {version:1;groups:LayoutGroup[]};
 const defaultCard = (c:DashboardCard):LayoutCard => ({id:c.id,title:c.title,description:c.description,size:c.size||'standard'});
@@ -56,7 +58,9 @@ export function normalizeDashboardLayout(input:unknown):DashboardLayout {
     const cards:LayoutCard[]=[];
     for(const value of (Array.isArray(g.cards)?g.cards:[]).slice(0,100)){
       const c=record(value),def=DASHBOARD_CARDS.get(String(c.id));if(!def||seenCards.has(def.id))continue;seenCards.add(def.id);
-      cards.push({id:def.id,title:label(c.title,def.title,80),description:label(c.description,def.description,240),size:['compact','standard','large','wide'].includes(String(c.size))?c.size as CardSize:def.size||'standard'});
+      const size=['compact','standard','large','wide'].includes(String(c.size))?c.size as CardSize:def.size||'standard';
+      const slots=normalizeDashboardSlots(c.slots,size);
+      cards.push({id:def.id,title:label(c.title,def.title,80),description:label(c.description,def.description,240),size,...(Object.keys(slots).length?{slots}:{})});
     }
     groups.push({id:definition.id,title:label(g.title,definition.title,80),cards});
   }
@@ -68,7 +72,7 @@ export function visibleDashboardLayout(layout:DashboardLayout,access:AdminAccess
 }
 export function moveDashboardCard(layout:DashboardLayout,id:string,targetGroup:string,beforeId?:string):DashboardLayout {
   const moving=layout.groups.flatMap(g=>g.cards).find(c=>c.id===id);if(!moving||id===beforeId||!layout.groups.some(g=>g.id===targetGroup))return layout;
-  return {...layout,groups:layout.groups.map(g=>{const cards=g.cards.filter(c=>c.id!==id);if(g.id===targetGroup){const at=beforeId?cards.findIndex(c=>c.id===beforeId):-1;cards.splice(at<0?cards.length:at,0,moving);}return {...g,cards};})};
+  return {...layout,groups:layout.groups.map(g=>{const cards=g.cards.filter(c=>c.id!==id);if(g.id===targetGroup){const at=beforeId?cards.findIndex(c=>c.id===beforeId):-1;cards.splice(at<0?cards.length:at,0,moving);}return {...g,cards:g.id===targetGroup||g.cards.some(c=>c.id===id)?cards.map(c=>({...c,slots:undefined})):cards};})};
 }
 export function moveDashboardGroup(layout:DashboardLayout,id:string,beforeId?:string):DashboardLayout {
   if(id===beforeId)return layout;const group=layout.groups.find(g=>g.id===id);if(!group)return layout;
@@ -80,4 +84,33 @@ export const CARD_SIZES: CardSize[] = ['compact','standard','large','wide'];
 export function dashboardSizeForWidth(width:number, gridWidth:number, gap=16):CardSize {
   const span=Math.max(1,Math.min(4,Math.round((width+gap)/((gridWidth+gap)/4))));
   return CARD_SIZES[span-1];
+}
+
+export function dashboardCardSpan(size:CardSize,columns:GridColumns):number {
+  return columns===1?1:columns===2?(size==='compact'||size==='standard'?1:2):CARD_SIZES.indexOf(size)+1;
+}
+function normalizeDashboardSlots(value:unknown,size:CardSize):Partial<Record<GridColumns,GridSlot>> {
+  const source=record(value),slots:Partial<Record<GridColumns,GridSlot>>={};
+  for(const columns of [1,2,4] as const){const slot=record(source[columns]);if(Number.isInteger(slot.row)&&Number(slot.row)>=1&&Number(slot.row)<=32&&Number.isInteger(slot.column)&&Number(slot.column)>=1&&Number(slot.column)+dashboardCardSpan(size,columns)-1<=columns)slots[columns]={row:Number(slot.row),column:Number(slot.column)};}
+  return slots;
+}
+/** Reserve saved positions first; fill remaining cells without overlapping any card. */
+export function dashboardGrid(cards:LayoutCard[],columns:GridColumns):Map<string,GridSlot> {
+  const result=new Map<string,GridSlot>(),occupied=new Set<string>();
+  const fits=(slot:GridSlot,span:number)=>slot.column>=1&&slot.column+span-1<=columns&&Array.from({length:span},(_,i)=>`${slot.row}:${slot.column+i}`).every(cell=>!occupied.has(cell));
+  const place=(card:LayoutCard,slot:GridSlot)=>{result.set(card.id,slot);for(let i=0;i<dashboardCardSpan(card.size,columns);i++)occupied.add(`${slot.row}:${slot.column+i}`);};
+  for(const card of cards){const slot=normalizeDashboardSlots(card.slots,card.size)[columns];if(slot&&fits(slot,dashboardCardSpan(card.size,columns)))place(card,slot);}
+  for(const card of cards){if(result.has(card.id))continue;let row=1,column=1;while(!fits({row,column},dashboardCardSpan(card.size,columns))){column++;if(column>columns){column=1;row++;}}place(card,{row,column});}
+  return result;
+}
+export function canPlaceDashboardCard(cards:LayoutCard[],id:string,columns:GridColumns,slot:GridSlot):boolean {
+  const card=cards.find(c=>c.id===id);if(!card||!Number.isInteger(slot.row)||slot.row<1||slot.row>32||!Number.isInteger(slot.column)||slot.column<1||slot.column+dashboardCardSpan(card.size,columns)-1>columns)return false;
+  const plan=dashboardGrid(cards,columns),end=slot.column+dashboardCardSpan(card.size,columns);
+  return cards.every(c=>{if(c.id===id)return true;const at=plan.get(c.id)!;return at.row!==slot.row||at.column>=end||at.column+dashboardCardSpan(c.size,columns)<=slot.column;});
+}
+export function placeDashboardCard(layout:DashboardLayout,id:string,groupId:string,columns:GridColumns,slot:GridSlot,visibleIds?:string[]):DashboardLayout {
+  const group=layout.groups.find(g=>g.id===groupId),cards=group?.cards.filter(c=>!visibleIds||visibleIds.includes(c.id));
+  if(!group||!cards||!canPlaceDashboardCard(cards,id,columns,slot))return layout;
+  const plan=dashboardGrid(cards,columns);plan.set(id,slot);
+  return {...layout,groups:layout.groups.map(g=>g.id!==groupId?g:{...g,cards:g.cards.map(c=>plan.has(c.id)?{...c,slots:{...c.slots,[columns]:plan.get(c.id)!}}:c)})};
 }
