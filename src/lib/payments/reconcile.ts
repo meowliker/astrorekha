@@ -5,6 +5,7 @@ import type { SoulmateOrder } from "../soulmate-payu";
 import type { CheckoutOrder, PaymentGateway } from "./types";
 
 export type SavedPayment = CheckoutOrder & {
+  user_id?: string | null;
   gateway: PaymentGateway; payment_status: string; fulfilled_at?: string | null;
   gateway_order_id?: string; gateway_transaction_id?: string; delivery_hours?: number;
 };

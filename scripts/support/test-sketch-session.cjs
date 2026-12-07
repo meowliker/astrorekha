@@ -15,6 +15,8 @@ Module._load=function(r,p,...a){
  if(r==='@/lib/user-store')return{useUserStore:()=>store};
  if(r==='@/lib/soulmate-sketch')return {buildSoulmateSketchPrompt:()=> 'test prompt',generateSoulmateSketchFromKie:async()=>({imageUrl:'https://example.invalid/test.png',providerJobId:'qa-job'}),KieTimeoutError:class extends Error{}};
  if(r==='@/lib/supabase-admin')return{getSupabaseAdmin:()=>fakeDb};
+ // This suite verifies session/ownership behavior; storage must not download the fake provider URL.
+ if(r==='@/lib/soulmate-sketch-storage')return{persistSoulmateSketchImage:async(source,userId,jobId)=>{assert.equal(userId,'paid-user');assert.equal(jobId,'qa-job');return source}};
  if(r==='framer-motion')return{motion:new Proxy({},{get:(_,k)=>k})};
  if(r==='@/components/ReportInfoButton'||r==='@/components/ReportDisclaimer')return{__esModule:true,default:()=>null};
  return originalLoad.call(this,r,p,...a);

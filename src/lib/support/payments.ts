@@ -1,4 +1,6 @@
 import { fetchAirpayStatus, validateAirpayStatus } from "@/lib/airpay-api";
+import { verifyShiprocketPayment } from "@/lib/shiprocket-verification";
+import { reconcileShiprocketOrder } from "@/lib/shiprocket-reconciliation";
 import { db, checked } from "./auth";
 import { FEATURES, SupportError } from "./policy";
 import { verifyPayUTransaction } from "@/lib/payu-api";
@@ -104,7 +106,11 @@ export async function verifyPurchase(
   row: Awaited<ReturnType<typeof paymentFor>>,
 ) {
   let transactionId: string | undefined;
-  if (row.gateway === "airpay") {
+  if (row.gateway === "shiprocket") {
+    const verified = await verifyShiprocketPayment(row);
+    if (verified.status !== "paid") throw new SupportError("Fastrr has not confirmed a settled payment. Keep this case open.");
+    transactionId = verified.transactionId;
+  } else if (row.gateway === "airpay") {
     const verified = validateAirpayStatus(row, await fetchAirpayStatus(row.id, row.payment_mode));
     if (verified.status !== "paid") throw new SupportError("Airpay has not confirmed a settled payment. Keep this case open.");
     transactionId = verified.transactionId;
@@ -147,4 +153,15 @@ export async function verifyPurchase(
   if (!transactionId)
     throw new SupportError("Gateway transaction reference missing");
   return { transactionId, ...purchaseBenefits(row) };
+}
+
+/** Keep Fastrr grants, receipts and tracking on the existing idempotent fulfillment path. */
+export async function reconcileSupportFastrrPayment(paymentId: string, customerId: string) {
+  const payment = await paymentFor(paymentId, customerId);
+  if (payment.gateway !== "shiprocket") throw new SupportError("This is not a Fastrr purchase");
+  const benefits = purchaseBenefits(payment);
+  const reconciled = await reconcileShiprocketOrder(payment.id, customerId);
+  if (reconciled.user_id !== customerId || reconciled.payment_status !== "paid" || !reconciled.fulfilled_at)
+    throw new SupportError("Fastrr reconciliation is not complete. Keep this case open and check the saved payment before retrying.");
+  return { paymentId, verified: true, alreadyFulfilled: !!payment.fulfilled_at, features: benefits.features };
 }

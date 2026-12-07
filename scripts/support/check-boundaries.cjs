@@ -435,6 +435,14 @@ async function request(
       { status: "complete", sections: { career: "x" } },
       true,
     ),
+    false,
+  );
+  const { BIRTH_CHART_SECTIONS } = require("../../src/lib/birth-chart-report-validation");
+  assert.equal(
+    policy.reportReady("birthChart", {
+      status: "complete",
+      sections: Object.fromEntries(BIRTH_CHART_SECTIONS.map(key => [key, "Verified section content"])),
+    }, true),
     true,
   );
   assert.equal(

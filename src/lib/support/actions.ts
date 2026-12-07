@@ -14,7 +14,7 @@ import {
 } from "./policy";
 import { customerSnapshot } from "./customer";
 import { calculateBirth, recoverReport } from "./reports";
-import { paymentFor, purchaseBenefits, verifyPurchase } from "./payments";
+import { paymentFor, purchaseBenefits, verifyPurchase, reconcileSupportFastrrPayment } from "./payments";
 export async function validatedPayload(
   kind: string,
   input: Record<string, unknown>,
@@ -194,7 +194,10 @@ export async function executeAction(action: Action) {
   try {
     let result: Record<string, unknown>;
     const payload = { ...action.payload };
-    if (action.kind === "correct_sketch") {
+    if (action.kind === "reconcile_payment" &&
+        (await paymentFor(String(payload.paymentId), action.customer_id)).gateway === "shiprocket") {
+      result = await reconcileSupportFastrrPayment(String(payload.paymentId), action.customer_id);
+    } else if (action.kind === "correct_sketch") {
       const current = checked(
         await db()
           .from("soulmate_sketches")
@@ -311,7 +314,7 @@ export async function executeAction(action: Action) {
         .eq("id", action.id)
         .eq("status", "running"),
     );
-    await audit(action.actor_id, "report_verified", action.customer_id, {
+    await audit(action.actor_id, action.kind === "reconcile_payment" ? "payment_reconciled" : "report_verified", action.customer_id, {
       actionId: action.id,
       result,
     });
