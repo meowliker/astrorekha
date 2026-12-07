@@ -1,6 +1,6 @@
 /** Layout and available-day totals for the Meta/Google regional profit panels. */
-export type ProfitPanelColumnKey = "date" | "day" | "orders" | "bundles" | "received" | "refund" | "revenue" | "adsUsd" | "adsInr" | "adGst" | "salesGst" | "gst" | "balance" | "profit" | "margin" | "roas";
-type Row = { date: string; orders: number; bundles?: number; received: number; refund: number | null; revenue: number | null; adsUsd: number | null; adsInr: number | null; adGst: number | null; salesGst: number; balance: number | null; profit: number | null; roas: number | null };
+export type ProfitPanelColumnKey = "date" | "day" | "orders" | "bundles" | "received" | "refund" | "revenue" | "adsUsd" | "adsInr" | "adGst" | "salesGst" | "gst" | "balance" | "topUpCharge" | "profit" | "margin" | "roas";
+type Row = { topUpCharge?: number | null; date: string; orders: number; bundles?: number; received: number; refund: number | null; revenue: number | null; adsUsd: number | null; adsInr: number | null; adGst: number | null; salesGst: number; balance: number | null; profit: number | null; roas: number | null };
 type Column = { key: ProfitPanelColumnKey; label: string; hint?: string };
 
 export function profitPanelColumns(usd: boolean): Column[] {
@@ -13,6 +13,7 @@ export function profitPanelColumns(usd: boolean): Column[] {
     ]),
     // Keep the existing tax deductions; combine only their display column.
     { key: "gst", label: "GST", hint: "Sales GST plus ad GST, as deducted by this sheet. Hover over a value for the breakdown." },
+    { key: "topUpCharge", label: "Top-up charge" },
     { key: "balance", label: "Account Balance" }, { key: "profit", label: "Profit" },
     { key: "margin", label: "Profit %" }, { key: "roas", label: "ROAS" },
     { key: "bundles", label: "Bundle Purchases" }, { key: "orders", label: "Orders" },
@@ -36,6 +37,7 @@ export function summarizeProfitColumn(rows: Row[], key: ProfitPanelColumnKey, at
     const value = !eligible.length ? null : key === "roas" ? metric > 0 ? revenue / metric : null : revenue > 0 ? metric / revenue * 100 : 0;
     return { value, knownDays: eligible.length, missingDays: rows.length - eligible.length };
   }
+  if (key === "topUpCharge" && rows.some(row => row.topUpCharge == null)) return { value: null, knownDays: rows.filter(row => row.topUpCharge != null).length, missingDays: rows.filter(row => row.topUpCharge == null).length };
   const values = rows.map(row => profitPanelValue(row, key)).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   return { value: values.length ? values.reduce((sum, value) => sum + value, 0) : null, knownDays: values.length, missingDays: rows.length - values.length };
 }

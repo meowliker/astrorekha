@@ -1,16 +1,17 @@
+import type { TopUpBreakdownEntry } from "./profit-fees";
 /** Monetary values in this view are major units; payment rows remain untouched. */
 export type Country = 'india' | 'us';
 export const countryMode = (country: Country) => country === 'india' ? 'calendar_ist' as const : 'business_1130_ist' as const;
 export const countryTimezone = (country: Country) => country === 'india' ? 'Asia/Kolkata' : 'America/New_York';
 export const countryDate = (date: Date, country: Country) => new Intl.DateTimeFormat('en-CA', {timeZone:countryTimezone(country),year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 export const countryWindow = (country: Country) => country === 'india' ? '12:00 AM–11:59 PM IST' : '12:00 AM–11:59 PM New York time';
-export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gst', 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders'] as const;
+export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gst', 'topUpCharge', 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders'] as const;
 export type Metric = typeof metrics[number];
 export type Values = Record<Metric, number | null>;
 export type AccountSpend = { id: string; name: string; adsUsd: number | null; adsInr: number | null };
 export type Contribution = { accounts?: AccountSpend[]; key: string; label: string; values: Values; note?: string; fetchedAt?: string; retainedAt?: string; approximate?: boolean; scopeKey?: string; retainAllowed?: boolean; salesTax?: number; adTax?: number | null };
 export type Balance = { sources?: string[]; id: string; name: string; value: number | null; capturedAt: string; note?: string };
-export type ConsolidatedRow = { date: string; values: Values; contributions: Contribution[]; balances: Balance[] };
+export type ConsolidatedRow = { topUps?: TopUpBreakdownEntry[]; topUpNote?: string; date: string; values: Values; contributions: Contribution[]; balances: Balance[] };
 export type ConsolidatedReport = { country: Country; currency: 'INR' | 'USD'; dayMode: ReturnType<typeof countryMode> | 'calendar_new_york'; window: string; rows: ConsolidatedRow[]; total: ConsolidatedRow; fetchedAt: string; exchangeRate: number; unassignedOrders: number; complete: boolean };
 export const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 export function sumKnown(values: (number | null)[]): number | null {
@@ -29,10 +30,10 @@ export function totalAccountSpend(parts: Contribution[]): AccountSpend[] {
   });
 }
 export function financialValues(input: Partial<Values>, currency: 'INR' | 'USD'): Values {
-  const values = Object.fromEntries(metrics.map(key => [key, input[key] ?? null])) as Values;
+  const values = Object.fromEntries(metrics.map(key => [key, input[key] ?? (key === "topUpCharge" && input[key] === undefined ? 0 : null)])) as Values;
   values.revenue = values.received === null || values.refund === null ? null : roundMoney(values.received - values.refund);
   const spend = currency === 'USD' ? values.adsUsd : values.adsInr;
-  values.profit = values.revenue === null || spend === null || values.gst === null ? null : roundMoney(values.revenue - spend - values.gst);
+  values.profit = values.revenue === null || spend === null || values.gst === null || values.topUpCharge === null ? null : roundMoney(values.revenue - spend - values.gst - values.topUpCharge);
   values.margin = values.profit === null || !values.revenue ? null : values.profit / values.revenue * 100;
   values.roas = values.revenue === null || spend === null || spend <= 0 ? null : values.revenue / spend;
   return values;

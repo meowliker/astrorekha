@@ -1,3 +1,4 @@
+import { withTopUpCharges } from "@/lib/profit-topup-response";
 import { refreshRegionalProfit } from "@/lib/profit-refresh-jobs";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
 import { readGoogleSpend, googleSpendForDay } from "@/lib/google-ads-reporting";
@@ -67,5 +68,5 @@ async function handlePOST(request: NextRequest) {
   } catch (e) { return json({ error: e instanceof Error ? e.message : "Unable to refresh. Saved figures have been kept." }, 503); }
 }
 
-export const GET=withAdminAccess(handleGET);
+export const GET=withAdminAccess(async request => withTopUpCharges(request, await handleGET(request), "us-soulmate"));
 export const POST=withAdminAccess(handlePOST);

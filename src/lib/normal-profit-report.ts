@@ -1,3 +1,4 @@
+import { withTopUpCharges } from "./profit-topup-response";
 import { dueProfitDates, incompleteProfitSnapshot, profitRefreshBatches } from "./profit-completion";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
 import { scopeNormalMetaCredentials, normalCampaignFilter } from "@/lib/normal-meta-campaigns";
@@ -1252,4 +1253,4 @@ async function handleCachedGET(request: NextRequest) {
   };
   return cachedProfitReport(db, profitReportCacheKey(normalized.searchParams), load, after);
 }
-export const GET=withAdminAccess(handleCachedGET);
+export const GET=withAdminAccess(async request => withTopUpCharges(request, await handleCachedGET(request), "astrorekha"));

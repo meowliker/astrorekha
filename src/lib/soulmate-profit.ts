@@ -1,3 +1,4 @@
+import type { TopUpBreakdownEntry } from "./profit-fees";
 export const DAY_MS = 86400000;
 export const SOULMATE_PROFIT_START = "2026-10-15";
 export const shiftProfitDate = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -7,7 +8,7 @@ export function validProfitDate(value: string) {
   const time = Date.parse(`${value}T00:00:00Z`);
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
-export type SoulmateProfitRow = { retainedAt?: string; date: string; orders: number; bundles?: number; received: number; salesGst: number; refund: number | null; revenue: number | null; adsUsd: number | null; adsInr: number | null; adGst: number | null; balance: number | null; profit: number | null; roas: number | null; exchangeRate?: number | null; balanceCapturedAt?: string | null; syncedAt?: string; stale?: boolean; accounts?: SoulmateAccountSpend[] };
+export type SoulmateProfitRow = { topUpCharge?: number | null; topUps?: TopUpBreakdownEntry[]; topUpNote?: string; retainedAt?: string; date: string; orders: number; bundles?: number; received: number; salesGst: number; refund: number | null; revenue: number | null; adsUsd: number | null; adsInr: number | null; adGst: number | null; balance: number | null; profit: number | null; roas: number | null; exchangeRate?: number | null; balanceCapturedAt?: string | null; syncedAt?: string; stale?: boolean; accounts?: SoulmateAccountSpend[] };
 export type SoulmateAccountSpend = { date: string; accountId: string; label: string; currency: string; nativeSpend: number; adsUsd: number; adsInr: number; adGst: number; balance: number | null; balanceCapturedAt: string | null };
 export function latestSoulmateProfitRange(now = Date.now()) {
   const end = profitDay(now);

@@ -1,3 +1,4 @@
+import { withConsolidatedTopUps } from "@/lib/profit-topup-response";
 import { createHash } from 'node:crypto';
 import { after, type NextRequest } from 'next/server';
 import { withAdminAccess } from '@/lib/admin-access';
@@ -19,6 +20,7 @@ export const GET = withAdminAccess(async (request: NextRequest) => {
   } catch (error) { return Response.json({error:(error as Error).message},{status:400}); }
   const db = getSupabaseAdmin({fresh:true});
   const key = createHash('sha256').update(JSON.stringify(['consolidated-profit-v4',country,start,end,countryTimezone(country)])).digest('hex');
-  return cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end)),after,
+  const response = await cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end)),after,
     (fresh,previous)=>retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null) as unknown as Record<string,unknown>);
+  return withConsolidatedTopUps(response);
 }, 'administrator');

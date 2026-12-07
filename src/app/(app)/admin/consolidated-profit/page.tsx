@@ -1,4 +1,5 @@
 'use client';
+import TopUpBreakdownButton from '@/components/admin/TopUpBreakdownButton';
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader} from "@/components/admin/DraggableProfitTable";
 
 import Link from 'next/link';
@@ -8,7 +9,7 @@ import { availableBalance, countryDate, countryWindow, type Country, type Metric
 import { trackingDate } from '@/lib/tracking-dashboard';
 const columns: {key:Metric;label:string}[] = [
   {key:'received',label:'Received'},{key:'refund',label:'Refund'},{key:'revenue',label:'Revenue'},
-  {key:'adsUsd',label:'Ads (USD)'},{key:'adsInr',label:'Ads (INR)'},{key:'gst',label:'GST'},
+  {key:'adsUsd',label:'Ads (USD)'},{key:'adsInr',label:'Ads (INR)'},{key:'gst',label:'GST'},{key:'topUpCharge',label:'Top-up charge'},
   {key:'balance',label:'Account Balance'},{key:'profit',label:'Profit'},{key:'margin',label:'Profit %'},
   {key:'roas',label:'ROAS'},{key:'bundles',label:'Bundle Purchases'},{key:'orders',label:'Orders'},
 ];
@@ -17,7 +18,7 @@ const timestamp = (at:string) => new Date(at).toLocaleString('en-IN',{timeZone:'
 const metricColor = (value:number|null,key:Metric) => {
   if(value===null)return 'text-white/35';
   if(['received','revenue','profit','margin'].includes(key))return value<0?'text-red-400':'text-green-400';
-  if(key==='refund'||key==='adsInr')return 'text-red-400';
+  if(key==='refund'||key==='adsInr'||key==='topUpCharge')return 'text-red-400';
   if(key==='adsUsd')return 'text-red-400/70';
   if(key==='gst')return 'text-amber-400';
   if(key==='roas')return value>=1?'text-green-400':value>0?'text-amber-400':'text-white/35';
@@ -71,7 +72,7 @@ export default function ConsolidatedProfitPage() {
     const retained=row.contributions.some(p=>p.retainedAt)&&['adsUsd','adsInr','gst','profit','margin','roas'].includes(key);
     return <td key={key} className="whitespace-nowrap px-4 py-4 text-right tabular-nums"><div className="flex items-center justify-end gap-2">
       <span className={metricColor(amount,key)}>{format(amount,key)}{retained&&<span title="Includes last verified spend" className="ml-1 text-amber-300">*</span>}</span>
-      <button aria-label={`${dateLabel(row.date)} ${columns.find(c=>c.key===key)?.label} breakdown`} onClick={()=>setSelected({row,key})} className="rounded p-1 text-white/40 hover:bg-white/10 hover:text-cyan-300 focus-visible:outline focus-visible:outline-cyan-300"><Info size={14}/></button>
+      {key === "topUpCharge" ? <TopUpBreakdownButton date={row.date} entries={row.topUps || []} note={row.topUpNote} /> : <button aria-label={`${dateLabel(row.date)} ${columns.find(c=>c.key===key)?.label} breakdown`} onClick={()=>setSelected({row,key})} className="rounded p-1 text-white/40 hover:bg-white/10 hover:text-cyan-300 focus-visible:outline focus-visible:outline-cyan-300"><Info size={14}/></button>}
     </div></td>;
   };
   return <main className="min-h-screen bg-[#0A0F1C] px-4 py-8 text-white md:px-8">
