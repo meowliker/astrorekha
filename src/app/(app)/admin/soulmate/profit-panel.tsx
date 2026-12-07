@@ -1,4 +1,5 @@
 "use client";
+import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
 import TopUpBreakdownButton from "@/components/admin/TopUpBreakdownButton";
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader} from "@/components/admin/DraggableProfitTable";
 
@@ -183,6 +184,7 @@ export function SoulmateProfitPanel() {
         <tbody>{loading ? <ProfitColumnRow><td colSpan={columns.length} className="py-16 text-center text-white/50">Loading Soulmate sales…</td></ProfitColumnRow> : error ? null : accountVisible.length ? accountVisible.map((row) => <ProfitColumnRow key={row.date} className="border-b border-white/10 odd:bg-white/[0.025] hover:bg-white/[0.045]">
           {columns.map(({ key }) => <td key={key} title={key === "gst" ? `Sales GST: ${money(row.salesGst)} · Ad GST: ${money(row.adGst)}` : undefined} className={`whitespace-nowrap px-4 py-4 ${key === "date" || key === "day" ? "text-left" : "text-right"} ${(key === "received" && row.received > 0) || (key === "profit" && (row.profit ?? 0) >= 0) ? "text-emerald-400" : ["refund", "adsInr", "adsUsd", "topUpCharge"].includes(key) || (key === "profit" && (row.profit ?? 0) < 0) ? "text-red-300" : key === "gst" ? "text-amber-400" : profitPanelValue(row, key) === null ? "text-white/30" : "text-white/75"}`}>
             {key === "date" ? <>{formatDate(row.date, { day: "numeric", month: "short", year: "numeric" })}<span className="mt-1 block text-xs text-white/40">{row.stale ? " · Recalculate" : ""}</span><GoogleProfitSavedNote at={row.retainedAt} /></> : key === "day" ? formatDate(row.date, { weekday: "short" }) : key === "margin" ? row.profit === null || row.revenue === null ? "—" : `${Number(profitPanelValue(row, key)).toFixed(2)}%` : (key === "orders" || key === "bundles") ? profitPanelValue(row, key) ?? "—" : key === "roas" ? row.roas === null ? "—" : `${row.roas.toFixed(2)}×` : money(profitPanelValue(row, key) as number | null, key === "adsUsd" || key === "balance" ? "USD" : "INR")}
+            {key === "platformFee" && <PlatformFeeDetail date={row.date} knownMinor={row.knownPlatformFee} commissionMinor={row.fastrrCommission} note={row.platformFeeNote} currency={"INR"}/>}
             {key === "topUpCharge" && <TopUpBreakdownButton date={row.date} entries={row.topUps || []} note={row.topUpNote} />}
           </td>)}
         </ProfitColumnRow>) : <ProfitColumnRow><td colSpan={columns.length} className="py-16 text-center text-white/50">No saved days match these filters. Use Refresh or Backfill to populate missing dates.</td></ProfitColumnRow>}</tbody>

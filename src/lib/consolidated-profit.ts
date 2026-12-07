@@ -5,7 +5,7 @@ export const countryMode = (country: Country) => country === 'india' ? 'calendar
 export const countryTimezone = (country: Country) => country === 'india' ? 'Asia/Kolkata' : 'America/New_York';
 export const countryDate = (date: Date, country: Country) => new Intl.DateTimeFormat('en-CA', {timeZone:countryTimezone(country),year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 export const countryWindow = (country: Country) => country === 'india' ? '12:00 AM–11:59 PM IST' : '12:00 AM–11:59 PM New York time';
-export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gst', 'topUpCharge', 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders'] as const;
+export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gst', 'topUpCharge', 'platformFee', 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders'] as const;
 export type Metric = typeof metrics[number];
 export type Values = Record<Metric, number | null>;
 export type AccountSpend = { id: string; name: string; adsUsd: number | null; adsInr: number | null };
@@ -30,10 +30,10 @@ export function totalAccountSpend(parts: Contribution[]): AccountSpend[] {
   });
 }
 export function financialValues(input: Partial<Values>, currency: 'INR' | 'USD'): Values {
-  const values = Object.fromEntries(metrics.map(key => [key, input[key] ?? (key === "topUpCharge" && input[key] === undefined ? 0 : null)])) as Values;
+  const values = Object.fromEntries(metrics.map(key => [key, input[key] ?? (["topUpCharge","platformFee"].includes(key) && input[key] === undefined ? 0 : null)])) as Values;
   values.revenue = values.received === null || values.refund === null ? null : roundMoney(values.received - values.refund);
   const spend = currency === 'USD' ? values.adsUsd : values.adsInr;
-  values.profit = values.revenue === null || spend === null || values.gst === null || values.topUpCharge === null ? null : roundMoney(values.revenue - spend - values.gst - values.topUpCharge);
+  values.profit = values.revenue === null || spend === null || values.gst === null || values.topUpCharge === null || values.platformFee === null ? null : roundMoney(values.revenue - spend - values.gst - values.topUpCharge - values.platformFee);
   values.margin = values.profit === null || !values.revenue ? null : values.profit / values.revenue * 100;
   values.roas = values.revenue === null || spend === null || spend <= 0 ? null : values.revenue / spend;
   return values;
@@ -47,7 +47,7 @@ export function combineRow(date: string, contributions: Contribution[], balances
     if (!previous || balance.capturedAt > previous.capturedAt) unique.set(balance.id, balance);
     else if (balance.capturedAt === previous.capturedAt && balance.value !== previous.value) unique.set(balance.id, { ...balance, value: null, note: 'Conflicting snapshots.' });
   }
-  const values = financialValues(Object.fromEntries(metrics.map(key => [key, sumKnown(contributions.map(part => part.values[key]))])), currency);
+  const values = financialValues(Object.fromEntries(metrics.map(key => [key, sumKnown(contributions.map(part => key === "platformFee" && part.values[key] === undefined ? 0 : part.values[key]))])), currency);
   values.balance = availableBalance([...unique.values()]);
   return { date, values, contributions, balances: [...unique.values()] };
 }
@@ -56,7 +56,7 @@ export function totalRows(rows: ConsolidatedRow[], currency: 'INR' | 'USD'): Con
   const contributions = keys.map(key => {
     const parts = rows.flatMap(row => row.contributions.filter(part => part.key === key));
     return { ...parts[0], accounts:totalAccountSpend(parts), approximate: parts.some(p => p.approximate), retainedAt: parts.find(p => p.retainedAt)?.retainedAt,
-      values: financialValues(Object.fromEntries(metrics.map(metric => [metric, sumKnown(parts.map(part => part.values[metric]))])), currency) };
+      values: financialValues(Object.fromEntries(metrics.map(metric => [metric, sumKnown(parts.map(part => metric === "platformFee" && part.values[metric] === undefined ? 0 : part.values[metric]))])), currency) };
   });
   // Show the final selected day's snapshot; daily balances must never be added together.
   return combineRow('Total', contributions, rows.at(-1)?.balances || [], currency);

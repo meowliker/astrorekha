@@ -42,7 +42,7 @@ test('non-finite data is unavailable and no revenue produces a finite margin', (
 test('regional columns follow requested order with source-specific tax and currency fields', () => {
  for (const usd of [false, true]) {
   const keys = profitPanelColumns(usd).map(c => c.key);
-  assert.deepEqual(keys, ['date', 'day', 'received', 'refund', 'revenue', ...(usd ? [] : ['adsUsd']), 'adsInr', 'gst', 'topUpCharge', 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders']);
+  assert.deepEqual(keys, ['date', 'day', 'received', 'refund', 'revenue', ...(usd ? [] : ['adsUsd']), 'adsInr', 'gst', 'topUpCharge', ...(!usd ? ['platformFee'] : []), 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders']);
  }
 });
 

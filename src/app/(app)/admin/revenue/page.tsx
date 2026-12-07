@@ -1,4 +1,5 @@
 "use client";
+import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
 import TopUpBreakdownButton from "@/components/admin/TopUpBreakdownButton";
 import type { TopUpBreakdownEntry } from "@/lib/profit-fees";
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader,ProfitColumnGroup} from "@/components/admin/DraggableProfitTable";
@@ -62,6 +63,10 @@ type ProfitSheetDayMode = "business_1130_ist" | "calendar_ist";
 
 // Profit Sheet row interface
 interface ProfitSheetRow {
+  platformFee?: number | null;
+  knownPlatformFee?: number;
+  fastrrCommission?: number;
+  platformFeeNote?: string;
   topUpCharge?: number | null;
   topUps?: TopUpBreakdownEntry[];
   topUpNote?: string;
@@ -1676,6 +1681,7 @@ type ProfitSheetSortKey =
   | "gst"
   | "adsCostUSD"
   | "adsCostINR"
+  | "platformFee"
   | "topUpCharge"
   | "netRevenue"
   | "profitPercent"
@@ -1736,7 +1742,7 @@ function ProfitSheetTab({
   const adSource = useAdSource();
   const costsUnavailable = data.some(row => row.spendUnavailable);
   const profitUnavailable = costsUnavailable || data.some(row=>row.profitUnavailable);
-  const adjustedProfitUnavailable = profitUnavailable || data.some(row => row.topUpCharge === null);
+  const adjustedProfitUnavailable = profitUnavailable || data.some(row => row.topUpCharge === null || row.platformFee === null);
   const actionableError = error?.split(GOOGLE_SPLIT_HOUR_NOTICE).join("").trim();
   const formatCurrency = (value: number) => {
     if (value == null || !Number.isFinite(value)) return "—";
@@ -2262,6 +2268,7 @@ function ProfitSheetTab({
 
     return {
       ...totals,
+      platformFee: rows.some(row => row.platformFee == null) ? null : rows.reduce((sum, row) => sum + row.platformFee!, 0),
       topUpCharge: rows.some(row => row.topUpCharge == null) ? null : rows.reduce((sum, row) => sum + row.topUpCharge!, 0),
       financialBounds: sumProfitFinancialBounds(rows),
       roas: totals.adsCostINR > 0 ? totals.bundleRevenue / totals.adsCostINR : 0,
@@ -2291,10 +2298,10 @@ function ProfitSheetTab({
     ? selectedDates.some((date) => date >= gstChangeDate)
     : endDate >= gstChangeDate;
   const showCombinedTotals = hasLegacyDateSelection && hasCurrentDateSelection;
-  const profitColumnIds = ["date","day","grossRevenue","refundAmount","revenue","adsCostUSD","adsCostINR","gst","topUpCharge","balance","netRevenue","profitPercent","roas","bundlePurchases","transactionCount"];
-  const profitTableColumnWidths = [96, 72, 120, 105, 120, 105, 135, 135, 145, 120, 90, 80, 125, 85];
+  const profitColumnIds = ["date","day","grossRevenue","refundAmount","revenue","adsCostUSD","adsCostINR","gst","topUpCharge","platformFee","balance","netRevenue","profitPercent","roas","bundlePurchases","transactionCount"];
+  const profitTableColumnWidths = [96, 72, 120, 105, 120, 105, 135, 135, 145, 145, 120, 90, 80, 125, 85];
   const getProfitTableColumnWidths = (showAccountBalance: boolean) => showAccountBalance
-    ? [...profitTableColumnWidths.slice(0, 9), 150, ...profitTableColumnWidths.slice(9)]
+    ? [...profitTableColumnWidths.slice(0, 10), 150, ...profitTableColumnWidths.slice(10)]
     : profitTableColumnWidths;
   const renderProfitTableColumns = (showAccountBalance: boolean) => (
     <ProfitColumnGroup>
@@ -2359,6 +2366,7 @@ function ProfitSheetTab({
               <SortableHeader sortKey="adsCostINR">Ads (INR)</SortableHeader>
               <SortableHeader sortKey="gst">GST ({gstLabel})</SortableHeader>
               <SortableHeader sortKey="topUpCharge">Top-up charge</SortableHeader>
+              <SortableHeader sortKey="platformFee">Platform fee</SortableHeader>
               {showAccountBalance && (
                 <ProfitColumnHeader columnId="balance" className="px-4 py-3 text-right text-xs font-semibold text-white/70">Account Balance</ProfitColumnHeader>
               )}
@@ -2372,7 +2380,7 @@ function ProfitSheetTab({
           <tbody>
             {rows.length === 0 ? (
               <ProfitColumnRow>
-                <td colSpan={showAccountBalance ? 15 : 14} className="py-8 text-center text-white/40">
+                <td colSpan={showAccountBalance ? 16 : 15} className="py-8 text-center text-white/40">
                   No data in this table for the selected dates and filters
                 </td>
               </ProfitColumnRow>
@@ -2403,9 +2411,10 @@ function ProfitSheetTab({
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right text-sm text-red-300"><div className="flex items-center justify-end gap-1">{financialAmount(row.topUpCharge ?? null, undefined)}<TopUpBreakdownButton date={row.date} entries={row.topUps || []} note={row.topUpNote} /></div></td>
+                    <td className="px-4 py-3 text-right text-sm text-red-300"><div className="flex items-center justify-end gap-1">{financialAmount(row.platformFee ?? null, undefined)}<PlatformFeeDetail date={row.date} knownMinor={Math.round((row.knownPlatformFee || 0)*100)} commissionMinor={row.fastrrCommission} note={row.platformFeeNote}/></div></td>
                     {showAccountBalance && renderBalanceCell(row.accountBalance)}
                     <td className={`px-4 py-3 text-right text-sm font-medium ${row.netRevenue >= 0 ? "text-green-400" : "text-red-400"}`}>{financialAmount(row.netRevenue, row.financialBounds?.netRevenue)}</td>
-                    <td className={`px-4 py-3 text-right text-sm font-medium ${(row.profitPercent || 0) >= 0 ? "text-green-400" : "text-red-400"}`}>{(row.spendUnavailable || row.profitUnavailable || row.topUpCharge === null) ? "—" : `${(row.profitPercent || 0).toFixed(2)}%`}</td>
+                    <td className={`px-4 py-3 text-right text-sm font-medium ${(row.profitPercent || 0) >= 0 ? "text-green-400" : "text-red-400"}`}>{(row.spendUnavailable || row.profitUnavailable || row.topUpCharge === null || row.platformFee === null) ? "—" : `${(row.profitPercent || 0).toFixed(2)}%`}</td>
                     <td className={`px-4 py-3 text-right text-sm font-medium ${row.roas >= 1 ? "text-green-400" : row.roas > 0 ? "text-amber-400" : "text-white/30"}`}>{row.roas > 0 ? row.roas.toFixed(2) : "-"}</td>
                     <td className="px-4 py-3 text-right text-sm text-white/80">{row.bundlePurchases}</td>
                     <td className="px-4 py-3 text-right text-sm text-white/60">{row.transactionCount}</td>
@@ -2421,6 +2430,7 @@ function ProfitSheetTab({
               <td className="px-4 py-3 text-right text-sm text-red-400">{financialAmount(costsUnavailable ? null : tableTotals.adsCostINR, tableTotals.financialBounds?.adsCostINR)}</td>
               <td className="px-4 py-3 text-right text-sm text-amber-400">{financialAmount(profitUnavailable ? null : tableTotals.gst, tableTotals.financialBounds?.gst)}</td>
               <td className="px-4 py-3 text-right text-sm text-red-300">{financialAmount(tableTotals.topUpCharge, undefined)}</td>
+              <td className="px-4 py-3 text-right text-sm text-red-300">{financialAmount(tableTotals.platformFee, undefined)}</td>
               {showAccountBalance && renderBalanceTotalCell()}
               <td className={`px-4 py-3 text-right text-sm ${tableTotals.netRevenue >= 0 ? "text-green-400" : "text-red-400"}`}>{financialAmount(adjustedProfitUnavailable ? null : tableTotals.netRevenue, adjustedProfitUnavailable ? undefined : tableTotals.financialBounds?.netRevenue)}</td>
               <td className={`px-4 py-3 text-right text-sm ${tableTotals.profitPercent >= 0 ? "text-green-400" : "text-red-400"}`}>{adjustedProfitUnavailable ? "—" : `${tableTotals.profitPercent.toFixed(2)}%`}</td>
@@ -2438,6 +2448,7 @@ function ProfitSheetTab({
                 <td className="px-4 py-3 text-right text-sm text-red-400">{financialAmount(costsUnavailable ? null : overallTotals.adsCostINR, overallTotals.financialBounds?.adsCostINR)}</td>
                 <td className="px-4 py-3 text-right text-sm text-amber-400">{financialAmount(profitUnavailable ? null : overallTotals.gst, overallTotals.financialBounds?.gst)}</td>
                 <td className="px-4 py-3 text-right text-sm text-red-300">{financialAmount(overallTotals.topUpCharge, undefined)}</td>
+              <td className="px-4 py-3 text-right text-sm text-red-300">{financialAmount(overallTotals.platformFee, undefined)}</td>
                 {showAccountBalance && renderBalanceTotalCell()}
                 <td className={`px-4 py-3 text-right text-sm ${overallTotals.netRevenue >= 0 ? "text-green-400" : "text-red-400"}`}>{financialAmount(adjustedProfitUnavailable ? null : overallTotals.netRevenue, adjustedProfitUnavailable ? undefined : overallTotals.financialBounds?.netRevenue)}</td>
                 <td className={`px-4 py-3 text-right text-sm ${overallTotals.profitPercent >= 0 ? "text-green-400" : "text-red-400"}`}>{adjustedProfitUnavailable ? "—" : `${overallTotals.profitPercent.toFixed(2)}%`}</td>

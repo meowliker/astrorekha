@@ -1,3 +1,4 @@
+import { withPlatformFees } from "@/lib/platform-fee-response";
 import { withTopUpCharges } from "@/lib/profit-topup-response";
 import { refreshRegionalProfit } from "@/lib/profit-refresh-jobs";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
@@ -68,5 +69,5 @@ async function handlePOST(request: NextRequest) {
   } catch (e) { return json({ error: e instanceof Error ? e.message : "Unable to refresh. Saved figures have been kept." }, 503); }
 }
 
-export const GET=withAdminAccess(async request => withTopUpCharges(request, await handleGET(request), "soulmate"));
+export const GET=withAdminAccess(async request => withPlatformFees(request, await withTopUpCharges(request, await handleGET(request), "soulmate"), "soulmate"));
 export const POST=withAdminAccess(handlePOST);

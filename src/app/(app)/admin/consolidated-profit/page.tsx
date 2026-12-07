@@ -7,9 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Info, RefreshCw, X } from 'lucide-react';
 import { availableBalance, countryDate, countryWindow, type Country, type Metric, type ConsolidatedReport, type ConsolidatedRow } from '@/lib/consolidated-profit';
 import { trackingDate } from '@/lib/tracking-dashboard';
-const columns: {key:Metric;label:string}[] = [
+const allColumns: {key:Metric;label:string}[] = [
   {key:'received',label:'Received'},{key:'refund',label:'Refund'},{key:'revenue',label:'Revenue'},
-  {key:'adsUsd',label:'Ads (USD)'},{key:'adsInr',label:'Ads (INR)'},{key:'gst',label:'GST'},{key:'topUpCharge',label:'Top-up charge'},
+  {key:'adsUsd',label:'Ads (USD)'},{key:'adsInr',label:'Ads (INR)'},{key:'gst',label:'GST'},{key:'topUpCharge',label:'Top-up charge'},{key:'platformFee',label:'Platform fee'},
   {key:'balance',label:'Account Balance'},{key:'profit',label:'Profit'},{key:'margin',label:'Profit %'},
   {key:'roas',label:'ROAS'},{key:'bundles',label:'Bundle Purchases'},{key:'orders',label:'Orders'},
 ];
@@ -27,6 +27,7 @@ const metricColor = (value:number|null,key:Metric) => {
 type Loaded = ConsolidatedReport & {refreshing?:boolean;preparing?:boolean;syncWarning?:string};
 export default function ConsolidatedProfitPage() {
   const [country,setCountry] = useState<Country>('india');
+  const columns = allColumns.filter(column => country === 'india' || column.key !== 'platformFee');
   const today = countryDate(new Date(),country);
   const [start,setStart] = useState(()=>trackingDate(new Date(),'calendar_ist').slice(0,7)+'-01');
   const [end,setEnd] = useState(()=>trackingDate(new Date(),'calendar_ist'));
