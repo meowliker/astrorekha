@@ -45,7 +45,8 @@ function fixture(options = {}) {
         gte() { return query; }, lte() { return query; }, lt() { return query; }, order() { return query; },
         range(start, end) { bounds = [start, end]; return query; },
         upsert(rows) {
-          if (table === 'profit_sheet_calendar' || table === 'profit_sheet') storedRows.push(...rows);
+          assert.notEqual(table,"payments","Profit refresh must not write payments");
+          if (table === 'profit_sheet_calendar' || table === 'profit_sheet') for(const row of rows){const at=storedRows.findIndex(x=>x.date===row.date);if(at<0)storedRows.push(row);else storedRows[at]=row;}
           return { error: null };
         },
         then(resolve) { resolve({ data: table === 'payments' ? Array.isArray(filters.gateway)
@@ -78,9 +79,10 @@ function fixture(options = {}) {
       : [{ date_start: '2026-09-07', spend: String(options.dailyByAccount?.[id] ?? (id === 'inr' ? 500 : 35)) }];
     return { ok: true, json: async () => ({ data: rows, ...(options.paginated && hourly ? { paging: { next: 'more' } } : {}) }) };
   };
-  const route = loadTS('src/app/api/admin/profit-sheet/route.ts', (name) => {
+  const route = loadTS('src/lib/normal-profit-report.ts', (name) => {
     // Workspace authorization is exercised separately by test-admin-access-gate.cjs.
     if (name === '@/lib/normal-meta-campaigns') return { scopeNormalMetaCredentials: async (_db, accounts) => { if(options.campaignFailure) throw Error('Taskmaster IND (1162666038376290): Meta denied ads_read permission.'); return accounts.map(a => ({...a,campaignIds:['111111']})); }, normalCampaignFilter: () => JSON.stringify([{field:'campaign.id',operator:'IN',value:['111111']}]) };
+    if (name === './profit-completion') return loadTS('src/lib/profit-completion.ts', require, {Date:FixedDate});
     if (name === '@/lib/google-profit-sheet') return {};
     if (name === '@/lib/profit-report-cache') return {cachedProfitReport: async (_db, _key, load) => load(), profitReportCacheKey: () => 'fixture', invalidateProfitReports: async () => {}};
     if (name === '@/lib/admin-access') return { withAdminAccess: handler => handler };
@@ -318,19 +320,19 @@ test('Pine Labs verified revenue and refunds use the same day boundaries and she
 
 // Google reporting overlays must never rewrite the saved Meta ledger or duplicate spend.
 test('Google costs overlay combined profit exactly once, without writes', async () => {
- const saved={date:'2026-09-07',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1,bundle_revenue:1000,transaction_count:1};
+ const saved={date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1,bundle_revenue:1000,transaction_count:1};
  const f=fixture({savedRows:[saved],googleCost:200});
  const query='token=test&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100';
  for(let i=0;i<2;i++){const {status,body}=await f.get(query);assert.equal(status,200);assert.equal(body.rows[0].adsCostINR,300);assert.equal(body.rows[0].adsCostUSD,3);assert.equal(body.rows[0].netRevenue,650);}
  assert.equal(f.storedRows.length,1);assert.equal(f.storedRows[0].ads_cost_inr,100);
 });
 test('missing Google costs preserve sales and withhold combined profit',async()=>{
- const f=fixture({savedRows:[{date:'2026-09-07',revenue:1000,ads_cost_inr:100}],googleError:true});
+ const f=fixture({savedRows:[{date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',revenue:1000,ads_cost_inr:100}],googleError:true});
  const {status,body}=await f.get('token=test&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
  assert.equal(status,200);assert.equal(body.rows[0].revenue,1000);assert.equal(body.rows[0].adsCostINR,null);assert.equal(body.rows[0].netRevenue,null);assert.equal(body.totals.roas,null);assert.equal(f.storedRows.length,1);
 });
 test('Google-only profit uses source sales and Google spend, excluding saved Meta spend',async()=>{
- const f=fixture({savedRows:[{date:'2026-09-07',revenue:9000,ads_cost_inr:500}],googleCost:200,finance:[{date:'2026-09-07',received:100000,refund:0,bundleReceived:100000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}]});
+ const f=fixture({savedRows:[{date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',revenue:9000,ads_cost_inr:500}],googleCost:200,finance:[{date:'2026-09-07',received:100000,refund:0,bundleReceived:100000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}]});
  const {status,body}=await f.get('token=test&adSource=google&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
  assert.equal(status,200);assert.equal(body.rows[0].revenue,1000);assert.equal(body.rows[0].adsCostINR,200);assert.equal(body.rows[0].netRevenue,750);assert.equal(body.rows[0].roas,5);assert.equal(f.requests.length,0);assert.equal(f.storedRows.length,1);
 });
@@ -344,7 +346,7 @@ test('Meta selected-range refresh updates the canonical ledger before projecting
 });
 
 test('split-hour Google ranges preserve exact sales and add Meta spend only once',async()=>{
- const saved={date:'2026-09-07',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1};
+ const saved={date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1};
  const googleBounds={total:{min:200,max:250},indian:{min:0,max:0}};
  const f=fixture({savedRows:[saved],googleError:true,googleBounds});
  const {status,body}=await f.get('token=test&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
@@ -362,7 +364,7 @@ for (const dayMode of ['calendar_ist','business_1130_ist']) {
   for (const source of ['all','meta']) {
     for (const cached of [false,true]) {
       test(`Meta access failure preserves saved figures and missing-day revenue: ${dayMode}/${source}/${cached?'automatic':'manual'}`, async()=>{
-        const saved={date:'2026-09-07',day:'Mon',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1,bundle_revenue:1000,transaction_count:1};
+        const saved={date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',day:'Mon',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1,bundle_revenue:1000,transaction_count:1};
         const finance=[{date:'2026-09-06',received:50000,refund:1000,bundleReceived:50000,bundleRefund:1000,orders:2,refunds:1,bundleOrders:2},
           {date:'2026-09-07',received:100000,refund:0,bundleReceived:100000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}];
         const f=fixture({savedRows:[saved],finance,campaignFailure:true,dayMode,cached});
@@ -387,3 +389,16 @@ for (const dayMode of ['calendar_ist','business_1130_ist']) {
     }
   }
 }
+for(const dayMode of ['business_1130_ist','calendar_ist'])test('closed partial '+dayMode+' snapshots never display zero as verified spend when recovery fails',async()=>{
+ const saved={date:'2026-09-07',synced_at:'2026-09-07T06:00:34Z',source:'meta_balance_snapshot',day:'Mon',revenue:0,ads_cost_inr:0,ads_cost_usd:0};
+ const f=fixture({savedRows:[saved],now:'2026-09-10T09:00Z',dayMode,cached:true,campaignFailure:true,finance:[{date:'2026-09-07',received:10000,refund:0,orders:1,refunds:0,bundleReceived:10000,bundleRefund:0,bundleOrders:1}]});
+ const r=await f.get(`token=test&adSource=meta&startDate=2026-09-07&endDate=2026-09-07&dayMode=${dayMode}&exchangeRate=100`);
+ assert.equal(r.status,200);assert.equal(r.body.rows[0].adsCostINR,null);assert.equal(r.body.rows[0].netRevenue,null);assert.equal(r.body.rows[0].revenue,100);assert.match(r.body.syncWarning,/sync|access|permission/i);assert.deepEqual(f.storedRows,[saved]);
+});
+for(const dayMode of ['business_1130_ist','calendar_ist'])test('automatic refresh repairs existing old partial '+dayMode+' row once without duplicating it or writing payments',async()=>{
+ const saved={date:'2026-09-07',synced_at:'2026-09-07T06:00:34Z',source:'meta_balance_snapshot',day:'Mon',revenue:0,ads_cost_inr:0,ads_cost_usd:0};
+ const f=fixture({savedRows:[saved],now:'2026-09-10T09:00Z',dayMode,cached:true,accounts:defaultAccounts.slice(0,2),payuTransactions:[{txnid:'pay_verified',status:'success',amount:'100',addedon:'2026-09-07 15:00:00',udf2:'bundle'}]});
+ const q=`token=test&startDate=2026-09-07&endDate=2026-09-07&dayMode=${dayMode}&exchangeRate=100`;
+ const first=await f.get(q);assert.equal(first.status,200);assert.ok(first.body.rows[0].adsCostINR>0);assert.equal(first.body.rows[0].revenue,100);assert.equal(f.storedRows.length,1);
+ const calls=f.requests.length;const second=await f.get(q);assert.equal(second.status,200);assert.equal(second.body.rows[0].adsCostINR,first.body.rows[0].adsCostINR);assert.equal(f.storedRows.length,1);assert.equal(f.requests.length,calls);
+});

@@ -1,3 +1,4 @@
+import { incompleteProfitSnapshot } from "./profit-completion";
 import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPayUTransactions, getPayUEventFingerprint } from "./payu-api";
@@ -15,10 +16,10 @@ export async function readSoulmateProfitLedger(db: SupabaseClient, start: string
   ]);
   if (saved.error) throw new Error("Unable to read saved Soulmate profit rows.");
   const rows: SoulmateProfitRow[] = (saved.data || []).map((row) => {
-    const stale = row.config_revision !== settings.revision || row.data.adScope !== "selected_campaigns_v1";
+    const stale = incompleteProfitSnapshot({date:row.date,synced_at:row.data.observedAt || row.synced_at},"business_1130_ist") || row.config_revision !== settings.revision || row.data.adScope !== "selected_campaigns_v1";
     // Old account-wide numbers must not appear as campaign-only costs/profit.
     return { ...row.data, ...(stale ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
-      balance: null, balanceCapturedAt: null, syncedAt: row.synced_at, stale };
+      balance: null, balanceCapturedAt: null, syncedAt: row.data.observedAt || row.synced_at, stale };
   });
   const dates = new Set(rows.map((row) => row.date));
   const missing: string[] = [];
@@ -98,7 +99,7 @@ export async function syncSoulmateProfitLedger(db: SupabaseClient, start: string
       const adsInr = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsInr, 0) : null;
       const adGst = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adGst, 0) : null;
       return { ...row, refund, salesGst, revenue, adsUsd, adsInr, adGst, balance: null, accounts, exchangeRate: rate,
-        adScope: "selected_campaigns_v1", balanceCapturedAt: null,
+        observedAt: new Date(now).toISOString(), adScope: "selected_campaigns_v1", balanceCapturedAt: null,
         profit: adsInr === null || adGst === null ? null : revenue - salesGst - adsInr - adGst,
         roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null };
     });

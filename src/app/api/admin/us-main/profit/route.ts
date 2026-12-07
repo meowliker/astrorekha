@@ -1,3 +1,4 @@
+import { refreshRegionalProfit } from "@/lib/profit-refresh-jobs";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
 import { readGoogleSpend, googleSpendForDay } from "@/lib/google-ads-reporting";
 import { parseAdSource } from "@/lib/admin-acquisition";
@@ -20,7 +21,8 @@ async function handleGET(request: NextRequest) {
   const end = request.nextUrl.searchParams.get("end") || profitDay(Date.now());
   if (!validProfitDate(start) || !validProfitDate(end) || start < US_MAIN_PROFIT_START || end > profitDay(Date.now()) || end < start || Date.parse(end) - Date.parse(start) >= 366 * DAY_MS) return json({ error: "Choose valid dates from 12 November 2026, up to 366 days at a time." }, 400);
   try {
-    const result = await readSoulmateProfitLedger(db, start, end);
+    const recovery = await refreshRegionalProfit(db,"us-main",start,end,1);
+    const result = {...await readSoulmateProfitLedger(db, start, end),syncWarning:recovery.failed.map(f=>f.error).join(" ")||null};
     const adSource = parseAdSource(request.nextUrl.searchParams);
     const google = adSource === "meta" ? null : await readGoogleSpend("us-main", start, end, "business_1130_ist", Number(result.exchangeRate));
     const finance = await readAdSourceFinance(db, "us-main", adSource, start, end);

@@ -1,3 +1,4 @@
+import { incompleteProfitSnapshot } from "./profit-completion";
 import { getMetaAccountWindowForRequest } from "./meta-ad-accounts";
 import { profitAdScope } from "./meta-ad-scope";
 import { randomUUID } from "crypto";
@@ -17,11 +18,11 @@ export async function readSoulmateProfitLedger(db: SupabaseClient, start: string
   if (saved.error) throw new Error("Unable to read saved US AstroRekha profit rows.");
   const rows: SoulmateProfitRow[] = (saved.data || []).map((row) => {
     const covered = settings.accounts.some(account => getMetaAccountWindowForRequest(account, row.date, row.date));
-    const stale = row.config_revision !== settings.revision || row.data.adScope !== profitAdScope(settings.accounts);
+    const stale = incompleteProfitSnapshot({date:row.date,synced_at:row.data.observedAt || row.synced_at},"business_1130_ist") || row.config_revision !== settings.revision || row.data.adScope !== profitAdScope(settings.accounts);
     // Old account-wide numbers must not appear as campaign-only costs/profit.
     return { ...row.data, ...((stale || !covered) ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
       spendUnavailableReason: covered ? undefined : "No configured Meta ad account covers this reporting day.",
-      balance: null, balanceCapturedAt: null, syncedAt: row.synced_at, stale };
+      balance: null, balanceCapturedAt: null, syncedAt: row.data.observedAt || row.synced_at, stale };
   });
   const dates = new Set(rows.map((row) => row.date));
   const missing: string[] = [];
@@ -93,7 +94,7 @@ export async function syncSoulmateProfitLedger(db: SupabaseClient, start: string
       const adGst = covered ? accounts.reduce((sum, a) => sum + a.adGst, 0) : null;
       return { ...row, refund, salesGst, revenue, adsUsd, adsInr, adGst, balance: null, accounts, exchangeRate: rate,
         spendUnavailableReason: covered ? undefined : "No configured Meta ad account covers this reporting day.",
-        adScope: profitAdScope(settings.accounts), balanceCapturedAt: null,
+        observedAt: new Date(now).toISOString(), adScope: profitAdScope(settings.accounts), balanceCapturedAt: null,
         profit: adsInr === null || adGst === null ? null : revenue - salesGst - adsInr - adGst,
         roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null };
     });

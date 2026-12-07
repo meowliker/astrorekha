@@ -106,6 +106,22 @@
     {
       "path": "/api/cron/reconcile-shiprocket-payments",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/sync-normal-profit?dayMode=business_1130_ist",
+      "schedule": "40 * * * *"
+    },
+    {
+      "path": "/api/cron/sync-normal-profit?dayMode=calendar_ist",
+      "schedule": "45 * * * *"
+    },
+    {
+      "path": "/api/cron/sync-us-main-profit",
+      "schedule": "20 * * * *"
+    },
+    {
+      "path": "/api/cron/sync-us-soulmate-profit",
+      "schedule": "25 * * * *"
     }
   ]
 }
