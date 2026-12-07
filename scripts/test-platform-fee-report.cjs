@@ -72,6 +72,8 @@ test('consolidated report deducts each source fee once, retaining GST and cached
  assert.equal(result.rows[0].values.platformFee,89.06);
  assert.equal(result.total.values.platformFee,89.06);assert.deepEqual(result.total.topUps,body.total.topUps);assert.equal(result.total.topUpNote,body.total.topUpNote);
  assert.equal(result.rows[0].values.profit,Number((row.values.profit-89.06).toFixed(2)));
+ for(let i=0;i<parts.length;i++)assert.equal(result.rows[0].contributions[i].values.profit,Number((parts[i].values.profit-44.53).toFixed(2)));
+ assert.equal(result.rows[0].values.profit,result.rows[0].contributions.reduce((n,p)=>n+p.values.profit,0));
  assert.equal(result.rows[0].values.gst,row.values.gst);assert.equal(row.values.platformFee,0);
  const legacy=JSON.parse(JSON.stringify(row));delete legacy.contributions[0].values.platformFee;delete legacy.contributions[1].values.platformFee;
  assert.equal(combineRow(legacy.date,legacy.contributions,[],'USD').values.platformFee,0);

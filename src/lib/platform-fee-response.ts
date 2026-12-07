@@ -35,7 +35,7 @@ export async function withPlatformFees(request:NextRequest,response:Response,fun
 
 export async function withConsolidatedPlatformFees(response:Response) {
  if(!response.ok || response.status===202)return response;
- const {combineRow,totalRows}=await import('./consolidated-profit');
+ const {combineRow,totalRows,financialValues}=await import('./consolidated-profit');
  const report=await response.clone().json() as import('./consolidated-profit').ConsolidatedReport;
  if(!Array.isArray(report.rows) || report.country!=="india")return response;
  const dates=report.rows.map(r=>r.date);
@@ -53,7 +53,7 @@ export async function withConsolidatedPlatformFees(response:Response) {
   const contributions=row.contributions.map(part=>{
    const day=bySource.get(part.key)?.get(row.date);
    const covered=day && Math.round((part.values.received ?? -1)*100)===day.feeReceipts;
-   return {...part,values:{...part.values,platformFee:covered && day.platformFee!==null?day.platformFee/100:null},note:[part.note,day?.platformFeeNote].filter(Boolean).join(' ')};
+   return {...part,values:financialValues({...part.values,platformFee:covered && day.platformFee!==null?day.platformFee/100:null},report.currency),note:[part.note,day?.platformFeeNote].filter(Boolean).join(' ')};
   });
   return {...row,...combineRow(row.date,contributions,row.balances,report.currency)};
  });
