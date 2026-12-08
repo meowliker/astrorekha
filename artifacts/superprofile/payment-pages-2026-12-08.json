@@ -1,5 +1,5 @@
 {
-  "note": "Published page inventory. Not deployable SUPERPROFILE_OFFERS_JSON: provider item IDs and authenticated API validation remain required.",
+  "note": "All 79 published pages verified by public checkout and authenticated read-only API. Exact item mappings are in offers-2026-12-08.json. This verifies catalog configuration only, not live payment acceptance or activation.",
   "pages": [
     {
       "type": "upsell",
@@ -17,41 +17,48 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3bc8bcd7e00079e0f6a"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3bc8bcd7e00079e0f6b"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3bc8bcd7e00079e0f6c"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3bc8bcd7e00079e0f6d"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3bc8bcd7e00079e0f6e"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3bc8bcd7e00079e0f6f"
         }
       ],
       "pageId": "6b17e3bc8bcd7e00079e0f67",
       "url": "https://superprofile.bio/vp/6b17e3bc8bcd7e00079e0f67",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -68,36 +75,42 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e38eb12f1e000905fef0"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e38eb12f1e000905fef1"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e38eb12f1e000905fef2"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e38eb12f1e000905fef3"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e38eb12f1e000905fef4"
         }
       ],
       "pageId": "6b17e38eb12f1e000905feed",
       "url": "https://superprofile.bio/vp/6b17e38eb12f1e000905feed",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -114,36 +127,42 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3610efdf30007dfc391"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3610efdf30007dfc392"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3610efdf30007dfc393"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3610efdf30007dfc394"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3610efdf30007dfc395"
         }
       ],
       "pageId": "6b17e3610efdf30007dfc38e",
       "url": "https://superprofile.bio/vp/6b17e3610efdf30007dfc38e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -159,31 +178,36 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3390efdf30007dfb830"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3390efdf30007dfb831"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3390efdf30007dfb832"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e3390efdf30007dfb833"
         }
       ],
       "pageId": "6b17e3390efdf30007dfb82d",
       "url": "https://superprofile.bio/vp/6b17e3390efdf30007dfb82d",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -200,36 +224,42 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e30a8093130007858f70"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e30a8093130007858f71"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e30a8093130007858f72"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e30a8093130007858f73"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e30a8093130007858f74"
         }
       ],
       "pageId": "6b17e30a8093130007858f6d",
       "url": "https://superprofile.bio/vp/6b17e30a8093130007858f6d",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -245,31 +275,36 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2e180931300078582df"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2e180931300078582e0"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2e180931300078582e1"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2e180931300078582e2"
         }
       ],
       "pageId": "6b17e2e180931300078582dc",
       "url": "https://superprofile.bio/vp/6b17e2e180931300078582dc",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -285,31 +320,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2c08093130007857818"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2c08093130007857819"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2c0809313000785781a"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2c0809313000785781b"
         }
       ],
       "pageId": "6b17e2c08093130007857815",
       "url": "https://superprofile.bio/vp/6b17e2c08093130007857815",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -324,26 +364,30 @@
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2988bcd7e00079dc519"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2988bcd7e00079dc51a"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e2988bcd7e00079dc51b"
         }
       ],
       "pageId": "6b17e2988bcd7e00079dc516",
       "url": "https://superprofile.bio/vp/6b17e2988bcd7e00079dc516",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -360,36 +404,42 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e27a8bcd7e00079dbe93"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e27a8bcd7e00079dbe94"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e27a8bcd7e00079dbe95"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e27a8bcd7e00079dbe96"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e27a8bcd7e00079dbe97"
         }
       ],
       "pageId": "6b17e27a8bcd7e00079dbe90",
       "url": "https://superprofile.bio/vp/6b17e27a8bcd7e00079dbe90",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -405,31 +455,36 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e25296226300079a48f6"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e25296226300079a48f7"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e25296226300079a48f8"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e25296226300079a48f9"
         }
       ],
       "pageId": "6b17e25296226300079a48f3",
       "url": "https://superprofile.bio/vp/6b17e25296226300079a48f3",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -445,31 +500,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e22d09e2bb00078703b8"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e22d09e2bb00078703b9"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e22d09e2bb00078703ba"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e22d09e2bb00078703bb"
         }
       ],
       "pageId": "6b17e22d09e2bb00078703b5",
       "url": "https://superprofile.bio/vp/6b17e22d09e2bb00078703b5",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -484,26 +544,30 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e20cf2f764000797cdef"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e20cf2f764000797cdf0"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e20cf2f764000797cdf1"
         }
       ],
       "pageId": "6b17e20cf2f764000797cdec",
       "url": "https://superprofile.bio/vp/6b17e20cf2f764000797cdec",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -519,31 +583,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1f1f2f764000797c6d7"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1f1f2f764000797c6d8"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1f1f2f764000797c6d9"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1f1f2f764000797c6da"
         }
       ],
       "pageId": "6b17e1f1f2f764000797c6d4",
       "url": "https://superprofile.bio/vp/6b17e1f1f2f764000797c6d4",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -558,26 +627,30 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1cef2f764000797bcb9"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1cef2f764000797bcba"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1cef2f764000797bcbb"
         }
       ],
       "pageId": "6b17e1cef2f764000797bcb6",
       "url": "https://superprofile.bio/vp/6b17e1cef2f764000797bcb6",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -592,26 +665,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1b5f2f764000797b656"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1b5f2f764000797b657"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1b5f2f764000797b658"
         }
       ],
       "pageId": "6b17e1b5f2f764000797b653",
       "url": "https://superprofile.bio/vp/6b17e1b5f2f764000797b653",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -625,21 +702,24 @@
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1930efdf30007df596d"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e1930efdf30007df596e"
         }
       ],
       "pageId": "6b17e1930efdf30007df596a",
       "url": "https://superprofile.bio/vp/6b17e1930efdf30007df596a",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -656,36 +736,42 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e17b0efdf30007df5209"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e17b0efdf30007df520a"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e17b0efdf30007df520b"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e17b0efdf30007df520c"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e17b0efdf30007df520d"
         }
       ],
       "pageId": "6b17e17b0efdf30007df5206",
       "url": "https://superprofile.bio/vp/6b17e17b0efdf30007df5206",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -701,31 +787,36 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e154f2f7640007979966"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e154f2f7640007979967"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e154f2f7640007979968"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e154f2f7640007979969"
         }
       ],
       "pageId": "6b17e154f2f7640007979963",
       "url": "https://superprofile.bio/vp/6b17e154f2f7640007979963",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -741,31 +832,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e132f2f764000797907b"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e132f2f764000797907c"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e132f2f764000797907d"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e132f2f764000797907e"
         }
       ],
       "pageId": "6b17e132f2f7640007979078",
       "url": "https://superprofile.bio/vp/6b17e132f2f7640007979078",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -780,26 +876,30 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e10ff2f76400079785b7"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e10ff2f76400079785b8"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e10ff2f76400079785b9"
         }
       ],
       "pageId": "6b17e10ff2f76400079785b4",
       "url": "https://superprofile.bio/vp/6b17e10ff2f76400079785b4",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -815,31 +915,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0f509e2bb000786b7f2"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0f509e2bb000786b7f3"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0f509e2bb000786b7f4"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0f509e2bb000786b7f5"
         }
       ],
       "pageId": "6b17e0f509e2bb000786b7ef",
       "url": "https://superprofile.bio/vp/6b17e0f509e2bb000786b7ef",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -854,26 +959,30 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0ce09e2bb000786af00"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0ce09e2bb000786af01"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0ce09e2bb000786af02"
         }
       ],
       "pageId": "6b17e0ce09e2bb000786aefd",
       "url": "https://superprofile.bio/vp/6b17e0ce09e2bb000786aefd",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -888,26 +997,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0b7f2f7640007976de3"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0b7f2f7640007976de4"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0b7f2f7640007976de5"
         }
       ],
       "pageId": "6b17e0b7f2f7640007976de0",
       "url": "https://superprofile.bio/vp/6b17e0b7f2f7640007976de0",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -921,21 +1034,24 @@
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e09909e2bb000786a3d7"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e09909e2bb000786a3d8"
         }
       ],
       "pageId": "6b17e09909e2bb000786a3d4",
       "url": "https://superprofile.bio/vp/6b17e09909e2bb000786a3d4",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -951,31 +1067,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e086f2f7640007976144"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e086f2f7640007976145"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e086f2f7640007976146"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e086f2f7640007976147"
         }
       ],
       "pageId": "6b17e086f2f7640007976141",
       "url": "https://superprofile.bio/vp/6b17e086f2f7640007976141",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -990,26 +1111,30 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0610efdf30007df1381"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0610efdf30007df1382"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e0610efdf30007df1383"
         }
       ],
       "pageId": "6b17e0610efdf30007df137e",
       "url": "https://superprofile.bio/vp/6b17e0610efdf30007df137e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1024,26 +1149,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e04a0efdf30007df0e7c"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e04a0efdf30007df0e7d"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e04a0efdf30007df0e7e"
         }
       ],
       "pageId": "6b17e04a0efdf30007df0e79",
       "url": "https://superprofile.bio/vp/6b17e04a0efdf30007df0e79",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1057,21 +1186,24 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e02e0efdf30007df08a4"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e02e0efdf30007df08a5"
         }
       ],
       "pageId": "6b17e02e0efdf30007df08a1",
       "url": "https://superprofile.bio/vp/6b17e02e0efdf30007df08a1",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1086,26 +1218,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e01bb12f1e00090520f5"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e01bb12f1e00090520f6"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e01bb12f1e00090520f7"
         }
       ],
       "pageId": "6b17e01bb12f1e00090520f2",
       "url": "https://superprofile.bio/vp/6b17e01bb12f1e00090520f2",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1119,21 +1255,24 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e001809313000784a525"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17e001809313000784a526"
         }
       ],
       "pageId": "6b17e001809313000784a522",
       "url": "https://superprofile.bio/vp/6b17e001809313000784a522",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1147,21 +1286,24 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfef809313000784a027"
         },
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfef809313000784a028"
         }
       ],
       "pageId": "6b17dfef809313000784a024",
       "url": "https://superprofile.bio/vp/6b17dfef809313000784a024",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1178,36 +1320,42 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfd9b12f1e00090510a6"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfd9b12f1e00090510a7"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfd9b12f1e00090510a8"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfd9b12f1e00090510a9"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfd9b12f1e00090510aa"
         }
       ],
       "pageId": "6b17dfd9b12f1e00090510a3",
       "url": "https://superprofile.bio/vp/6b17dfd9b12f1e00090510a3",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1223,31 +1371,36 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfb4962263000799af08"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfb4962263000799af09"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfb4962263000799af0a"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dfb4962263000799af0b"
         }
       ],
       "pageId": "6b17dfb4962263000799af05",
       "url": "https://superprofile.bio/vp/6b17dfb4962263000799af05",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1263,31 +1416,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df8f8093130007848236"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df8f8093130007848237"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df8f8093130007848238"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df8f8093130007848239"
         }
       ],
       "pageId": "6b17df8f8093130007848233",
       "url": "https://superprofile.bio/vp/6b17df8f8093130007848233",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1302,26 +1460,30 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df7480931300078479b0"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df7480931300078479b1"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df7480931300078479b2"
         }
       ],
       "pageId": "6b17df7480931300078479ad",
       "url": "https://superprofile.bio/vp/6b17df7480931300078479ad",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1337,31 +1499,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df57b12f1e000904ecd2"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df57b12f1e000904ecd3"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df57b12f1e000904ecd4"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df57b12f1e000904ecd5"
         }
       ],
       "pageId": "6b17df57b12f1e000904eccf",
       "url": "https://superprofile.bio/vp/6b17df57b12f1e000904eccf",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1376,26 +1543,30 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df3bb12f1e000904e517"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df3bb12f1e000904e518"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df3bb12f1e000904e519"
         }
       ],
       "pageId": "6b17df3bb12f1e000904e514",
       "url": "https://superprofile.bio/vp/6b17df3bb12f1e000904e514",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1410,26 +1581,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df1f8093130007845da6"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df1f8093130007845da7"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df1f8093130007845da8"
         }
       ],
       "pageId": "6b17df1f8093130007845da3",
       "url": "https://superprofile.bio/vp/6b17df1f8093130007845da3",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1443,21 +1618,24 @@
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df08b12f1e000904d61c"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17df08b12f1e000904d61d"
         }
       ],
       "pageId": "6b17df08b12f1e000904d619",
       "url": "https://superprofile.bio/vp/6b17df08b12f1e000904d619",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1473,31 +1651,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17def08093130007844ea0"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17def08093130007844ea1"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17def08093130007844ea2"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17def08093130007844ea3"
         }
       ],
       "pageId": "6b17def08093130007844e9d",
       "url": "https://superprofile.bio/vp/6b17def08093130007844e9d",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1512,26 +1695,30 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ded49622630007997a5a"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ded49622630007997a5b"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ded49622630007997a5c"
         }
       ],
       "pageId": "6b17ded49622630007997a57",
       "url": "https://superprofile.bio/vp/6b17ded49622630007997a57",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1546,26 +1733,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17deb6b12f1e000904be89"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17deb6b12f1e000904be8a"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17deb6b12f1e000904be8b"
         }
       ],
       "pageId": "6b17deb6b12f1e000904be86",
       "url": "https://superprofile.bio/vp/6b17deb6b12f1e000904be86",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1579,21 +1770,24 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dea09622630007996ccd"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dea09622630007996cce"
         }
       ],
       "pageId": "6b17dea09622630007996cca",
       "url": "https://superprofile.bio/vp/6b17dea09622630007996cca",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1608,26 +1802,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de8896226300079967a4"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de8896226300079967a5"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de8896226300079967a6"
         }
       ],
       "pageId": "6b17de8896226300079967a1",
       "url": "https://superprofile.bio/vp/6b17de8896226300079967a1",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1641,21 +1839,24 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de7080931300078421b2"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de7080931300078421b3"
         }
       ],
       "pageId": "6b17de7080931300078421af",
       "url": "https://superprofile.bio/vp/6b17de7080931300078421af",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1669,21 +1870,24 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de57b12f1e000904a46a"
         },
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de57b12f1e000904a46b"
         }
       ],
       "pageId": "6b17de57b12f1e000904a467",
       "url": "https://superprofile.bio/vp/6b17de57b12f1e000904a467",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1699,31 +1903,36 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de44b12f1e0009049faa"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de44b12f1e0009049fab"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de44b12f1e0009049fac"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de44b12f1e0009049fad"
         }
       ],
       "pageId": "6b17de44b12f1e0009049fa7",
       "url": "https://superprofile.bio/vp/6b17de44b12f1e0009049fa7",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1738,26 +1947,30 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de0e9622630007994bcf"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de0e9622630007994bd0"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17de0e9622630007994bd1"
         }
       ],
       "pageId": "6b17de0e9622630007994bcc",
       "url": "https://superprofile.bio/vp/6b17de0e9622630007994bcc",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1772,26 +1985,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddf79622630007994691"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddf79622630007994692"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddf79622630007994693"
         }
       ],
       "pageId": "6b17ddf7962263000799468e",
       "url": "https://superprofile.bio/vp/6b17ddf7962263000799468e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1805,21 +2022,24 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dddb9622630007993f41"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dddb9622630007993f42"
         }
       ],
       "pageId": "6b17dddb9622630007993f3e",
       "url": "https://superprofile.bio/vp/6b17dddb9622630007993f3e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1834,26 +2054,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddc9b12f1e00090480e1"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddc9b12f1e00090480e2"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddc9b12f1e00090480e3"
         }
       ],
       "pageId": "6b17ddc9b12f1e00090480de",
       "url": "https://superprofile.bio/vp/6b17ddc9b12f1e00090480de",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1867,21 +2091,24 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddabb12f1e000904781b"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17ddabb12f1e000904781c"
         }
       ],
       "pageId": "6b17ddabb12f1e0009047818",
       "url": "https://superprofile.bio/vp/6b17ddabb12f1e0009047818",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1895,21 +2122,24 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd99b12f1e00090472cb"
         },
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd99b12f1e00090472cc"
         }
       ],
       "pageId": "6b17dd99b12f1e00090472c8",
       "url": "https://superprofile.bio/vp/6b17dd99b12f1e00090472c8",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1924,26 +2154,30 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd5809e2bb000785e09b"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd5809e2bb000785e09c"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd5809e2bb000785e09d"
         }
       ],
       "pageId": "6b17dd5809e2bb000785e098",
       "url": "https://superprofile.bio/vp/6b17dd5809e2bb000785e098",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1957,21 +2191,24 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd3ff2f76400079674db"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd3ff2f76400079674dc"
         }
       ],
       "pageId": "6b17dd3ff2f76400079674d8",
       "url": "https://superprofile.bio/vp/6b17dd3ff2f76400079674d8",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -1985,21 +2222,24 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd2e09e2bb000785d5c5"
         },
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd2e09e2bb000785d5c6"
         }
       ],
       "pageId": "6b17dd2e09e2bb000785d5c2",
       "url": "https://superprofile.bio/vp/6b17dd2e09e2bb000785d5c2",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2013,21 +2253,24 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd1309e2bb000785cf61"
         },
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dd1309e2bb000785cf62"
         }
       ],
       "pageId": "6b17dd1309e2bb000785cf5e",
       "url": "https://superprofile.bio/vp/6b17dd1309e2bb000785cf5e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "chat_pass",
@@ -2040,16 +2283,18 @@
         {
           "productId": "elysia-unlimited-20m",
           "title": "Unlimited Elysia Chat - 20 Minutes",
-          "amountMinor": 34900
+          "amountMinor": 34900,
+          "itemId": "6b17dcf709e2bb000785c971"
         }
       ],
       "pageId": "6b17dcf709e2bb000785c96e",
       "url": "https://superprofile.bio/vp/6b17dcf709e2bb000785c96e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "coins",
@@ -2062,16 +2307,18 @@
         {
           "productId": "coins-500",
           "title": "150 Questions",
-          "amountMinor": 119900
+          "amountMinor": 119900,
+          "itemId": "6b17dceaf2f7640007965a5f"
         }
       ],
       "pageId": "6b17dceaf2f7640007965a5c",
       "url": "https://superprofile.bio/vp/6b17dceaf2f7640007965a5c",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "coins",
@@ -2084,16 +2331,18 @@
         {
           "productId": "coins-300",
           "title": "100 Questions",
-          "amountMinor": 83900
+          "amountMinor": 83900,
+          "itemId": "6b17dcd6f2f7640007965466"
         }
       ],
       "pageId": "6b17dcd6f2f7640007965463",
       "url": "https://superprofile.bio/vp/6b17dcd6f2f7640007965463",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "coins",
@@ -2106,16 +2355,18 @@
         {
           "productId": "coins-150",
           "title": "50 Questions",
-          "amountMinor": 50900
+          "amountMinor": 50900,
+          "itemId": "6b17dcc709e2bb000785becd"
         }
       ],
       "pageId": "6b17dcc709e2bb000785beca",
       "url": "https://superprofile.bio/vp/6b17dcc709e2bb000785beca",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "coins",
@@ -2128,16 +2379,18 @@
         {
           "productId": "coins-50",
           "title": "15 Questions",
-          "amountMinor": 19900
+          "amountMinor": 19900,
+          "itemId": "6b17dcbaf2f7640007964b45"
         }
       ],
       "pageId": "6b17dcbaf2f7640007964b42",
       "url": "https://superprofile.bio/vp/6b17dcbaf2f7640007964b42",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2150,16 +2403,18 @@
         {
           "productId": "witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dca609e2bb000785b696"
         }
       ],
       "pageId": "6b17dca609e2bb000785b693",
       "url": "https://superprofile.bio/vp/6b17dca609e2bb000785b693",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2172,16 +2427,18 @@
         {
           "productId": "spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dc9909e2bb000785b3ec"
         }
       ],
       "pageId": "6b17dc9909e2bb000785b3e9",
       "url": "https://superprofile.bio/vp/6b17dc9909e2bb000785b3e9",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2194,16 +2451,18 @@
         {
           "productId": "numerology",
           "title": "Numerology Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dc8c09e2bb000785b0a4"
         }
       ],
       "pageId": "6b17dc8c09e2bb000785b0a1",
       "url": "https://superprofile.bio/vp/6b17dc8c09e2bb000785b0a1",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
+      "itemIdsVerified": true,
       "publicTotalVerified": true,
-      "createdOn": "2026-12-08"
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2216,16 +2475,18 @@
         {
           "productId": "soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dc7af2f7640007963946"
         }
       ],
       "pageId": "6b17dc7af2f7640007963943",
       "url": "https://superprofile.bio/vp/6b17dc7af2f7640007963943",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2238,16 +2499,18 @@
         {
           "productId": "birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dc6e0efdf30007de27f3"
         }
       ],
       "pageId": "6b17dc6e0efdf30007de27f0",
       "url": "https://superprofile.bio/vp/6b17dc6e0efdf30007de27f0",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "upsell",
@@ -2260,16 +2523,18 @@
         {
           "productId": "compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 49900
+          "amountMinor": 49900,
+          "itemId": "6b17dc60f2f76400079631b3"
         }
       ],
       "pageId": "6b17dc60f2f76400079631b0",
       "url": "https://superprofile.bio/vp/6b17dc60f2f76400079631b0",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2282,16 +2547,18 @@
         {
           "productId": "report-witch-archetype",
           "title": "Witch Archetype Report",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dc3e0efdf30007de1ddb"
         }
       ],
       "pageId": "6b17dc3e0efdf30007de1dd8",
       "url": "https://superprofile.bio/vp/6b17dc3e0efdf30007de1dd8",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2304,16 +2571,18 @@
         {
           "productId": "report-spirit-animal",
           "title": "Spirit Animal Report",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dc31f2f7640007962578"
         }
       ],
       "pageId": "6b17dc31f2f7640007962575",
       "url": "https://superprofile.bio/vp/6b17dc31f2f7640007962575",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2326,16 +2595,18 @@
         {
           "productId": "report-numerology",
           "title": "Numerology Report",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dc200efdf30007de16cf"
         }
       ],
       "pageId": "6b17dc200efdf30007de16cc",
       "url": "https://superprofile.bio/vp/6b17dc200efdf30007de16cc",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2348,16 +2619,18 @@
         {
           "productId": "report-astrocartography",
           "title": "Astrocartography",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dc1309e2bb00078590ce"
         }
       ],
       "pageId": "6b17dc1309e2bb00078590cb",
       "url": "https://superprofile.bio/vp/6b17dc1309e2bb00078590cb",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2370,16 +2643,18 @@
         {
           "productId": "report-aura-color",
           "title": "Aura Color Quiz",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dc060efdf30007de1054"
         }
       ],
       "pageId": "6b17dc060efdf30007de1051",
       "url": "https://superprofile.bio/vp/6b17dc060efdf30007de1051",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2392,16 +2667,18 @@
         {
           "productId": "report-soulmate-sketch",
           "title": "Soulmate Sketch",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dbf40efdf30007de0c45"
         }
       ],
       "pageId": "6b17dbf40efdf30007de0c42",
       "url": "https://superprofile.bio/vp/6b17dbf40efdf30007de0c42",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2414,16 +2691,18 @@
         {
           "productId": "report-compatibility",
           "title": "Compatibility Report",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dbe60efdf30007de090f"
         }
       ],
       "pageId": "6b17dbe60efdf30007de090c",
       "url": "https://superprofile.bio/vp/6b17dbe60efdf30007de090c",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "report",
@@ -2436,16 +2715,18 @@
         {
           "productId": "report-birth-chart",
           "title": "Birth Chart Report",
-          "amountMinor": 58200
+          "amountMinor": 58200,
+          "itemId": "6b17dbd90efdf30007de05ba"
         }
       ],
       "pageId": "6b17dbd90efdf30007de05b7",
       "url": "https://superprofile.bio/vp/6b17dbd90efdf30007de05b7",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "bundle",
@@ -2458,16 +2739,18 @@
         {
           "productId": "palm-birth-sketch",
           "title": "Palm + Birth Chart + Soulmate Sketch + Future Partner Report",
-          "amountMinor": 188682
+          "amountMinor": 188682,
+          "itemId": "6b17dbc409e2bb0007857e13"
         }
       ],
       "pageId": "6b17dbc409e2bb0007857e10",
       "url": "https://superprofile.bio/vp/6b17dbc409e2bb0007857e10",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "bundle",
@@ -2480,16 +2763,18 @@
         {
           "productId": "palm-birth",
           "title": "Palm + Birth Chart",
-          "amountMinor": 99002
+          "amountMinor": 99002,
+          "itemId": "6b17dbaa09e2bb0007857881"
         }
       ],
       "pageId": "6b17dbaa09e2bb000785787e",
       "url": "https://superprofile.bio/vp/6b17dbaa09e2bb000785787e",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     },
     {
       "type": "bundle",
@@ -2502,16 +2787,18 @@
         {
           "productId": "palm-reading",
           "title": "Palm Reading",
-          "amountMinor": 65962
+          "amountMinor": 65962,
+          "itemId": "6b17db15b12f1e000903ce2a"
         }
       ],
       "pageId": "6b17db15b12f1e000903ce27",
       "url": "https://superprofile.bio/vp/6b17db15b12f1e000903ce27",
       "status": "published",
       "currency": "INR",
-      "itemIdsVerified": false,
-      "publicTotalVerified": false,
-      "createdOn": "2026-12-08"
+      "itemIdsVerified": true,
+      "publicTotalVerified": true,
+      "createdOn": "2026-12-08",
+      "authenticatedSpecVerified": true
     }
   ]
 }

@@ -1,0 +1,2388 @@
+[
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 299400,
+    "pageId": "6b17e3bc8bcd7e00079e0f67",
+    "title": "AstroRekha: Match + Birth + Sketch + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e3bc8bcd7e00079e0f6a",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3bc8bcd7e00079e0f6a"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3bc8bcd7e00079e0f6b"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e3bc8bcd7e00079e0f6c"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3bc8bcd7e00079e0f6d"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3bc8bcd7e00079e0f6e"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3bc8bcd7e00079e0f6f"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 249500,
+    "pageId": "6b17e38eb12f1e000905feed",
+    "title": "AstroRekha: Birth + Sketch + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e38eb12f1e000905fef0",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e38eb12f1e000905fef0"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e38eb12f1e000905fef1"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e38eb12f1e000905fef2"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e38eb12f1e000905fef3"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e38eb12f1e000905fef4"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 249500,
+    "pageId": "6b17e3610efdf30007dfc38e",
+    "title": "AstroRekha: Match + Sketch + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e3610efdf30007dfc391",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3610efdf30007dfc391"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e3610efdf30007dfc392"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3610efdf30007dfc393"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3610efdf30007dfc394"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3610efdf30007dfc395"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e3390efdf30007dfb82d",
+    "title": "AstroRekha: Sketch + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e3390efdf30007dfb830",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e3390efdf30007dfb830"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3390efdf30007dfb831"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3390efdf30007dfb832"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e3390efdf30007dfb833"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 249500,
+    "pageId": "6b17e30a8093130007858f6d",
+    "title": "AstroRekha: Match + Birth + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e30a8093130007858f70",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e30a8093130007858f70"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e30a8093130007858f71"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e30a8093130007858f72"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e30a8093130007858f73"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e30a8093130007858f74"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e2e180931300078582dc",
+    "title": "AstroRekha: Birth + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e2e180931300078582df",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2e180931300078582df"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2e180931300078582e0"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2e180931300078582e1"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2e180931300078582e2"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e2c08093130007857815",
+    "title": "AstroRekha: Match + Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e2c08093130007857818",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2c08093130007857818"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2c08093130007857819"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2c0809313000785781a"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2c0809313000785781b"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "numerology",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e2988bcd7e00079dc516",
+    "title": "AstroRekha: Numbers + Spirit + Witch Add-ons",
+    "itemId": "6b17e2988bcd7e00079dc519",
+    "itemTitle": "Numerology Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2988bcd7e00079dc519"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2988bcd7e00079dc51a"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e2988bcd7e00079dc51b"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 249500,
+    "pageId": "6b17e27a8bcd7e00079dbe90",
+    "title": "AstroRekha: Match + Birth + Sketch + Spirit + Witch Add-ons",
+    "itemId": "6b17e27a8bcd7e00079dbe93",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e27a8bcd7e00079dbe93"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e27a8bcd7e00079dbe94"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e27a8bcd7e00079dbe95"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e27a8bcd7e00079dbe96"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e27a8bcd7e00079dbe97"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e25296226300079a48f3",
+    "title": "AstroRekha: Birth + Sketch + Spirit + Witch Add-ons",
+    "itemId": "6b17e25296226300079a48f6",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e25296226300079a48f6"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e25296226300079a48f7"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e25296226300079a48f8"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e25296226300079a48f9"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e22d09e2bb00078703b5",
+    "title": "AstroRekha: Match + Sketch + Spirit + Witch Add-ons",
+    "itemId": "6b17e22d09e2bb00078703b8",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e22d09e2bb00078703b8"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e22d09e2bb00078703b9"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e22d09e2bb00078703ba"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e22d09e2bb00078703bb"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e20cf2f764000797cdec",
+    "title": "AstroRekha: Sketch + Spirit + Witch Add-ons",
+    "itemId": "6b17e20cf2f764000797cdef",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e20cf2f764000797cdef"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e20cf2f764000797cdf0"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e20cf2f764000797cdf1"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e1f1f2f764000797c6d4",
+    "title": "AstroRekha: Match + Birth + Spirit + Witch Add-ons",
+    "itemId": "6b17e1f1f2f764000797c6d7",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1f1f2f764000797c6d7"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1f1f2f764000797c6d8"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1f1f2f764000797c6d9"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1f1f2f764000797c6da"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e1cef2f764000797bcb6",
+    "title": "AstroRekha: Birth + Spirit + Witch Add-ons",
+    "itemId": "6b17e1cef2f764000797bcb9",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1cef2f764000797bcb9"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1cef2f764000797bcba"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1cef2f764000797bcbb"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e1b5f2f764000797b653",
+    "title": "AstroRekha: Match + Spirit + Witch Add-ons",
+    "itemId": "6b17e1b5f2f764000797b656",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1b5f2f764000797b656"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1b5f2f764000797b657"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1b5f2f764000797b658"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "spirit-animal",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17e1930efdf30007df596a",
+    "title": "AstroRekha: Spirit + Witch Add-ons",
+    "itemId": "6b17e1930efdf30007df596d",
+    "itemTitle": "Spirit Animal Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1930efdf30007df596d"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e1930efdf30007df596e"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 249500,
+    "pageId": "6b17e17b0efdf30007df5206",
+    "title": "AstroRekha: Match + Birth + Sketch + Numbers + Witch Add-ons",
+    "itemId": "6b17e17b0efdf30007df5209",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e17b0efdf30007df5209"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e17b0efdf30007df520a"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e17b0efdf30007df520b"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e17b0efdf30007df520c"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e17b0efdf30007df520d"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e154f2f7640007979963",
+    "title": "AstroRekha: Birth + Sketch + Numbers + Witch Add-ons",
+    "itemId": "6b17e154f2f7640007979966",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e154f2f7640007979966"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e154f2f7640007979967"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e154f2f7640007979968"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e154f2f7640007979969"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e132f2f7640007979078",
+    "title": "AstroRekha: Match + Sketch + Numbers + Witch Add-ons",
+    "itemId": "6b17e132f2f764000797907b",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e132f2f764000797907b"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e132f2f764000797907c"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e132f2f764000797907d"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e132f2f764000797907e"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e10ff2f76400079785b4",
+    "title": "AstroRekha: Sketch + Numbers + Witch Add-ons",
+    "itemId": "6b17e10ff2f76400079785b7",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e10ff2f76400079785b7"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e10ff2f76400079785b8"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e10ff2f76400079785b9"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e0f509e2bb000786b7ef",
+    "title": "AstroRekha: Match + Birth + Numbers + Witch Add-ons",
+    "itemId": "6b17e0f509e2bb000786b7f2",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0f509e2bb000786b7f2"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0f509e2bb000786b7f3"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0f509e2bb000786b7f4"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0f509e2bb000786b7f5"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e0ce09e2bb000786aefd",
+    "title": "AstroRekha: Birth + Numbers + Witch Add-ons",
+    "itemId": "6b17e0ce09e2bb000786af00",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0ce09e2bb000786af00"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0ce09e2bb000786af01"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0ce09e2bb000786af02"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e0b7f2f7640007976de0",
+    "title": "AstroRekha: Match + Numbers + Witch Add-ons",
+    "itemId": "6b17e0b7f2f7640007976de3",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0b7f2f7640007976de3"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0b7f2f7640007976de4"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0b7f2f7640007976de5"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "numerology",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17e09909e2bb000786a3d4",
+    "title": "AstroRekha: Numbers + Witch Add-ons",
+    "itemId": "6b17e09909e2bb000786a3d7",
+    "itemTitle": "Numerology Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e09909e2bb000786a3d7"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e09909e2bb000786a3d8"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17e086f2f7640007976141",
+    "title": "AstroRekha: Match + Birth + Sketch + Witch Add-ons",
+    "itemId": "6b17e086f2f7640007976144",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e086f2f7640007976144"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e086f2f7640007976145"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e086f2f7640007976146"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e086f2f7640007976147"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e0610efdf30007df137e",
+    "title": "AstroRekha: Birth + Sketch + Witch Add-ons",
+    "itemId": "6b17e0610efdf30007df1381",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0610efdf30007df1381"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e0610efdf30007df1382"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e0610efdf30007df1383"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e04a0efdf30007df0e79",
+    "title": "AstroRekha: Match + Sketch + Witch Add-ons",
+    "itemId": "6b17e04a0efdf30007df0e7c",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e04a0efdf30007df0e7c"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e04a0efdf30007df0e7d"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e04a0efdf30007df0e7e"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17e02e0efdf30007df08a1",
+    "title": "AstroRekha: Sketch + Witch Add-ons",
+    "itemId": "6b17e02e0efdf30007df08a4",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17e02e0efdf30007df08a4"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e02e0efdf30007df08a5"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17e01bb12f1e00090520f2",
+    "title": "AstroRekha: Match + Birth + Witch Add-ons",
+    "itemId": "6b17e01bb12f1e00090520f5",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e01bb12f1e00090520f5"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e01bb12f1e00090520f6"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e01bb12f1e00090520f7"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17e001809313000784a522",
+    "title": "AstroRekha: Birth + Witch Add-ons",
+    "itemId": "6b17e001809313000784a525",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e001809313000784a525"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17e001809313000784a526"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dfef809313000784a024",
+    "title": "AstroRekha: Match + Witch Add-ons",
+    "itemId": "6b17dfef809313000784a027",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfef809313000784a027"
+      },
+      {
+        "productId": "witch-archetype",
+        "title": "Witch Archetype Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfef809313000784a028"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 249500,
+    "pageId": "6b17dfd9b12f1e00090510a3",
+    "title": "AstroRekha: Match + Birth + Sketch + Numbers + Spirit Add-ons",
+    "itemId": "6b17dfd9b12f1e00090510a6",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfd9b12f1e00090510a6"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfd9b12f1e00090510a7"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dfd9b12f1e00090510a8"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfd9b12f1e00090510a9"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfd9b12f1e00090510aa"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17dfb4962263000799af05",
+    "title": "AstroRekha: Birth + Sketch + Numbers + Spirit Add-ons",
+    "itemId": "6b17dfb4962263000799af08",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfb4962263000799af08"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dfb4962263000799af09"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfb4962263000799af0a"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dfb4962263000799af0b"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17df8f8093130007848233",
+    "title": "AstroRekha: Match + Sketch + Numbers + Spirit Add-ons",
+    "itemId": "6b17df8f8093130007848236",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df8f8093130007848236"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17df8f8093130007848237"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df8f8093130007848238"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df8f8093130007848239"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17df7480931300078479ad",
+    "title": "AstroRekha: Sketch + Numbers + Spirit Add-ons",
+    "itemId": "6b17df7480931300078479b0",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17df7480931300078479b0"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df7480931300078479b1"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df7480931300078479b2"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17df57b12f1e000904eccf",
+    "title": "AstroRekha: Match + Birth + Numbers + Spirit Add-ons",
+    "itemId": "6b17df57b12f1e000904ecd2",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df57b12f1e000904ecd2"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df57b12f1e000904ecd3"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df57b12f1e000904ecd4"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df57b12f1e000904ecd5"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17df3bb12f1e000904e514",
+    "title": "AstroRekha: Birth + Numbers + Spirit Add-ons",
+    "itemId": "6b17df3bb12f1e000904e517",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df3bb12f1e000904e517"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df3bb12f1e000904e518"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df3bb12f1e000904e519"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17df1f8093130007845da3",
+    "title": "AstroRekha: Match + Numbers + Spirit Add-ons",
+    "itemId": "6b17df1f8093130007845da6",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df1f8093130007845da6"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df1f8093130007845da7"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df1f8093130007845da8"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "numerology",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17df08b12f1e000904d619",
+    "title": "AstroRekha: Numbers + Spirit Add-ons",
+    "itemId": "6b17df08b12f1e000904d61c",
+    "itemTitle": "Numerology Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df08b12f1e000904d61c"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17df08b12f1e000904d61d"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17def08093130007844e9d",
+    "title": "AstroRekha: Match + Birth + Sketch + Spirit Add-ons",
+    "itemId": "6b17def08093130007844ea0",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17def08093130007844ea0"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17def08093130007844ea1"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17def08093130007844ea2"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17def08093130007844ea3"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17ded49622630007997a57",
+    "title": "AstroRekha: Birth + Sketch + Spirit Add-ons",
+    "itemId": "6b17ded49622630007997a5a",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ded49622630007997a5a"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17ded49622630007997a5b"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ded49622630007997a5c"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17deb6b12f1e000904be86",
+    "title": "AstroRekha: Match + Sketch + Spirit Add-ons",
+    "itemId": "6b17deb6b12f1e000904be89",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17deb6b12f1e000904be89"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17deb6b12f1e000904be8a"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17deb6b12f1e000904be8b"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dea09622630007996cca",
+    "title": "AstroRekha: Sketch + Spirit Add-ons",
+    "itemId": "6b17dea09622630007996ccd",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dea09622630007996ccd"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dea09622630007996cce"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17de8896226300079967a1",
+    "title": "AstroRekha: Match + Birth + Spirit Add-ons",
+    "itemId": "6b17de8896226300079967a4",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de8896226300079967a4"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de8896226300079967a5"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de8896226300079967a6"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17de7080931300078421af",
+    "title": "AstroRekha: Birth + Spirit Add-ons",
+    "itemId": "6b17de7080931300078421b2",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de7080931300078421b2"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de7080931300078421b3"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17de57b12f1e000904a467",
+    "title": "AstroRekha: Match + Spirit Add-ons",
+    "itemId": "6b17de57b12f1e000904a46a",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de57b12f1e000904a46a"
+      },
+      {
+        "productId": "spirit-animal",
+        "title": "Spirit Animal Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de57b12f1e000904a46b"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 199600,
+    "pageId": "6b17de44b12f1e0009049fa7",
+    "title": "AstroRekha: Match + Birth + Sketch + Numbers Add-ons",
+    "itemId": "6b17de44b12f1e0009049faa",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de44b12f1e0009049faa"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de44b12f1e0009049fab"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17de44b12f1e0009049fac"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de44b12f1e0009049fad"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17de0e9622630007994bcc",
+    "title": "AstroRekha: Birth + Sketch + Numbers Add-ons",
+    "itemId": "6b17de0e9622630007994bcf",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de0e9622630007994bcf"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17de0e9622630007994bd0"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17de0e9622630007994bd1"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17ddf7962263000799468e",
+    "title": "AstroRekha: Match + Sketch + Numbers Add-ons",
+    "itemId": "6b17ddf79622630007994691",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddf79622630007994691"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17ddf79622630007994692"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddf79622630007994693"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dddb9622630007993f3e",
+    "title": "AstroRekha: Sketch + Numbers Add-ons",
+    "itemId": "6b17dddb9622630007993f41",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dddb9622630007993f41"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dddb9622630007993f42"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17ddc9b12f1e00090480de",
+    "title": "AstroRekha: Match + Birth + Numbers Add-ons",
+    "itemId": "6b17ddc9b12f1e00090480e1",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddc9b12f1e00090480e1"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddc9b12f1e00090480e2"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddc9b12f1e00090480e3"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17ddabb12f1e0009047818",
+    "title": "AstroRekha: Birth + Numbers Add-ons",
+    "itemId": "6b17ddabb12f1e000904781b",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddabb12f1e000904781b"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17ddabb12f1e000904781c"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dd99b12f1e00090472c8",
+    "title": "AstroRekha: Match + Numbers Add-ons",
+    "itemId": "6b17dd99b12f1e00090472cb",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd99b12f1e00090472cb"
+      },
+      {
+        "productId": "numerology",
+        "title": "Numerology Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd99b12f1e00090472cc"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart",
+      "soulmate-sketch"
+    ],
+    "coupon": null,
+    "amountMinor": 149700,
+    "pageId": "6b17dd5809e2bb000785e098",
+    "title": "AstroRekha: Match + Birth + Sketch Add-ons",
+    "itemId": "6b17dd5809e2bb000785e09b",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd5809e2bb000785e09b"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd5809e2bb000785e09c"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dd5809e2bb000785e09d"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart",
+      "soulmate-sketch"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dd3ff2f76400079674d8",
+    "title": "AstroRekha: Birth + Sketch Add-ons",
+    "itemId": "6b17dd3ff2f76400079674db",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd3ff2f76400079674db"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dd3ff2f76400079674dc"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "soulmate-sketch"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dd2e09e2bb000785d5c2",
+    "title": "AstroRekha: Match + Sketch Add-ons",
+    "itemId": "6b17dd2e09e2bb000785d5c5",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd2e09e2bb000785d5c5"
+      },
+      {
+        "productId": "soulmate-sketch",
+        "title": "Soulmate Sketch",
+        "amountMinor": 49900,
+        "itemId": "6b17dd2e09e2bb000785d5c6"
+      }
+    ]
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility",
+      "birth-chart"
+    ],
+    "coupon": null,
+    "amountMinor": 99800,
+    "pageId": "6b17dd1309e2bb000785cf5e",
+    "title": "AstroRekha: Match + Birth Add-ons",
+    "itemId": "6b17dd1309e2bb000785cf61",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content",
+    "items": [
+      {
+        "productId": "compatibility",
+        "title": "Compatibility Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd1309e2bb000785cf61"
+      },
+      {
+        "productId": "birth-chart",
+        "title": "Birth Chart Report",
+        "amountMinor": 49900,
+        "itemId": "6b17dd1309e2bb000785cf62"
+      }
+    ]
+  },
+  {
+    "type": "chat_pass",
+    "productIds": [
+      "elysia-unlimited-20m"
+    ],
+    "coupon": null,
+    "amountMinor": 34900,
+    "pageId": "6b17dcf709e2bb000785c96e",
+    "title": "AstroRekha: Unlimited Elysia Chat - 20 Minutes",
+    "itemId": "6b17dcf709e2bb000785c971",
+    "itemTitle": "Unlimited Elysia Chat - 20 Minutes",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "coins",
+    "productIds": [
+      "coins-500"
+    ],
+    "coupon": null,
+    "amountMinor": 119900,
+    "pageId": "6b17dceaf2f7640007965a5c",
+    "title": "AstroRekha: 150 Questions",
+    "itemId": "6b17dceaf2f7640007965a5f",
+    "itemTitle": "150 Questions",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "coins",
+    "productIds": [
+      "coins-300"
+    ],
+    "coupon": null,
+    "amountMinor": 83900,
+    "pageId": "6b17dcd6f2f7640007965463",
+    "title": "AstroRekha: 100 Questions",
+    "itemId": "6b17dcd6f2f7640007965466",
+    "itemTitle": "100 Questions",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "coins",
+    "productIds": [
+      "coins-150"
+    ],
+    "coupon": null,
+    "amountMinor": 50900,
+    "pageId": "6b17dcc709e2bb000785beca",
+    "title": "AstroRekha: 50 Questions",
+    "itemId": "6b17dcc709e2bb000785becd",
+    "itemTitle": "50 Questions",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "coins",
+    "productIds": [
+      "coins-50"
+    ],
+    "coupon": null,
+    "amountMinor": 19900,
+    "pageId": "6b17dcbaf2f7640007964b42",
+    "title": "AstroRekha: 15 Questions",
+    "itemId": "6b17dcbaf2f7640007964b45",
+    "itemTitle": "15 Questions",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 49900,
+    "pageId": "6b17dca609e2bb000785b693",
+    "title": "AstroRekha: Witch Archetype Report Add-on",
+    "itemId": "6b17dca609e2bb000785b696",
+    "itemTitle": "Witch Archetype Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 49900,
+    "pageId": "6b17dc9909e2bb000785b3e9",
+    "title": "AstroRekha: Spirit Animal Report Add-on",
+    "itemId": "6b17dc9909e2bb000785b3ec",
+    "itemTitle": "Spirit Animal Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 49900,
+    "pageId": "6b17dc8c09e2bb000785b0a1",
+    "title": "AstroRekha: Numerology Report Add-on",
+    "itemId": "6b17dc8c09e2bb000785b0a4",
+    "itemTitle": "Numerology Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "soulmate-sketch"
+    ],
+    "coupon": null,
+    "amountMinor": 49900,
+    "pageId": "6b17dc7af2f7640007963943",
+    "title": "AstroRekha: Soulmate Sketch Add-on",
+    "itemId": "6b17dc7af2f7640007963946",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "birth-chart"
+    ],
+    "coupon": null,
+    "amountMinor": 49900,
+    "pageId": "6b17dc6e0efdf30007de27f0",
+    "title": "AstroRekha: Birth Chart Report Add-on",
+    "itemId": "6b17dc6e0efdf30007de27f3",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "upsell",
+    "productIds": [
+      "compatibility"
+    ],
+    "coupon": null,
+    "amountMinor": 49900,
+    "pageId": "6b17dc60f2f76400079631b0",
+    "title": "AstroRekha: Compatibility Report Add-on",
+    "itemId": "6b17dc60f2f76400079631b3",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-witch-archetype"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dc3e0efdf30007de1dd8",
+    "title": "AstroRekha: Witch Archetype Report",
+    "itemId": "6b17dc3e0efdf30007de1ddb",
+    "itemTitle": "Witch Archetype Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-spirit-animal"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dc31f2f7640007962575",
+    "title": "AstroRekha: Spirit Animal Report",
+    "itemId": "6b17dc31f2f7640007962578",
+    "itemTitle": "Spirit Animal Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-numerology"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dc200efdf30007de16cc",
+    "title": "AstroRekha: Numerology Report",
+    "itemId": "6b17dc200efdf30007de16cf",
+    "itemTitle": "Numerology Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-astrocartography"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dc1309e2bb00078590cb",
+    "title": "AstroRekha: Astrocartography",
+    "itemId": "6b17dc1309e2bb00078590ce",
+    "itemTitle": "Astrocartography",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-aura-color"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dc060efdf30007de1051",
+    "title": "AstroRekha: Aura Color Quiz",
+    "itemId": "6b17dc060efdf30007de1054",
+    "itemTitle": "Aura Color Quiz",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-soulmate-sketch"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dbf40efdf30007de0c42",
+    "title": "AstroRekha: Soulmate Sketch",
+    "itemId": "6b17dbf40efdf30007de0c45",
+    "itemTitle": "Soulmate Sketch",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-compatibility"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dbe60efdf30007de090c",
+    "title": "AstroRekha: Compatibility Report",
+    "itemId": "6b17dbe60efdf30007de090f",
+    "itemTitle": "Compatibility Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "report",
+    "productIds": [
+      "report-birth-chart"
+    ],
+    "coupon": null,
+    "amountMinor": 58200,
+    "pageId": "6b17dbd90efdf30007de05b7",
+    "title": "AstroRekha: Birth Chart Report",
+    "itemId": "6b17dbd90efdf30007de05ba",
+    "itemTitle": "Birth Chart Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "bundle",
+    "productIds": [
+      "palm-birth-sketch"
+    ],
+    "coupon": null,
+    "amountMinor": 188682,
+    "pageId": "6b17dbc409e2bb0007857e10",
+    "title": "AstroRekha: Palm + Birth + Soulmate Sketch + Future Partner",
+    "itemId": "6b17dbc409e2bb0007857e13",
+    "itemTitle": "Palm + Birth Chart + Soulmate Sketch + Future Partner Report",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "bundle",
+    "productIds": [
+      "palm-birth"
+    ],
+    "coupon": null,
+    "amountMinor": 99002,
+    "pageId": "6b17dbaa09e2bb000785787e",
+    "title": "AstroRekha: Palm + Birth Chart",
+    "itemId": "6b17dbaa09e2bb0007857881",
+    "itemTitle": "Palm + Birth Chart",
+    "referenceTransport": "utm_content"
+  },
+  {
+    "type": "bundle",
+    "productIds": [
+      "palm-reading"
+    ],
+    "coupon": null,
+    "amountMinor": 65962,
+    "pageId": "6b17db15b12f1e000903ce27",
+    "title": "AstroRekha: Palm Reading",
+    "itemId": "6b17db15b12f1e000903ce2a",
+    "itemTitle": "Palm Reading",
+    "referenceTransport": "utm_content"
+  }
+]
