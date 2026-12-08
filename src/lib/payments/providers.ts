@@ -1,13 +1,9 @@
 import { superProfileProvider } from "./providers/superprofile";
-import { shiprocketProvider } from "./providers/shiprocket";
-import { airpayProvider } from "./providers/airpay";
-import { payuProvider } from "./providers/payu";
-import { paytmProvider } from "./providers/paytm";
-import { pineLabsProvider } from "./providers/pinelabs";
+import { existingProviders } from "./existing-providers";
 import type { CheckoutRequest, PaymentGateway, PaymentProvider } from "./types";
 
 const providers: Record<PaymentGateway, PaymentProvider> = {
-  superprofile: superProfileProvider, shiprocket: shiprocketProvider, airpay: airpayProvider, payu: payuProvider, paytm: paytmProvider, pinelabs: pineLabsProvider,
+  ...existingProviders, superprofile: superProfileProvider,
 };
 export function isPaymentGateway(value: unknown): value is PaymentGateway {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(providers, value);

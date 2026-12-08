@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { superProfileOffers, superProfileReference } from "./superprofile-checkout";
 import { receiptConfig } from "./superprofile-receipts";
-import { paymentProvider, isPaymentGateway } from "./payments/providers";
+import { existingPaymentProvider } from "./payments/existing-providers";
 import { normalizePricing } from "./pricing";
 import { superProfileCatalog } from "./superprofile-catalog";
 
@@ -77,8 +77,8 @@ export async function superProfileReadiness(db: SupabaseClient) {
   try {
     const setting = await db.from("settings").select("value").eq("key", "payment_gateway").maybeSingle();
     const fallback = setting.data?.value?.active === "superprofile" ? setting.data.value.fallback : setting.data?.value?.active;
-    if (setting.error || !isPaymentGateway(fallback) || fallback === "superprofile") throw new Error();
-    await paymentProvider(fallback).assertReady(db, true);
+    if (setting.error) throw new Error();
+    await existingPaymentProvider(fallback).assertReady(db, true);
   } catch { blockers.push("The existing gateway must remain ready for unsupported purchases."); }
   return { ready: blockers.length === 0, blockers, warnings, customerOffers, testOffers };
 }
