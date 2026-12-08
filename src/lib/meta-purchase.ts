@@ -7,6 +7,7 @@ const CLAIM_TIMEOUT_MS = 5 * 60 * 1000;
 const PAID_STATUSES = ["paid", "success", "captured"];
 
 export type MetaPurchaseOrder = {
+  gateway?: string | null;
   id: string;
   payu_txn_id?: string | null;
   payment_status?: string | null;
@@ -67,6 +68,7 @@ export async function sendMetaPurchase(
   order: MetaPurchaseOrder,
   options: { email?: string | null; phone?: string | null; productName?: string | null } = {}
 ): Promise<"sent" | "skipped"> {
+  if (order.gateway === "superprofile" || order.id.startsWith("ARSP")) return "skipped";
   const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
   const accessToken = process.env.META_CAPI_ACCESS_TOKEN?.trim();
   if (!pixelId || !accessToken || order.meta_purchase_sent_at) return "skipped";

@@ -1,7 +1,11 @@
 import { openShiprocketCheckout, type ShiprocketBrowserCheckout } from "./shiprocket-checkout-browser";
 import { pineLabsCheckoutUrl } from "./pinelabs-checkout-url";
 /** Hosted backup checkout; preserves the existing recovery state saved by each caller. */
-export function openPaytmCheckout(data: { gateway?: string; action?: string; fields?: Record<string, string>; shiprocket?: ShiprocketBrowserCheckout }): boolean | Promise<boolean> {
+export function openPaytmCheckout(data: { txnId?: string; gateway?: string; action?: string; fields?: Record<string, string>; shiprocket?: ShiprocketBrowserCheckout }): boolean | Promise<boolean> {
+  if (data.gateway === "superprofile") {
+    if (!/^ARSP[a-f0-9]{32}$/.test(data.txnId || "")) throw new Error("Invalid checkout reference");
+    window.location.assign(`/payment/superprofile?txnid=${data.txnId}`); return true;
+  }
   if (data.gateway === "shiprocket") {
     const url = new URL(data.action || "", window.location.origin);
     if (url.origin !== window.location.origin || url.pathname !== "/api/shiprocket/checkout" || url.username || url.password || !url.searchParams.get("state")) throw new Error("Invalid checkout destination");

@@ -277,7 +277,7 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
   if (isBackup && (existingPayment.gateway !== verifiedGateway || parseAmountToPaise(payload.amount) !== existingPayment.amount || !mihpayid)) {
     throw new Error("Invalid verified gateway order");
   }
-  if (!isBackup && ["paytm", "pinelabs", "airpay", "shiprocket"].includes(existingPayment.gateway)) throw new Error("Wrong payment gateway");
+  if (!isBackup && ["paytm", "pinelabs", "airpay", "shiprocket", "superprofile"].includes(existingPayment.gateway)) throw new Error("Wrong payment gateway");
   if (!options.verifiedByPayUApi && !isBackup) {
     const key = process.env.PAYU_MERCHANT_KEY;
     const salt = process.env.PAYU_MERCHANT_SALT;

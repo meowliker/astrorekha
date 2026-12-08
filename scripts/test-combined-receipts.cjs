@@ -7,6 +7,8 @@ create table us_main_orders(id text primary key,user_id text,customer_email text
 insert into users(id,email) values('buyer','buyer@example.invalid'),('other','other@example.invalid');
 `);
 for(const file of ['20261116020000_purchase_access_email.sql','20261125160000_gateway_purchase_emails.sql','20261202120000_purchase_email_access_policy.sql','20261202170000_combined_purchase_receipts.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+await db.exec("alter table payments add column is_internal_order boolean default false, add column is_test boolean default false");
+await db.exec(fs.readFileSync('supabase/migrations/20261208100600_superprofile_receipt_queue.sql','utf8'));
 await db.exec("update purchase_access_config set combined_receipts_enabled=true,starts_at=now()-interval '2 days',combined_receipts_starts_at=now()-interval '1 day'");return db;}
 const rows=async(db)=> (await db.query('select * from purchase_access_emails order by order_id')).rows;
 const enqueue=db=>db.query('select enqueue_purchase_access_emails()');
@@ -67,3 +69,12 @@ test('US pending add-ons without a user assignment still hold the parent receipt
  await db.exec("update us_main_orders set user_id='buyer',payment_status='paid',fulfilled_at=now() where id='us-pending'");
  const ready=(await claim(db)).rows;assert.equal(ready.length,1);assert.equal(ready[0].amount_minor,5866);assert.deepEqual(ready[0].order_ids,['us-bundle','us-pending']);
  }finally{await db.close()}});
+
+test('SuperProfile bundle/add-ons share one existing receipt; individual and coins stay separate and internal tests excluded',async()=>{const db=await setup();try{
+ await bundle(db);await addon(db);await db.exec("update payments set gateway='superprofile'");
+ await complete(db);await enqueue(db);await enqueue(db);
+ let all=await rows(db);assert.equal(all.length,1);assert.equal(all[0].amount_minor,207972);assert.deepEqual(all[0].order_ids,['bundle','addon']);
+ await db.exec("insert into payments(id,user_id,customer_email,amount,type,gateway,is_internal_order) values('report','buyer','buyer@example.invalid',49900,'report','superprofile',false),('coins','buyer','buyer@example.invalid',19900,'coins','superprofile',false),('internal','buyer','buyer@example.invalid',100,'bundle','superprofile',true)");
+ await enqueue(db);all=await rows(db);assert.equal(all.length,3);assert.ok(!all.some(r=>r.order_id==='internal'));
+ assert.deepEqual(all.find(r=>r.order_id==='report').order_ids,['report']);assert.deepEqual(all.find(r=>r.order_id==='coins').order_ids,['coins']);
+}finally{await db.close()}});

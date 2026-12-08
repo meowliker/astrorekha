@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseAdmin } from "./supabase-admin";
+import { superProfileCustomer, superProfileOwnerResponse } from "./superprofile-customer";
+import { receiptConfig, ReceiptError } from "./superprofile-receipts";
+import { createSuperProfileOrderId, selectSuperProfileOffer } from "./superprofile-checkout";
+import { superProfileProvider } from "./payments/providers/superprofile";
+import { quotePaymentOrder } from "./payment-quote";
+import { normalizePricing, type PricingConfig } from "./pricing";
+import { normalizeBirthDetailsSnapshot } from "./birth-details";
+import { validCheckoutPalm } from "./report-input-snapshot";
+import { saveCheckoutReportInputs } from "./checkout-report-inputs";
+import { withCheckoutAttribution } from "./checkout-attribution";
+import type { PaymentAttributionPayload } from "./attribution";
+
+type Input = {type?:string;bundleId?:string;packageId?:string;email?:string;firstName?:string;receiptParentOrderId?:string;palmImage?:string;birthDetails?:unknown;consent?:{analytics?:boolean;marketing?:boolean}};
+export async function initiateSuperProfile(request:NextRequest, body:Input, pricing:PricingConfig, tracking: {
+  attribution:PaymentAttributionPayload;firstTouch:unknown;lastTouch:unknown;gaClientId?:string|null;gaSessionId?:string|null;
+}) {
+  try {
+    const email=body.email?.trim().toLowerCase() || "";
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ReceiptError("A valid email is required",400);
+    const attempt=request.headers.get("x-checkout-attempt") || "";
+    if(!/^[a-f0-9-]{36}$/i.test(attempt))throw new ReceiptError("Reload checkout before continuing",400);
+    const db=getSupabaseAdmin({fresh:true});
+    const currentPricing=await db.from("settings").select("value").eq("key","pricing").maybeSingle();
+    if(currentPricing.error || !currentPricing.data?.value)throw new ReceiptError("Current prices are temporarily unavailable",503);
+    pricing=normalizePricing(currentPricing.data.value);
+    const quote=quotePaymentOrder(pricing,{type:body.type||"",bundleId:body.bundleId,packageId:body.packageId});
+    selectSuperProfileOffer(quote,null);
+    if(body.palmImage!=null && !validCheckoutPalm(body.palmImage))throw new ReceiptError("Please upload your palm photo again",400);
+    const user=await superProfileCustomer(request,email),config=receiptConfig();
+    let parent:string|null=null;
+    if(body.receiptParentOrderId){
+      if(quote.type!=="upsell")throw new ReceiptError("Invalid receipt group",400);
+      const r=await db.from("payments").select("id,user_id,customer_email,type,payment_status,fulfilled_at").eq("id",body.receiptParentOrderId).maybeSingle();
+      if(r.error||!r.data||r.data.user_id!==user||r.data.customer_email?.toLowerCase()!==email||r.data.type!=="bundle"||r.data.payment_status!=="paid"||!r.data.fulfilled_at)throw new ReceiptError("Unable to verify the bundle for these add-ons",409);
+      parent=r.data.id;
+    }
+    const lookup=()=>db.from("payments").select("*").eq("gateway","superprofile").eq("app_id","astrorekha").eq("user_id",user).eq("payment_mode","live").eq("checkout_attempt_id",attempt).maybeSingle();
+    let found=await lookup(); if(found.error)throw new ReceiptError("Unable to recover checkout",503);
+    const a=tracking.attribution;
+    if(!found.data){
+      const id=createSuperProfileOrderId();
+      const order={id,user_id:user,gateway:"superprofile",app_id:"astrorekha",funnel_id:"main",payment_mode:"live",gateway_merchant_id:config.accountId,
+        checkout_attempt_id:attempt,payment_status:"pending",currency:"INR",amount:quote.amount,total_amount:quote.amount,base_amount:quote.baseAmount,gst_amount:quote.gstAmount,gst_rate:quote.taxMode==="exclusive_gst"?18:null,tax_mode:quote.taxMode,
+        type:quote.type,bundle_id:quote.productIds.join(","),feature:quote.features.join(","),coins:quote.coins,product_name:quote.productName,fulfillment_features:quote.features,fulfillment_coins:quote.coins,
+        customer_email:email,customer_name:body.firstName||"Customer",is_test:false,is_internal_order:false,coupon_code:null,
+        receipt_parent_order_id:parent,receipt_items:quote.type==="upsell"?quote.productIds.map(id=>{const p=pricing.upsells.find(p=>p.id===id)!;return {name:p.name,amount_minor:Math.round(p.price*100)}}):null,
+        birth_details_snapshot:normalizeBirthDetailsSnapshot(body.birthDetails as Parameters<typeof normalizeBirthDetailsSnapshot>[0],"superprofile_checkout"),report_inputs:{palmImage:body.palmImage||null},
+        consent_snapshot:{analytics:false,marketing:false},superprofile_consent_finalized:false,
+        utm_source:a.utm_source||null,utm_medium:a.utm_medium||null,utm_campaign:a.utm_campaign||null,utm_term:a.utm_term||null,utm_content:a.utm_content||null,utm_id:a.utm_id||null,
+        click_id:a.click_id||null,fbclid:a.fbclid||null,fbc:a.fbc||null,fbp:a.fbp||null,meta_campaign_id:a.meta_campaign_id||null,meta_adset_id:a.meta_adset_id||null,meta_ad_id:a.meta_ad_id||null,
+        fb_campaign_id:a.meta_campaign_id||null,fb_adset_id:a.meta_adset_id||null,fb_ad_id:a.meta_ad_id||null,landing_path:a.landing_path||null,landing_url:a.landing_url||null,
+        first_touch:tracking.firstTouch,last_touch:tracking.lastTouch,ga_client_id:tracking.gaClientId||null,ga_session_id:tracking.gaSessionId||null};
+      const saved=await db.from("payments").insert(order);if(saved.error&&saved.error.code!=="23505")throw new ReceiptError("Unable to save checkout",503);
+      found=await lookup();if(found.error||!found.data)throw new ReceiptError("Unable to recover checkout",503);
+    }
+    const order=found.data;
+    if(order.amount!==quote.amount||order.type!==quote.type||order.bundle_id!==quote.productIds.join(",")||order.customer_email!==email||(order.receipt_parent_order_id||null)!==parent)throw new ReceiptError("Checkout selection changed. Start a new checkout",409);
+    await saveCheckoutReportInputs("IN",order.id,body.palmImage);
+    let pending=false;
+    if(!order.fulfilled_at){try{await superProfileProvider.createCheckout({kind:"reports",order});}catch{pending=true;}}
+    return superProfileOwnerResponse(withCheckoutAttribution(NextResponse.json({gateway:"superprofile",txnId:order.id,action:`/payment/superprofile?txnid=${order.id}`,pending,amount:(order.amount/100).toFixed(2),productInfo:order.product_name}),order.id),user);
+  }catch(e){return NextResponse.json({error:e instanceof ReceiptError?e.message:"Checkout is temporarily unavailable"},{status:e instanceof ReceiptError?e.status:503,headers:{"Cache-Control":"private, no-store"}});}
+}

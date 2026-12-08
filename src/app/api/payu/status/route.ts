@@ -1,3 +1,6 @@
+import { canReadSuperProfileOrder } from "@/lib/superprofile-customer";
+import { reconcileSuperProfileOrder } from "@/lib/superprofile-reconciliation";
+import { isSuperProfileOrderId } from "@/lib/superprofile-checkout";
 import { isShiprocketReportId } from "@/lib/shiprocket-checkout-api";
 import { reconcileShiprocketOrder } from "@/lib/shiprocket-reconciliation";
 import { shiprocketSession } from "@/lib/shiprocket-checkout";
@@ -29,6 +32,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: "txnid is required" }, { status: 400 });
     }
 
+    if (txnid.startsWith("ARSP")) {
+      const headers={"Cache-Control":"private, no-store"};
+      if (!isSuperProfileOrderId(txnid)) return NextResponse.json({error:"Invalid reference"},{status:400,headers});
+      const found=await getSupabaseAdmin({fresh:true}).from("payments").select("*").eq("id",txnid).eq("gateway","superprofile").eq("app_id","astrorekha").eq("funnel_id","main").maybeSingle();
+      if(found.error||!found.data||!canReadSuperProfileOrder(request,found.data))return NextResponse.json({error:"Sign in to access this checkout"},{status:401,headers});
+      const email=request.nextUrl.searchParams.get("checkoutEmail")?.trim().toLowerCase();
+      if(email)return NextResponse.json({success:true,matchesCheckout:found.data.customer_email===email},{headers});
+      const order=await reconcileSuperProfileOrder(txnid);
+      return NextResponse.json({success:true,gateway:"superprofile",status:order.fulfilled_at?"paid":"pending",purchaseEventId:order.id,paidAt:null,
+        amount:order.amount/100,userId:order.user_id,type:order.type,bundleId:order.bundle_id,feature:order.feature,
+        checkoutUrl:`/payment/superprofile?txnid=${order.id}`},{headers});
+    }
     if (txnid.startsWith("src") || txnid.startsWith("arp") || txnid.startsWith("ptm") || txnid.startsWith("pnl")) {
       const gateway = txnid.startsWith("src") ? "shiprocket" : txnid.startsWith("arp") ? "airpay" : txnid.startsWith("pnl") ? "pinelabs" : "paytm";
       if (!(gateway === "shiprocket" ? isShiprocketReportId(txnid) : gateway === "airpay" ? isAirpayReportId(txnid) : gateway === "pinelabs" ? isPineLabsReportId(txnid) : isPaytmReportOrderId(txnid))) return NextResponse.json({ error: "Invalid reference" }, { status: 400 });

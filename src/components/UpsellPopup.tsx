@@ -1,4 +1,5 @@
 "use client";
+import { initiatePaymentFetch } from "@/lib/payment-attempt-browser";
 import InrReportCoupon from "@/components/InrReportCoupon";
 import {useCustomerCommerce} from '@/hooks/useCustomerCommerce';
 import {startUsAccountCheckout} from '@/lib/us-main/account-checkout-client';
@@ -103,7 +104,7 @@ export function UpsellPopup({ isOpen, onClose, feature, onPurchase }: UpsellPopu
         localStorage.getItem("astrorekha_whatsapp_number")
       );
       
-      const response = await fetch("/api/payments/initiate", {
+      const response = await initiatePaymentFetch("/api/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

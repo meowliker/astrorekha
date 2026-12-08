@@ -38,6 +38,7 @@ export const trackPixelEvent = (
 
   // Purchases must retain the verified order ID, never a generated event ID.
   const isPurchase = eventName === "Purchase";
+  if (isPurchase && options.eventId?.startsWith("ARSP")) return; // Provider owns its Meta purchase pair.
   const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
   if (isPurchase && (!options.eventId?.trim() || !pixelId ||
       !["astrorekha.com", "www.astrorekha.com"].includes(window.location?.hostname))) return;

@@ -7,6 +7,7 @@ import { sendEmailWithAttachments } from "./brevo";
 const PAID_STATUSES = new Set(["paid", "success", "captured"]);
 
 type PaymentRow = {
+  invoice_issued_at?:string|null;
   receipt_items?: Array<{ name: string; amount_minor: number }> | null;
   id: string;
   user_id: string | null;
@@ -238,8 +239,9 @@ export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<Order
   }
 
   const [pricing, user] = await Promise.all([getPricingConfig(), findUser(payment)]);
-  const invoiceNow = new Date();
-  const paidAt = firstDefined(payment.paid_at, payment.fulfilled_at, payment.created_at, invoiceNow.toISOString());
+  if(payment.gateway === "superprofile" && !payment.invoice_issued_at)throw new Error("Invoice awaits verified payment evidence");
+  const invoiceNow = payment.gateway === "superprofile" ? new Date(payment.invoice_issued_at!) : new Date();
+  const paidAt = payment.gateway === "superprofile" ? (payment.paid_at || "") : firstDefined(payment.paid_at, payment.fulfilled_at, payment.created_at, invoiceNow.toISOString());
   const paymentTxnId = firstDefined(payment.payu_txn_id, payment.id);
   const paymentId = firstDefined(payment.gateway_transaction_id, payment.payu_payment_id);
     const items = uniquePayments.flatMap((paidPayment) => buildPaymentItems(paidPayment, pricing));
@@ -272,7 +274,7 @@ export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<Order
     payment: {
       status: payment.payment_status || "paid",
       type: normalizeType(payment.type),
-      gateway: payment.gateway === "shiprocket" ? "Fastrr (Airpay)" : payment.gateway === "airpay" ? "Airpay" : payment.gateway === "pinelabs" ? "Pine Labs" : payment.gateway === "paytm" ? "Paytm" : "PayU",
+      gateway: payment.gateway === "superprofile" ? "Cosmofeed (SuperProfile)" : payment.gateway === "shiprocket" ? "Fastrr (Airpay)" : payment.gateway === "airpay" ? "Airpay" : payment.gateway === "pinelabs" ? "Pine Labs" : payment.gateway === "paytm" ? "Paytm" : "PayU",
       txnId: paymentTxnId,
       paymentId,
       paidAt,
@@ -318,7 +320,7 @@ export function generateOrderInvoicePdf(invoice: OrderInvoice): Buffer {
     return 5;
   };
 
-    const paidAt = formatDate(invoice.payment.paidAt || invoice.invoiceDate);
+    const paidAt = invoice.payment.gateway === "Cosmofeed (SuperProfile)" && !invoice.payment.paidAt ? "Not supplied by payment provider" : formatDate(invoice.payment.paidAt || invoice.invoiceDate);
     const invoiceDate = formatDate(invoice.invoiceDate);
     const totalLabel = `${invoice.currency} ${invoice.total.toFixed(2)}`;
     const hasTaxLines = invoice.taxLines.length > 0;

@@ -1,3 +1,4 @@
+import { initiateSuperProfile } from "@/lib/superprofile-initiate";
 import { saveCheckoutReportInputs } from "@/lib/checkout-report-inputs";
 import { createGatewayCheckout, paymentProvider } from "@/lib/payments/providers";
 import { activePaymentGateway } from "@/lib/payment-gateway";
@@ -142,7 +143,8 @@ export async function POST(request: NextRequest) {
     } : null;
 
     // Independent configuration reads can run together; prices remain server-authoritative.
-    const [gateway, pricing] = await Promise.all([activePaymentGateway(), getPricingConfig()]);
+    const [gateway, pricing] = await Promise.all([activePaymentGateway({type,productIds:(bundleId||packageId||" ").split(",").filter(Boolean)}), getPricingConfig()]);
+    if (gateway === "superprofile") return initiateSuperProfile(request, body, pricing, {attribution:finalAttribution,firstTouch,lastTouch:savedLastTouch,gaClientId,gaSessionId});
     const provider = paymentProvider(gateway);
     const backup = gateway !== "payu" ? { mode: provider.mode() } : null;
     const merchantKey = process.env.PAYU_MERCHANT_KEY;

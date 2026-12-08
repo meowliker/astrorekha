@@ -1,0 +1,16 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module'),path=require('node:path');
+require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node',jsx:'react-jsx'}});
+const resolve=Module._resolveFilename;Module._resolveFilename=function(n,p,...r){return resolve.call(this,n.startsWith('@/')?path.join(__dirname,'../src',n.slice(2)):n,p,...r)};
+const nav=require.resolve('next/navigation');const id='ARSP'+'a'.repeat(32);require.cache[nav]={id:nav,filename:nav,loaded:true,exports:{useSearchParams:()=>new URLSearchParams({txnid:id})}};
+const React=require('react'),{create,act}=require('react-test-renderer'),Page=require('../src/app/payment/superprofile/page').default;
+global.IS_REACT_ACT_ENVIRONMENT=true;
+test('owned checkout presents optional unchecked analytics, saves choice, opens exact hosted page and keeps original status link',async()=>{let calls=[],tabs=[],component;global.fetch=async(url,init)=>{calls.push({url,init});return Response.json(init?.method==='POST'?{ready:true}:{ready:true,title:'Palm + Birth Chart',amount:990.02,automaticReference:true,checkoutUrl:'https://superprofile.bio/vp/'+'b'.repeat(24)+'?utm_content=fixture',consentFinalized:false})};global.window={location:{replace(){throw Error('Unexpected navigation')}},open:()=>{const tab={location:{href:''},opener:'original',close(){}};tabs.push(tab);return tab}};
+ await act(async()=>{component=create(React.createElement(Page))});
+ const checkbox=component.root.findByType('input');assert.equal(checkbox.props.checked,false);
+ const links=component.root.findAllByType('a');assert.ok(links.some(a=>a.props.href==='/payment/processing?txnid='+id));
+ await act(async()=>{await component.root.findAllByType('button').find(b=>b.props.children==='Open SuperProfile checkout').props.onClick()});
+ assert.equal(calls.filter(c=>c.init?.method==='POST').length,1);assert.equal(JSON.parse(calls.find(c=>c.init?.method==='POST').init.body).analytics,false);
+ assert.equal(tabs[0].opener,null);assert.match(tabs[0].location.href,/^https:\/\/superprofile.bio\/vp\//);
+ await act(async()=>component.unmount());
+});
+test('failed consent save closes blank tab and never opens a payable provider page',async()=>{let tab,component;global.fetch=async(_,init)=>Response.json(init?.method==='POST'?{error:'Please retry'}:{ready:true,title:'Fixture',amount:1,automaticReference:true,checkoutUrl:'https://superprofile.bio/vp/fixture',consentFinalized:false},{status:init?.method==='POST'?503:200});global.window={open:()=>tab={location:{href:''},close(){this.closed=true}},location:{replace(){}}};await act(async()=>{component=create(React.createElement(Page))});await act(async()=>{await component.root.findAllByType('button').find(b=>b.props.children==='Open SuperProfile checkout').props.onClick()});assert.equal(tab.closed,true);assert.equal(tab.location.href,'');assert.equal(component.root.findByProps({role:'alert'}).props.children,'Please retry');await act(async()=>component.unmount());});

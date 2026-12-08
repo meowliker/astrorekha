@@ -1,0 +1,70 @@
+# AstroRekha Cosmofeed / SuperProfile integration
+
+Status: local implementation, disabled by default. No production migration, deployment, provider page publication, customer payment, email or conversion was performed during implementation. Existing active payment gateway is unchanged.
+
+## Source and differences from VedicRekha
+
+Reviewed VedicRekha canonical commit `a6cbd614ad894d3f50bc9bc530c4dd62be52c0bd` and consulted its existing implementation chat. The same fixed-page checkout, opaque order reference, independent read-only sales verification, atomic fulfillment and notification recovery are adapted to AstroRekha. This is normal India/main, INR only. Other funnels continue using their existing providers. Unsupported carts and coupons select the saved previous gateway before creating an order; there is no switch after a possibly paid attempt.
+
+Astro identifiers are `ARSP<32 lowercase hex>` and `arsp_<43 base64url>`. Signing and token encryption use separate Astro namespaces. Do not copy Vedic tokens, credentials, creator IDs, page IDs, pixels, prices or internal test offers.
+
+Astro retains its own combined purchase receipt ledger and current invoice template. A bundle and its linked onboarding add-ons share the existing grouping policy, one email/PDF and first-purchase code rules. Individual reports and coins keep their existing invoice-only policy. No separate SuperProfile email worker exists. Internal test orders are excluded. Receipt completion before email delivery and late add-ons follow the current Astro policy.
+
+## Checkout and payment authority
+
+`superprofile-initiate.ts` saves a server-priced immutable order, current GST breakdown, original campaign attribution, report inputs and stable checkout attempt. Email or body user IDs cannot authenticate an existing paid account. A checkout-only signed HttpOnly cookie is distinct from account/report access. Reload/retry reuses the saved order.
+
+`/payment/superprofile` loads the owned order and opens its fixed provider page in a new tab. The provider UTM content is an opaque reference; original advertising attribution remains on the Astro payment. Optional analytics consent is finalized once before opening checkout, unchecked by default. The browser return and the notification status alone never grant access.
+
+Zapier New Purchase -> `scripts/superprofile-zapier-relay.cjs` -> authenticated POST `/api/superprofile/notifications`. The relay strips buyer contact details and preserves canonical evidence. Its bearer secret authenticates the relay, not the provider payment. Duplicate payment IDs deduplicate; altered evidence conflicts; temporary errors remain retryable.
+
+The app separately checks the creator, bound page, selected item titles, exact gross INR amount, sale/order identity, creation date, complete zero-refund evidence, and automatic reference through the official read-only MCP API. The SQL fulfillment function locks the saved payment and customer, grants saved reports/coins once, and queues follow-ups in the same transaction. It must never be followed by a second generic fulfillment call.
+
+The five-minute recovery cron searches pending owned orders for an exact bound reference when notifications are missing. No match by email or amount. Queue leases, bounded retries and separate report/commerce lanes keep provider outages recoverable. Report jobs use Astro's existing authenticated generators and paid input recovery; missing quizzes stay waiting for input.
+
+## Tracking, times, fees and refunds
+
+- GA4 is app-owned, uses the original client/session and saved gross amount, requires analytics consent and recent verified evidence, and shares the existing conditional send claim and transaction ID. Native provider GA4 must be empty.
+- App Meta browser/CAPI Purchase is suppressed for this gateway. Native SuperProfile Meta owns its Purchase pair. Individual-order browser/server deduplication still needs an Astro live acceptance check. A deferral flag is not proof of verification.
+- Provider order creation is not the payment-success timestamp. `paid_at` stays null; verification, fulfillment and invoice issue times have their own fields. The PDF explicitly labels unavailable provider payment time. Existing reporting may display its existing order-date convention; it is not an authoritative provider payment timestamp.
+- No verified SuperProfile platform-fee rate or fee ingestion contract is configured. Do not reuse Fastrr, Airpay or Paytm rates, or mistake net creator earnings for gross receipts.
+- Post-payment refund inspection is read-only. The current provider contract exposes cumulative refunds, not authoritative individual refund IDs/times. No automated refund initiation, negative ledger entry, entitlement revocation or conversion reversal is implemented.
+
+## Astro account setup still required
+
+Observed in the signed-in Anay Chrome profile on 8 December 2026: AstroRekha, payments inactive, KYC pending, zero published/unpublished/draft payment pages. No provider settings changed.
+
+1. Finish Astro's payment/KYC onboarding and confirm the correct merchant/creator.
+2. Create fixed INR hosted pages from Astro's CURRENT pricing. Required items/quantity must be immutable, without extra taxes, discounts, bumps, optional items or international pricing. Multi-add-on carts require their own complete fixed-price pages. Vedic's page counts/prices are not authoritative for Astro.
+3. Provision an independent read-only OAuth connection. Official metadata was read from `https://mcp.superprofile.bio/.well-known/oauth-authorization-server`: issuer `/`, authorization `/authorize`, registration `/register`, token `/token`, public clients, S256 PKCE. Requested scopes: `products:read product_analytics:read`; resource `https://mcp.superprofile.bio/mcp`.
+4. `scripts/connect-superprofile.cjs` prepares the initial connection using state + PKCE and a loopback callback. Operator sets an independent `SUPERPROFILE_CREDENTIAL_ENCRYPTION_KEY`, an absolute private `SUPERPROFILE_CONNECTION_OUTPUT`, and preferably the expected `SUPERPROFILE_CREATOR_ID`. Run with the owner present; review the consent in Astro's own account. It writes a NEW 0600 encrypted credential row, never plaintext tokens, and does not write the database. This provisioning script has syntax validation only; it has not been run against Astro. After applying migrations, install that encrypted row into service-only `superprofile_api_credentials` through an authorized deployment procedure. Never commit the file or keys. Do not share rotating refresh tokens across apps.
+5. Configure the New Purchase notification relay and confirm its ongoing plan/delivery availability, exact account/mode/page allowlist and separate bearer secret. The app can independently recover missing notifications, but that does not establish the external relay is working.
+6. Configure native provider Meta with Astro's intended pixel; verify purchase ownership/dedup. Keep native provider GA4 blank. Confirm the Astro GA4 credentials and consented client/session roundtrip.
+7. Apply the seven additive `20261208100*` migrations in order and deploy while checkout remains disabled. They do not select a gateway or rewrite historical payments. The last migration extends the existing receipt enqueue function.
+8. Run a separately authorized live acceptance purchase before setting verification/readiness flags or selecting the gateway. Verify notification, independent sales evidence, one grant, reload/status recovery, reports, actual receipt/PDF/code policy, GA4 and native Meta. Also verify unknown fees/refunds/timestamps remain unknown. No live acceptance payment was made here.
+
+## Server-only configuration
+
+Start flags false. Keys belong in secure environment configuration, never client bundles or chat.
+
+- `SUPERPROFILE_ENABLED`, `SUPERPROFILE_CUSTOMER_ROLLOUT_READY`
+- `SUPERPROFILE_RECEIPT_CAPTURE_ENABLED`, `SUPERPROFILE_RELAY_SECRET`, `SUPERPROFILE_ACCOUNT_ID`, `SUPERPROFILE_PAGE_IDS`, `SUPERPROFILE_RECEIPT_MODE=live`
+- `SUPERPROFILE_CREATOR_ID`, `SUPERPROFILE_CREDENTIAL_ENCRYPTION_KEY`, `SUPERPROFILE_CHECKOUT_SIGNING_KEY` (independent 32-byte hex keys)
+- `SUPERPROFILE_OFFERS_JSON` (Astro's exact current catalog/page/item mapping)
+- `SUPERPROFILE_AUTOMATIC_REFERENCE_ENABLED`, `SUPERPROFILE_AUTOMATIC_REFERENCE_VERIFIED`
+- `SUPERPROFILE_FULFILLMENT_ENABLED`, `SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED`, `SUPERPROFILE_GA4_ENABLED`
+- `SUPERPROFILE_NATIVE_META_VERIFIED`; optional explicit `SUPERPROFILE_NATIVE_META_VERIFICATION_DEFERRED` keeps a visible warning and never claims verification
+- `SUPERPROFILE_EXTENDED_CATALOG_ENABLED`, `SUPERPROFILE_COMBINED_ADDONS_ENABLED`
+- Existing `CRON_SECRET`, report/session signing, Supabase, GA4 and mail configuration
+
+The admin gateway readiness screen lists missing prerequisites. Changing the active gateway preserves the previous provider as fallback for unsupported NEW purchases. Switching away does not reinterpret existing SuperProfile orders. A provider price/catalog mismatch fails closed.
+
+## Validation
+
+Offline command:
+
+```sh
+node --test scripts/test-superprofile-*.cjs scripts/test-payment-attempt-browser.cjs scripts/test-payment-gateway.cjs scripts/test-combined-receipts.cjs scripts/test-purchase-access.cjs scripts/test-meta-purchase-server.cjs scripts/test-checkout-attribution.cjs scripts/test-shiprocket-reconciliation.cjs
+```
+
+136 backend/regression tests passed; two additional React checkout interaction tests passed (138 distinct tests), including real SQL executed in PGlite, concurrent/double delivery, permission isolation, incorrect amount/currency/creator/reference rejection, missing notifications, one-time consent, checkout retries, existing gateway behavior, exact GA4 values and shared combined receipt behavior. Tests use fixtures and no real payment or tracking endpoints. TypeScript and targeted lint were checked separately. The full production build is blocked by host disk exhaustion (ENOSPC). Compilation and type validation succeeded on one retry before page collection required build configuration; the subsequent inert-config build hit ENOSPC again. Generated output was removed and next.config.mjs restored exactly to HEAD. A successful full build and live provider acceptance remain release gates; do not infer deployment readiness from offline tests.

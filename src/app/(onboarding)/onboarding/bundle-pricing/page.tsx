@@ -1,4 +1,5 @@
 "use client";
+import { initiatePaymentFetch } from "@/lib/payment-attempt-browser";
 import { checkoutPalm } from "@/lib/checkout-palm-client";
 import { beginInrCouponCheckout } from "@/lib/inr-coupon-client";
 import { openPaytmCheckout } from "@/lib/payment-checkout-browser";
@@ -476,7 +477,7 @@ export default function BundlePricingPage() {
         localStorage.setItem("astrorekha_whatsapp_number", checkoutWhatsappNumber);
       }
 
-      const response = await fetch("/api/payments/initiate", {
+      const response = await initiatePaymentFetch("/api/payments/initiate", {
         method: "POST",
         signal: AbortSignal.timeout(30000),
         headers: { "Content-Type": "application/json" },

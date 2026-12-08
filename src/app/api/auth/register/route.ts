@@ -1,3 +1,4 @@
+import { canReadSuperProfileOrder } from "@/lib/superprofile-customer";
 import { NextRequest, NextResponse } from "next/server";
 import { setReportSession } from "@/lib/report-session";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -61,6 +62,11 @@ export async function POST(request: NextRequest) {
 
     const normalizedAnonId = typeof anonId === "string" ? anonId.trim() : "";
 
+    if(normalizedAnonId){
+      const sp=await supabase.from("payments").select("user_id,customer_email").eq("gateway","superprofile").eq("user_id",normalizedAnonId).limit(1).maybeSingle();
+      if(sp.error)throw new Error("Unable to verify registration");
+      if(sp.data && (sp.data.customer_email!==normalizedEmail||!canReadSuperProfileOrder(request,sp.data)))return NextResponse.json({success:false,error:"Sign in using your purchase access code"},{status:401});
+    }
     // Check if user already exists
     const { data: existing, error: checkError } = await supabase
       .from("users")

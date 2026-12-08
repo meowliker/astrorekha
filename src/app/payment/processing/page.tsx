@@ -1,4 +1,5 @@
 "use client";
+import { clearCompletedPaymentAttempts } from "@/lib/payment-attempt-browser";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -128,6 +129,7 @@ function PaymentProcessingContent() {
           localStorage.setItem("astrorekha_payment_completed", "true");
           if (paymentType !== "chat_pass") localStorage.setItem("astrorekha_purchase_type", "one-time");
           clearPendingPayment(txnid);
+          clearCompletedPaymentAttempts(txnid);
           // Analytics must not prevent the customer from reaching their purchase.
           try {
             trackVerifiedPaymentPurchase(data, bundleId || paymentType);

@@ -79,6 +79,11 @@ export async function sendPurchaseAccessEmails() {
         throw new Error('Recovery queue unavailable');
     const results = await Promise.all(((claimed.data || []) as AccessEmail[]).map(async (row) => {
         try {
+            if (process.env.SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED !== 'true' &&
+                (row.order_ids || [row.order_id]).some(id => id.startsWith('ARSP'))) {
+                await db.from('purchase_access_emails').update({status:'retry',last_error:'superprofile_email_disabled',next_attempt_at:new Date(Date.now()+300000).toISOString()}).eq('id',row.id).eq('claim_id',claim);
+                return 'retry';
+            }
             const invoice = await purchaseInvoice(row);
             const includeAccessCode = await shouldIncludeAccessCode(row, invoice);
             const code = includeAccessCode ? purchaseCode(row.id, row.code_nonce) : null;

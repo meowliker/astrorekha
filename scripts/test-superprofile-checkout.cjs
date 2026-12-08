@@ -1,0 +1,91 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
+require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node'}});
+const resolve=Module._resolveFilename;Module._resolveFilename=function(name,parent,...rest){return resolve.call(this,name.startsWith('@/')?path.join(__dirname,'../src',name.slice(2)):name,parent,...rest)};
+const {verifySuperProfileSale}=require('../src/lib/superprofile-sales');
+const {validateSuperProfilePage,selectSuperProfileOffer,superProfileReference}=require('../src/lib/superprofile-checkout');
+const {sealSuperProfileTokens,superProfileRead}=require('../src/lib/superprofile-api');
+const {openPaytmCheckout}=require('../src/lib/payment-checkout-browser');
+const pageId='a'.repeat(24),creator='b'.repeat(24),saleId='c'.repeat(24),orderId='ARSP'+'d'.repeat(32);
+const receipt={payment_id:'order_fixture',page_id:pageId,amount_minor:100,provider_date:'2026-01-01T00:00:00.000Z'};
+const sales=()=>({amountUnit:'major_units',items:[{saleId,orderId:receipt.payment_id,currency:'INR',createdAt:receipt.provider_date,grossCollected:'1',processedRefunds:'0',refundCoverageComplete:true}],nextCursor:null});
+const offer={type:'bundle',productIds:['palm-birth'],coupon:'astroisone',amountMinor:100,pageId,title:'Test bundle',itemId:'e'.repeat(24),itemTitle:'Palm and Birth'};
+const page=()=>({productId:pageId,state:'published',gst:{gstRequired:false},spec:{title:offer.title,selling:true,currency:'INR',internationalPricingEnabled:false,internationalCurrencies:[],discounts:[],products:[{_id:offer.itemId,title:offer.itemTitle,priceType:1,isMandatory:true,price:'1',hasDiscountedPrice:false}],inputFields:[{fieldName:'AstroRekha order reference',mandatory:true,status:1}]}});
+test('real sales response verifies exact payment, page, amount, currency and refund coverage without inventing paid time',()=>{
+ const e=verifySuperProfileSale(sales(),receipt,creator,pageId);assert.equal(e.amountMinor,100);assert.equal(e.paidAt,null);assert.equal(e.providerCreatedAt,receipt.provider_date);
+ for(const patch of [{currency:'USD'},{grossCollected:'0.99'},{grossCollected:'1.001'},{processedRefunds:'0.01'},{refundCoverageComplete:false},{createdAt:'2026-01-02T00:00:00Z'},{saleId:''}])assert.throws(()=>verifySuperProfileSale({...sales(),items:[{...sales().items[0],...patch}]},receipt,creator,pageId));
+ assert.equal(verifySuperProfileSale({...sales(),items:[]},receipt,creator,pageId),null);
+ assert.throws(()=>verifySuperProfileSale({...sales(),items:[...sales().items,...sales().items]},receipt,creator,pageId));
+ assert.throws(()=>verifySuperProfileSale(sales(),receipt,creator,'f'.repeat(24)));
+});
+test('server quote chooses exactly one fixed-price page; browser supplied price or unmapped selection is rejected',()=>{
+ Object.assign(process.env,{SUPERPROFILE_OFFERS_JSON:JSON.stringify([offer]),SUPERPROFILE_RECEIPT_CAPTURE_ENABLED:'true',SUPERPROFILE_RELAY_SECRET:'a'.repeat(43),SUPERPROFILE_ACCOUNT_ID:'fixture',SUPERPROFILE_PAGE_IDS:pageId,SUPERPROFILE_RECEIPT_MODE:'live'});
+ const q={type:'bundle',productIds:['palm-birth'],amount:100,currency:'INR'};
+ assert.deepEqual(selectSuperProfileOffer(q,'astroisone'),offer);
+ for(const patch of [{amount:1},{currency:'USD'},{type:'report'},{productIds:['palm-reading']}])assert.throws(()=>selectSuperProfileOffer({...q,...patch},'astroisone'));
+ assert.throws(()=>selectSuperProfileOffer(q,null));
+ process.env.SUPERPROFILE_OFFERS_JSON=JSON.stringify([offer,offer]);assert.throws(()=>selectSuperProfileOffer(q,'astroisone'));
+});
+test('hosted catalog changes fail closed before returning checkout',()=>{
+ validateSuperProfilePage(page(),offer);
+ for(const spec of [{selling:false},{currency:'USD'},{internationalPricingEnabled:true},{discounts:[{}]},{products:[]},{products:[{...page().spec.products[0],isMandatory:false}]},{products:[{...page().spec.products[0],isMandatory:undefined}]},{inputFields:[]},{title:'Other page'},{products:[{...page().spec.products[0],price:'2'}]},{bumpOffer:{items:[{}]}}])assert.throws(()=>validateSuperProfilePage({...page(),spec:{...page().spec,...spec}},offer));
+ assert.throws(()=>validateSuperProfilePage({...page(),gst:{gstRequired:true}},offer));
+});
+test('opaque reference survives retries, binds the saved order and never embeds customer details',()=>{
+ process.env.SUPERPROFILE_CHECKOUT_SIGNING_KEY='a'.repeat(64);const ref=superProfileReference(orderId);
+ assert.match(ref,/^arsp_[A-Za-z0-9_-]{43}$/);assert.equal(ref,superProfileReference(orderId));assert.notEqual(ref,superProfileReference('ARSP'+'f'.repeat(32)));
+ assert.throws(()=>superProfileReference('arbitrary-id'));process.env.SUPERPROFILE_CHECKOUT_SIGNING_KEY='b'.repeat(64);assert.notEqual(ref,superProfileReference(orderId));
+});
+test('browser opens only the owned local checkout route and ignores an injected destination',()=>{
+ let url;global.window={location:{assign:v=>url=v}};
+ assert.equal(openPaytmCheckout({gateway:'superprofile',txnId:orderId,action:'https://evil.invalid'}),true);assert.equal(url,`/payment/superprofile?txnid=${orderId}`);
+ assert.throws(()=>openPaytmCheckout({gateway:'superprofile',txnId:'../evil'}));delete global.window;
+});
+test('MCP client allows read operations only, sends credentials only to official endpoint and handles provider failure privately',async()=>{
+ const original=global.fetch;try{
+ let calls=0;global.fetch=async(url,options)=>{calls++;assert.equal(url,'https://mcp.superprofile.bio/mcp');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');assert.equal(options.headers.Authorization,'Bearer fixture-private-token');return Response.json({result:{structuredContent:sales()}})};
+ assert.deepEqual(await superProfileRead('get_product_sales',{},'fixture-private-token'),sales());
+ await assert.rejects(superProfileRead('publish_product',{},'fixture-private-token'));assert.equal(calls,1);
+ global.fetch=async()=>new Response('private failure',{status:401});await assert.rejects(superProfileRead('get_product_sales',{},'fixture-private-token'),e=>!e.message.includes('private failure'));
+ global.fetch=async()=>Response.json({result:{isError:true,content:[{text:'private failure'}]}});await assert.rejects(superProfileRead('get_product_sales',{},'fixture-private-token'));
+ }finally{global.fetch=original}
+});
+test('credential storage is randomized authenticated encryption, not plaintext',()=>{
+ process.env.SUPERPROFILE_CREDENTIAL_ENCRYPTION_KEY='a'.repeat(64);const value={access_token:'private-access',refresh_token:'private-refresh',expires_at:Date.now()};
+ const a=sealSuperProfileTokens(value),b=sealSuperProfileTokens(value);assert.notEqual(a,b);assert.ok(!a.includes('private'));delete process.env.SUPERPROFILE_CREDENTIAL_ENCRYPTION_KEY;assert.throws(()=>sealSuperProfileTokens(value));
+});
+
+test('automatic link carries only an opaque reference and hosted checkout cannot require copy/paste',()=>{
+ const {superProfileCheckoutUrl}=require('../src/lib/superprofile-checkout');
+ process.env.SUPERPROFILE_CHECKOUT_SIGNING_KEY='a'.repeat(64);
+ const ref=superProfileReference(orderId),url=new URL(superProfileCheckoutUrl(pageId,ref,'utm_content'));
+ assert.equal(url.origin,'https://superprofile.bio');assert.equal(url.searchParams.get('utm_content'),ref);
+ assert.deepEqual([...url.searchParams.keys()],['utm_source','utm_medium','utm_campaign','utm_content']);
+ assert.equal(new URL(superProfileCheckoutUrl(pageId,ref,'manual')).search,'');
+ assert.throws(()=>superProfileCheckoutUrl('../bad',ref,'utm_content'));
+ const automatic={...offer,referenceTransport:'utm_content'};
+ assert.throws(()=>validateSuperProfilePage(page(),automatic));
+ validateSuperProfilePage({...page(),spec:{...page().spec,inputFields:[]}},automatic);
+});
+test('automatic notification must independently match the paid sale UTM reference',()=>{
+ const {createHash}=require('node:crypto'),reference='arsp_'+'A'.repeat(43);
+ const hash=createHash('sha256').update(reference).digest('hex');
+ const r={...receipt,version:3,checkout_reference_hash:hash};
+ const result={...sales(),items:[{...sales().items[0],utm:{utm_content:reference}}]};
+ assert.equal(verifySuperProfileSale(result,r,creator,pageId).checkoutReferenceHash,hash);
+ for(const utm of [null,{}, {utm_content:'arsp_'+'B'.repeat(43)}, {utm_content:reference+'extra'}]) {
+  assert.throws(()=>verifySuperProfileSale({...result,items:[{...result.items[0],utm}]},r,creator,pageId));
+ }
+});
+
+test('multi-item pages require the exact cart, mandatory item prices and one total',()=>{
+ const items=[{productId:'numerology',itemId:'1'.repeat(24),title:'Numerology Report',amountMinor:49900},{productId:'birth-chart',itemId:'2'.repeat(24),title:'Birth Chart Report',amountMinor:49900}];
+ const combo={...offer,type:'upsell',coupon:null,productIds:items.map(i=>i.productId),amountMinor:99800,items,referenceTransport:'utm_content'};
+ const p={...page(),spec:{...page().spec,inputFields:[],products:items.map(i=>({_id:i.itemId,title:i.title,priceType:1,isMandatory:true,price:'499'}))}};
+ validateSuperProfilePage(p,combo);validateSuperProfilePage({...p,spec:{...p.spec,products:[...p.spec.products].reverse()}},combo);
+ Object.assign(process.env,{SUPERPROFILE_OFFERS_JSON:JSON.stringify([combo]),SUPERPROFILE_PAGE_IDS:pageId});
+ assert.deepEqual(selectSuperProfileOffer({type:'upsell',productIds:['birth-chart','numerology'],amount:99800,currency:'INR'},null),combo);
+ for(const products of [p.spec.products.slice(1),[...p.spec.products,p.spec.products[0]],p.spec.products.map((x,i)=>({...x,price:i?'498':'500'})),p.spec.products.map(x=>({...x,isMandatory:false})),p.spec.products.map(x=>({...x,priceType:2})),p.spec.products.map(x=>({...x,_id:'f'.repeat(24)}))])assert.throws(()=>validateSuperProfilePage({...p,spec:{...p.spec,products}},combo));
+ for(const patch of [{items:undefined},{items:[items[0],items[0]]},{items:[null,null]},{items:{}},{amountMinor:99799},{type:'bundle'}]){
+  process.env.SUPERPROFILE_OFFERS_JSON=JSON.stringify([{...combo,...patch}]);assert.throws(()=>selectSuperProfileOffer({type:'upsell',productIds:combo.productIds,amount:99800,currency:'INR'},null));
+ }
+});

@@ -122,6 +122,18 @@
     {
       "path": "/api/cron/sync-us-soulmate-profit",
       "schedule": "25 * * * *"
+    },
+    {
+      "path": "/api/cron/reconcile-superprofile-payments",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/superprofile-followups",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/superprofile-followups?lane=reports",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

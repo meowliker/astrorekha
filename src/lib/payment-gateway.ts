@@ -3,7 +3,7 @@ import { localPaymentGateway } from "./local-payment-gateway";
 import { paymentProvider } from "./payments/providers";
 export type { PaymentGateway } from "./payments/types";
 /** Selector applies only to NEW orders. Recovery uses the persisted gateway. */
-export async function activePaymentGateway() {
+export async function activePaymentGateway(purchase?: { type?: string; coupon?: string | null; productIds?: string[] }) {
   const local = localPaymentGateway();
   const db = getSupabaseAdmin({ fresh: true });
   if (local) {
@@ -13,7 +13,14 @@ export async function activePaymentGateway() {
   }
   const { data, error } = await db.from("settings").select("value").eq("key", "payment_gateway").maybeSingle();
   if (error) throw new Error("Unable to read payment configuration");
-  const provider = paymentProvider(data?.value?.active || "payu");
-  await provider.assertReady(db, false);
+  const selected = data?.value?.active || "payu";
+  const extended = process.env.SUPERPROFILE_EXTENDED_CATALOG_ENABLED === "true";
+  const supported = purchase?.type === "bundle" || (extended && ["report","coins","chat_pass","upsell"].includes(purchase?.type || "")
+    && (purchase?.type !== "upsell" || purchase.productIds?.length === 1 ||
+      (process.env.SUPERPROFILE_COMBINED_ADDONS_ENABLED === "true" && (purchase.productIds?.length || 0) >= 2 && (purchase.productIds?.length || 0) <= 6)));
+  const fallback = data?.value?.fallback;
+  if (selected === "superprofile" && (!fallback || fallback === "superprofile")) throw new Error("Configure the existing gateway for unsupported selections first");
+  const provider = paymentProvider(selected === "superprofile" && (!supported || purchase?.coupon) ? fallback : selected);
+  await provider.assertReady(db, selected === "superprofile");
   return provider.id;
 }

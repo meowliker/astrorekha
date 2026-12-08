@@ -1,4 +1,5 @@
 "use client";
+import { initiatePaymentFetch } from "@/lib/payment-attempt-browser";
 import { sessionHints } from "@/lib/session-storage";
 import { formatBirthDate } from "@/lib/birth-details";
 import {accountWesternSigns} from "@/lib/account-zodiac-client";
@@ -327,7 +328,7 @@ export default function ChatPage() {
       const checkoutWhatsappNumber = normalizeIndianWhatsappNumber(
         sessionHints.getItem("astrorekha_whatsapp_number")
       );
-      const response = await fetch("/api/payments/initiate", {
+      const response = await initiatePaymentFetch("/api/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -438,7 +439,7 @@ export default function ChatPage() {
       const checkoutWhatsappNumber = normalizeIndianWhatsappNumber(
         sessionHints.getItem("astrorekha_whatsapp_number")
       );
-      const response = await fetch("/api/payments/initiate", {
+      const response = await initiatePaymentFetch("/api/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

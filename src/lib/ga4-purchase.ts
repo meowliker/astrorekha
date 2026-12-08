@@ -1,7 +1,9 @@
+import { superProfileGa4Time, type SuperProfileTrackingOrder } from "./superprofile-tracking";
 import crypto from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
-type PurchaseOrder = {
+type PurchaseOrder = SuperProfileTrackingOrder & {
+  consent_snapshot?: {analytics?:boolean};
   id: string;
   amount: number;
   bundle_id?: string | null;
@@ -22,6 +24,9 @@ type PurchaseOrder = {
 
 /** Claim first, then send and stamp. A stale claim can be retried after five minutes. */
 export async function sendGa4Purchase(order: PurchaseOrder, productName?: string | null): Promise<void> {
+  const superProfile = order.gateway === "superprofile" || order.id.startsWith("ARSP");
+  const observedAt = superProfile ? superProfileGa4Time(order) : null;
+  if(superProfile && (process.env.SUPERPROFILE_GA4_ENABLED !== "true" || observedAt===null || !order.ga_client_id || order.consent_snapshot?.analytics !== true)) return;
   const measurementId = process.env.GA4_MEASUREMENT_ID;
   const apiSecret = process.env.GA4_API_SECRET;
   if (!measurementId || !apiSecret || order.ga_purchase_sent_at) return;
@@ -47,6 +52,7 @@ export async function sendGa4Purchase(order: PurchaseOrder, productName?: string
   const value = Number((order.amount / 100).toFixed(2)); // payments.amount is paise.
   const eventParams = {
     transaction_id: order.id,
+    ...(superProfile?{payment_gateway:"superprofile",purchase_time_source:"payment_verification",provider_payment_time_known:0}:{}),
     value,
     currency: "INR",
     ...(order.ga_session_id ? { session_id: order.ga_session_id } : {}),
@@ -63,6 +69,7 @@ export async function sendGa4Purchase(order: PurchaseOrder, productName?: string
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         client_id: order.ga_client_id || `${crypto.randomInt(1, 2 ** 31)}.${Math.floor(Date.now() / 1000)}`,
+        ...(observedAt!==null?{timestamp_micros:observedAt*1000}:{}),
         events: [{ name: "purchase", params: eventParams }],
       }),
       signal: AbortSignal.timeout(8000),

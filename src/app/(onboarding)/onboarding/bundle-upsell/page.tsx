@@ -1,4 +1,5 @@
 "use client";
+import { initiatePaymentFetch } from "@/lib/payment-attempt-browser";
 import InrReportCoupon from "@/components/InrReportCoupon";
 import { openPaytmCheckout } from "@/lib/payment-checkout-browser";
 
@@ -293,7 +294,7 @@ function BundleUpsellContent() {
       const checkoutWhatsappNumber = normalizeIndianWhatsappNumber(
         localStorage.getItem("astrorekha_whatsapp_number")
       );
-      const response = await fetch("/api/payments/initiate", {
+      const response = await initiatePaymentFetch("/api/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
