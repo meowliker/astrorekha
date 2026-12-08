@@ -1,6 +1,6 @@
 # AstroRekha Cosmofeed / SuperProfile integration
 
-Status: local implementation, disabled by default. No production migration, deployment, provider page publication, customer payment, email or conversion was performed during implementation. Existing active payment gateway is unchanged.
+Status: local implementation, disabled by default. On 8 December 2026, the owner confirmed KYC completion and authorized provider payment-page creation. Astro payment status was observed Active and 79 fixed-price pages were published in Astro’s Anay-profile account. No production migration/deployment, customer payment, transactional email or conversion was performed. Existing active payment gateway is unchanged.
 
 ## Source and differences from VedicRekha
 
@@ -32,10 +32,14 @@ The five-minute recovery cron searches pending owned orders for an exact bound r
 
 ## Astro account setup still required
 
-Observed in the signed-in Anay Chrome profile on 8 December 2026: AstroRekha, payments inactive, KYC pending, zero published/unpublished/draft payment pages. No provider settings changed.
+Updated 8 December 2026: AstroRekha payments Active; 79 published pages, zero unpublished/drafts, 79 unique titles and page links, all Enabled, zero sales/revenue. See `artifacts/superprofile/payment-pages-2026-12-08.json` and `.csv` plus the saved public pricing snapshot. This inventory is NOT deployable `SUPERPROFILE_OFFERS_JSON`: provider item IDs and authenticated API validation remain required.
 
-1. Finish Astro's payment/KYC onboarding and confirm the correct merchant/creator.
-2. Create fixed INR hosted pages from Astro's CURRENT pricing. Required items/quantity must be immutable, without extra taxes, discounts, bumps, optional items or international pricing. Multi-add-on carts require their own complete fixed-price pages. Vedic's page counts/prices are not authoritative for Astro.
+Created 3 bundles (₹659.62/₹990.02/₹1,886.82), 8 standalone reports (₹582), 6 single add-ons (₹499), 4 question packs (₹199/₹509/₹839/₹1,199), the ₹349 Elysia pass, and all 57 two-to-six add-on combinations. Every item was made compulsory, fixed-price, unlimited stock; provider-added GST, discounts and native tracking were left off. Existing Astro refund policy, digital disclaimer and return-to-original-tab instructions were added. No social sharing or ads were launched. Provider Export unexpectedly sends its CSV to the registered account email; the application has not sent customer email.
+
+Public checkout verification: 34 newest combination pages passed exact total, compulsory-item count and digital-disclaimer checks; full six-add-on total was ₹2,994. Subsequent pages stayed on the provider Amount total spinner. Reload and a single-product Palm page showed the same unresolved loading state. No payment was attempted. Do not claim every public checkout passed or that provider checkout is production-ready. Recheck the remaining 45 after the provider loading problem clears, then independently verify all item IDs and page specs through Astro OAuth before activation.
+
+1. KYC is complete and payment status Active. Independently bind the correct Astro creator through the read-only API connection.
+2. The 79 fixed INR pages are created using Astro’s current catalog, with paused standalone products excluded. Verify provider item IDs and full specs, finish the public total checks noted above, and build the final immutable offer mapping. Recheck prices if the app catalog changes.
 3. Provision an independent read-only OAuth connection. Official metadata was read from `https://mcp.superprofile.bio/.well-known/oauth-authorization-server`: issuer `/`, authorization `/authorize`, registration `/register`, token `/token`, public clients, S256 PKCE. Requested scopes: `products:read product_analytics:read`; resource `https://mcp.superprofile.bio/mcp`.
 4. `scripts/connect-superprofile.cjs` prepares the initial connection using state + PKCE and a loopback callback. Operator sets an independent `SUPERPROFILE_CREDENTIAL_ENCRYPTION_KEY`, an absolute private `SUPERPROFILE_CONNECTION_OUTPUT`, and preferably the expected `SUPERPROFILE_CREATOR_ID`. Run with the owner present; review the consent in Astro's own account. It writes a NEW 0600 encrypted credential row, never plaintext tokens, and does not write the database. This provisioning script has syntax validation only; it has not been run against Astro. After applying migrations, install that encrypted row into service-only `superprofile_api_credentials` through an authorized deployment procedure. Never commit the file or keys. Do not share rotating refresh tokens across apps.
 5. Configure the New Purchase notification relay and confirm its ongoing plan/delivery availability, exact account/mode/page allowlist and separate bearer secret. The app can independently recover missing notifications, but that does not establish the external relay is working.
