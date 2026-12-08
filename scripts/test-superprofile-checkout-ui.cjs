@@ -14,3 +14,34 @@ test('owned checkout presents optional unchecked analytics, saves choice, opens 
  await act(async()=>component.unmount());
 });
 test('failed consent save closes blank tab and never opens a payable provider page',async()=>{let tab,component;global.fetch=async(_,init)=>Response.json(init?.method==='POST'?{error:'Please retry'}:{ready:true,title:'Fixture',amount:1,automaticReference:true,checkoutUrl:'https://superprofile.bio/vp/fixture',consentFinalized:false},{status:init?.method==='POST'?503:200});global.window={open:()=>tab={location:{href:''},close(){this.closed=true}},location:{replace(){}}};await act(async()=>{component=create(React.createElement(Page))});await act(async()=>{await component.root.findAllByType('button').find(b=>b.props.children==='Open SuperProfile checkout').props.onClick()});assert.equal(tab.closed,true);assert.equal(tab.location.href,'');assert.equal(component.root.findByProps({role:'alert'}).props.children,'Please retry');await act(async()=>component.unmount());});
+
+test('stalled checkout load stops waiting and retry preserves the existing order',async(t)=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let calls=[],component,stall=true;
+ global.fetch=(url,init)=>{calls.push({url,init});if(stall)return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));return Promise.resolve(Response.json({ready:true,title:'Fixture',amount:499,automaticReference:true,checkoutUrl:'https://superprofile.bio/vp/fixture',consentFinalized:true}));};
+ global.window={location:{replace(){throw Error('Unexpected navigation')}}};
+ await act(async()=>{component=create(React.createElement(Page))});
+ await act(async()=>{t.mock.timers.tick(30000)});
+ assert.match(component.root.findByProps({role:'alert'}).props.children,/taking longer/);
+ assert.ok(component.root.findAllByType('a').some(a=>a.props.href==='/payment/processing?txnid='+id));
+ stall=false;
+ await act(async()=>{await component.root.findAllByType('button').find(b=>b.props.children==='Retry checkout setup').props.onClick()});
+ assert.ok(calls.every(c=>c.url==='/api/superprofile/checkout?txnid='+id));
+ assert.equal(calls.filter(c=>c.init.method==='POST').length,1);
+ assert.equal(component.root.findAllByProps({role:'alert'}).length,0);
+ await act(async()=>component.unmount());
+});
+
+test('stalled consent closes its blank tab without opening checkout or creating another order',async(t)=>{
+ t.mock.timers.enable({apis:['setTimeout']});let tab,component,calls=[];
+ global.fetch=(url,init)=>{calls.push({url,init});if(init.method==='POST')return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));return Promise.resolve(Response.json({ready:true,title:'Fixture',amount:499,automaticReference:true,checkoutUrl:'https://superprofile.bio/vp/fixture',consentFinalized:false}));};
+ global.window={open:()=>tab={location:{href:''},close(){this.closed=true}},location:{replace(){}}};
+ await act(async()=>{component=create(React.createElement(Page))});
+ await act(async()=>{component.root.findAllByType('button').find(b=>b.props.children==='Open SuperProfile checkout').props.onClick()});
+ await act(async()=>{t.mock.timers.tick(30000)});
+ assert.equal(tab.closed,true);assert.equal(tab.location.href,'');
+ assert.match(component.root.findByProps({role:'alert'}).props.children,/taking longer/);
+ assert.equal(calls.filter(c=>c.init.method==='POST').length,1);
+ assert.ok(calls.every(c=>c.url.startsWith('/api/superprofile/checkout?txnid='+id)));
+ await act(async()=>component.unmount());
+});

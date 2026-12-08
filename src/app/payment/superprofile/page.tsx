@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { superProfileCheckoutRequest } from "@/lib/superprofile-checkout-request";
 
 type Checkout = { ready?: boolean; paid?: boolean; title?: string; amount?: number; reference?: string; checkoutUrl?: string; automaticReference?: boolean; consentFinalized?: boolean; analyticsConsent?: boolean };
 function CheckoutContent() {
@@ -14,9 +15,8 @@ function CheckoutContent() {
     try {
       if (!/^ARSP[a-f0-9]{32}$/.test(id)) throw new Error("Invalid checkout reference");
       const endpoint = `/api/superprofile/checkout?txnid=${encodeURIComponent(id)}`;
-      if (prepare) { const r = await fetch(endpoint, { method: "POST", cache: "no-store" }); if (!r.ok) throw new Error((await r.json()).error); }
-      const r = await fetch(endpoint, { cache: "no-store" }); const result = await r.json();
-      if (!r.ok) throw new Error(result.error);
+      if (prepare) await superProfileCheckoutRequest(endpoint, { method: "POST" });
+      const result = await superProfileCheckoutRequest<Checkout>(endpoint);
       if (result.paid) { window.location.replace(`/payment/processing?txnid=${id}`); return; }
       setData(result); setAnalyticsConsent(result.analyticsConsent === true);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to open checkout"); }
@@ -30,10 +30,9 @@ function CheckoutContent() {
     setLoading(true); setError("");
     try {
       if (!data.consentFinalized) {
-        const response = await fetch(`/api/superprofile/checkout?txnid=${encodeURIComponent(id)}&action=consent`, {
+        await superProfileCheckoutRequest(`/api/superprofile/checkout?txnid=${encodeURIComponent(id)}&action=consent`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ analytics: analyticsConsent }),
         });
-        if (!response.ok) throw new Error((await response.json()).error || "Please retry checkout");
         setData({ ...data, consentFinalized: true });
       }
       if (paymentTab) paymentTab.location.href = data.checkoutUrl;
