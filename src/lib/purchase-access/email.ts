@@ -74,7 +74,10 @@ export async function sendPurchaseAccessEmails() {
     if (queued.error)
         throw new Error('Recovery queue unavailable');
     const claim = randomUUID();
-    const claimed = await db.rpc('claim_purchase_access_emails', { p_claim: claim, p_limit: 5 });
+    const claimed = await db.rpc('claim_purchase_access_emails_for_delivery', {
+        p_claim: claim, p_limit: 5,
+        p_superprofile_enabled: process.env.SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED === 'true',
+    });
     if (claimed.error)
         throw new Error('Recovery queue unavailable');
     const results = await Promise.all(((claimed.data || []) as AccessEmail[]).map(async (row) => {
@@ -93,7 +96,7 @@ export async function sendPurchaseAccessEmails() {
             const prepared = await db.from('purchase_access_emails').update({ code_hash: hash, include_access_code: includeAccessCode, invoice_snapshot: invoice }).eq('id', row.id).eq('claim_id', claim).eq('status', 'sending').select('id').maybeSingle();
             if (prepared.error || !prepared.data)
                 throw new Error('recovery_prepare_failed');
-            const result = await deliverAccessEmail(row, renderPurchaseAccessEmail(row, code, invoice), {name:`${invoice.invoiceNumber}.pdf`,content:generateOrderInvoicePdf(invoice).toString("base64")});
+            const result = await deliverAccessEmail(row, renderPurchaseAccessEmail(row, code, invoice), {name:`${invoice.invoiceNumber}.pdf`,content:generateOrderInvoicePdf(invoice, { stableMetadata: true }).toString("base64")});
             const saved = await db.from('purchase_access_emails').update({ status: result.status, last_error: result.reason || null, provider_message_id: result.messageId || null, ...(result.status === 'sent' ? { sent_at: new Date().toISOString() } : { next_attempt_at: new Date(Date.now() + 120000).toISOString() }) }).eq('id', row.id).eq('claim_id', claim);
             if (saved.error)
                 throw new Error('recovery_delivery_stamp_failed');

@@ -9,6 +9,7 @@ insert into users(id,email) values('buyer','buyer@example.invalid'),('other','ot
 for(const file of ['20261116020000_purchase_access_email.sql','20261125160000_gateway_purchase_emails.sql','20261202120000_purchase_email_access_policy.sql','20261202170000_combined_purchase_receipts.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
 await db.exec("alter table payments add column is_internal_order boolean default false, add column is_test boolean default false");
 await db.exec(fs.readFileSync('supabase/migrations/20261208100600_superprofile_receipt_queue.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261209120000_purchase_email_delivery_gate.sql','utf8'));
 await db.exec("update purchase_access_config set combined_receipts_enabled=true,starts_at=now()-interval '2 days',combined_receipts_starts_at=now()-interval '1 day'");return db;}
 const rows=async(db)=> (await db.query('select * from purchase_access_emails order by order_id')).rows;
 const enqueue=db=>db.query('select enqueue_purchase_access_emails()');

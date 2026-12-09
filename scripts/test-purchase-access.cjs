@@ -92,7 +92,7 @@ test('background confirmation pipeline saves the hash before provider delivery a
  const adapter = {
   async rpc(name,args) {
    if(name==='enqueue_purchase_access_emails')return {data:await scalar(db,'select enqueue_purchase_access_emails()'),error:null};
-   assert.equal(name,'claim_purchase_access_emails');
+   assert.equal(name,'claim_purchase_access_emails_for_delivery');
    return {data:(await db.query('select * from claim_purchase_access_emails($1,$2)',[args.p_claim,args.p_limit])).rows,error:null};
   },
   from(table) {

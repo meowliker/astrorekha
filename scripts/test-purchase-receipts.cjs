@@ -79,7 +79,7 @@ test('invoice-only worker creates no code, saves no hash and sends only the curr
  const security=require('../src/lib/purchase-access/security');
  t.mock.method(security,'purchaseCode',()=>{throw Error('Invoice-only purchase must never generate a code')});
  let updates=[],sent=[];
- t.mock.method(admin,'getSupabaseAdmin',()=>({rpc:async name=>({data:name==='claim_purchase_access_emails'?[{...row,invoice_snapshot:invoice}]:0,error:null}),from(table){assert.equal(table,'purchase_access_emails');const q={update(v){updates.push(v);return q},eq(){return q},select(){return q},maybeSingle:async()=>({data:{id:row.id},error:null}),then(ok,no){return Promise.resolve({error:null}).then(ok,no)}};return q}}));
+ t.mock.method(admin,'getSupabaseAdmin',()=>({rpc:async name=>({data:name==='claim_purchase_access_emails_for_delivery'?[{...row,invoice_snapshot:invoice}]:0,error:null}),from(table){assert.equal(table,'purchase_access_emails');const q={update(v){updates.push(v);return q},eq(){return q},select(){return q},maybeSingle:async()=>({data:{id:row.id},error:null}),then(ok,no){return Promise.resolve({error:null}).then(ok,no)}};return q}}));
  t.mock.method(global,'fetch',async(url,options)=>{assert.equal(url,'https://api.brevo.com/v3/smtp/email');sent.push(JSON.parse(options.body));return new Response('{"messageId":"offline"}',{status:201})});
  // Exercise all invoice-only product types, including a legacy prepared code hash.
  for(const type of ['report','coins','chat_pass']){

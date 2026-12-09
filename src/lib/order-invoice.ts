@@ -1,5 +1,6 @@
 import { paymentItemNames, splitPaymentAmount } from './payment-item-names';
 import { jsPDF } from "jspdf";
+import { createHash } from "node:crypto";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "./pricing";
 import { sendEmailWithAttachments } from "./brevo";
@@ -293,8 +294,14 @@ export async function buildOrderInvoice(txnId: string): Promise<OrderInvoice> {
   return buildCombinedOrderInvoice([txnId]);
 }
 
-export function generateOrderInvoicePdf(invoice: OrderInvoice): Buffer {
+export function generateOrderInvoicePdf(invoice: OrderInvoice, options?: { stableMetadata?: boolean }): Buffer {
   const doc = new jsPDF();
+  if (options?.stableMetadata) {
+    // A prepared receipt must retry the same attachment, not a new random PDF ID
+    // and creation timestamp. The saved invoice snapshot is the sole input.
+    doc.setCreationDate(new Date(invoice.invoiceDate));
+    doc.setFileId(createHash("sha256").update(JSON.stringify([invoice.invoiceNumber, invoice.invoiceDate, invoice.payment.txnId])).digest("hex").slice(0, 32));
+  }
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;
   const rightX = pageWidth - margin;
