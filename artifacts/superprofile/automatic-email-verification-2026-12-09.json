@@ -1,0 +1,78 @@
+{
+  "tests": 139,
+  "passed": 139,
+  "failed": 0,
+  "automaticEmailCases": 7,
+  "typecheck": "passed",
+  "lint": {
+    "errors": 0,
+    "existingWarnings": 156
+  },
+  "migration": {
+    "anon_can_call": false,
+    "installed": true,
+    "service_can_call": true
+  },
+  "liveBefore": {
+    "active_gateway": "shiprocket",
+    "cosmofeed_orders": [
+      {
+        "fulfilled_at": "2026-12-09T11:42:18.826552+00:00",
+        "id": "ARSPcced9187dccd58f6f5b7783baa302ae8",
+        "payment_status": "paid"
+      }
+    ],
+    "last_email_sent_at": "2026-12-09 11:53:21.925+00",
+    "new_claim_installed": false,
+    "receipt_config": {
+      "combined_receipts_enabled": true,
+      "combined_receipts_starts_at": "2026-12-02T07:29:40.376447+00:00",
+      "enabled": true,
+      "id": true,
+      "starts_at": "2026-11-16T09:10:32.177108+00:00"
+    },
+    "recent_queue": [
+      {
+        "count": 4,
+        "status": "sent"
+      }
+    ]
+  },
+  "networkDuringAutomatedEmailTests": "Intercepted Brevo only; no real sends or external database",
+  "activation": "disabled",
+  "commit": "7931e596625e7cb048b75ea6f46a319dc1d43f85",
+  "production": {
+    "id": "dpl_CYjsyxURrGzf8sRrSnUj6LLQvbiC",
+    "state": "READY",
+    "domain": "astrorekha.com",
+    "sha": "7931e596625e7cb048b75ea6f46a319dc1d43f85"
+  },
+  "liveAfter": {
+    "active_gateway": "shiprocket",
+    "blocked_provider_receipts": 0,
+    "last_email_sent_at": "2026-12-09 11:53:21.925+00",
+    "migration_installed": true,
+    "test_email_status": "sent",
+    "test_emails": 1,
+    "test_grants": 1
+  },
+  "scheduledInvocations": [
+    {
+      "timestamp": "2026-12-09T12:07:14.692Z",
+      "deploymentId": "dpl_CYjsyxURrGzf8sRrSnUj6LLQvbiC",
+      "requestPath": "/api/cron/send-purchase-access-emails",
+      "httpStatus": 401,
+      "clientUserAgent": "node",
+      "errorCode": ""
+    },
+    {
+      "timestamp": "2026-12-09T12:07:13.212Z",
+      "deploymentId": "dpl_CYjsyxURrGzf8sRrSnUj6LLQvbiC",
+      "requestPath": "/api/cron/send-purchase-access-emails",
+      "httpStatus": 200,
+      "clientUserAgent": "vercel-cron/1.0",
+      "errorCode": ""
+    }
+  ],
+  "temporaryPreviewBypassRevoked": true
+}

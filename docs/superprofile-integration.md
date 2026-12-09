@@ -1,3 +1,15 @@
+## 9 December 2026 — automatic email verification
+
+Deployed to production `dpl_CYjsyxURrGzf8sRrSnUj6LLQvbiC` READY; natural email cron HTTP 200 verified at 17:37 IST. Commit `7931e59` fixes disabled-provider receipts being claimed before the email flag check, which consumed attempts and froze grouping. New service-only `claim_purchase_access_emails_for_delivery` filters before claim/expiry processing; the old RPC remains compatible. Additive migration changes no payment or receipt rows. Receipt PDF metadata now derives from its immutable invoice identity/date, keeping retries byte-for-byte stable.
+
+139 regression tests pass, including seven complete automatic-email cases with actual PostgreSQL migrations and the real worker/renderers. Tests intercept external delivery, use no production credentials and verify no payment mutations. Production existing receipts are sending normally; the previously authorized paid test has one delivered receipt. Real test remains excluded from automatic enqueue because it originated locally; no ledger resets/resends or new purchase were used. Cosmofeed activation remains NO-GO pending GA4 report ingestion and native Meta per-order verification.
+
+## 9 December 2026 — controlled paid acceptance
+
+Owner paid ₹659.62 for order `ARSPcced9187dccd58f6f5b7783baa302ae8`. Real Zap receipt, independent provider verification, exactly-one grant, completed palm report, authenticated production report access, one-use sign-in code, delivered email and attached invoice passed. Repeat reconciliation/notification and GA4 send attempts did not create another grant/email/send. Finance contains the order once in each reporting window.
+
+NO-GO remains: GA4 reporting ingestion and native Meta per-order dedup are unverified. Local-origin checkout is intentionally excluded from automatic production receipt scheduling; this acceptance used a scoped explicit send through the normal helpers, so it does not prove automatic production grouping. Original emailed test code was consumed by the login test. Active gateway remains Shiprocket/Fastrr; no rollout flags enabled. See `superprofile-release-verification-2026-12-09.md` and paid acceptance JSON evidence.
+
 # AstroRekha Cosmofeed / SuperProfile integration
 
 Status: disabled integration deployed on 9 December 2026; Astro's separate Zapier notification relay is published. All 79 fixed-price pages exist. Native tracking configuration is being completed; see the latest checkpoint below. Existing active gateway remains Shiprocket/Fastrr. No real payment or activation has occurred.

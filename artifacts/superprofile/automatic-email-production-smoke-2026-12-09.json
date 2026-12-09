@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-09T12:07:15.316Z",
+  "results": [
+    {
+      "path": "/login",
+      "status": 200
+    },
+    {
+      "path": "/api/cron/send-purchase-access-emails",
+      "status": 401
+    },
+    {
+      "path": "/api/superprofile/checkout",
+      "status": 400
+    }
+  ]
+}

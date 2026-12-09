@@ -1,0 +1,21 @@
+{
+  "orderId": "ARSPcced9187dccd58f6f5b7783baa302ae8",
+  "verifiedAt": "2026-12-09T11:47:27.797Z",
+  "loginStatus": 200,
+  "requiresPasswordSetup": true,
+  "passwordSkippedStatus": 200,
+  "reportStatus": 200,
+  "usablePalmReport": true,
+  "unauthenticatedReportStatus": 403,
+  "usedCodeReplayStatus": 401,
+  "notificationReplayStatus": 202,
+  "notificationReplay": {
+    "received": true,
+    "duplicate": true,
+    "state": "awaiting_verification",
+    "match": "mismatch",
+    "payment_verified": false,
+    "fulfilled": false
+  },
+  "canonicalInternalShapeRejected": 400
+}

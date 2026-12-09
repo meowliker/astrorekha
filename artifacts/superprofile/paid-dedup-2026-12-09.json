@@ -1,0 +1,75 @@
+{
+  "verifiedAt": "2026-12-09T11:47:57.414Z",
+  "orderId": "ARSPcced9187dccd58f6f5b7783baa302ae8",
+  "amountMinor": 65962,
+  "gaSentAt": "2026-12-09T11:44:26.218+00:00",
+  "gaRequestsOnReplay": 0,
+  "worker": {
+    "completed": 1,
+    "deferred": 0
+  },
+  "grantCount": 1,
+  "emailCount": 1,
+  "email": [
+    {
+      "id": "1a5ca0a9-4068-4233-a389-275c26521f89",
+      "status": "sent",
+      "order_ids": [
+        "ARSPcced9187dccd58f6f5b7783baa302ae8"
+      ],
+      "used_at": "2026-12-09T11:47:22.632883+00:00"
+    }
+  ],
+  "user": {
+    "coins": 15,
+    "unlocked_features": {
+      "birthChart": false,
+      "palmReading": true,
+      "pastLifeReport": false,
+      "prediction2026": false,
+      "soulmateSketch": false,
+      "auraColorReport": false,
+      "numerologyReport": false,
+      "compatibilityTest": false,
+      "vastuShastraGuide": false,
+      "spiritAnimalReport": false,
+      "futurePartnerReport": false,
+      "witchArchetypeReport": false,
+      "astrocartographyReport": false
+    }
+  },
+  "jobs": [
+    {
+      "kind": "report:palmReading",
+      "state": "done",
+      "last_error": null
+    },
+    {
+      "kind": "meta",
+      "state": "held",
+      "last_error": "Provider owns native Meta Purchase; app sender suppressed"
+    },
+    {
+      "kind": "ga4",
+      "state": "done",
+      "last_error": null
+    }
+  ],
+  "activeGateway": "shiprocket",
+  "midnightRows": [
+    {
+      "id": "ARSPcced9187dccd58f6f5b7783baa302ae8",
+      "amount": 65962,
+      "type": "bundle",
+      "occurredAt": "2026-12-09T11:42:18.826552+00:00"
+    }
+  ],
+  "businessRows": [
+    {
+      "id": "ARSPcced9187dccd58f6f5b7783baa302ae8",
+      "amount": 65962,
+      "type": "bundle",
+      "occurredAt": "2026-12-09T11:42:18.826552+00:00"
+    }
+  ]
+}

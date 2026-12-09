@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-09T11:52:03.761Z",
+  "order": {
+    "id": "ARSPcced9187dccd58f6f5b7783baa302ae8",
+    "amount": 65962,
+    "payment_status": "paid",
+    "fulfilled_at": "2026-12-09T11:42:18.826552+00:00",
+    "paid_at": null,
+    "ga_purchase_sent_at": "2026-12-09T11:44:26.218+00:00"
+  },
+  "grantCount": 1,
+  "emailCount": 1,
+  "emailStatus": "sent",
+  "activeGateway": "shiprocket",
+  "brevoDeliveredAt": "2026-12-09T17:15:33+05:30",
+  "ga4ReportingRows": 0,
+  "ga4StreamInspection": "Blocked: Analytics Admin API disabled",
+  "nativeMetaPerOrderVerification": "Unverified"
+}
