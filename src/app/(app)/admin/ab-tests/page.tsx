@@ -696,13 +696,7 @@ export default function ABTestsPage() {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-6xl mx-auto">
-          <div className="flex items-center gap-4 mb-8">
-            <Button variant="ghost" size="icon" aria-label="Back to A/B tests" onClick={() => setPriceTestSelected(false)}>
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <div><h1 className="text-2xl font-bold">Bundle price test</h1><p className="text-sm text-muted-foreground">Pricing, visitor analytics and verified purchases</p></div>
-          </div>
-          <BundlePriceExperiment />
+          <BundlePriceExperiment onBack={() => setPriceTestSelected(false)} />
         </div>
       </div>
     );
