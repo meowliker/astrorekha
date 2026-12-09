@@ -1,3 +1,4 @@
+import { priceExperimentTags } from "@/lib/bundle-price-test";
 import { canReadSuperProfileOrder } from "@/lib/superprofile-customer";
 import { reconcileSuperProfileOrder } from "@/lib/superprofile-reconciliation";
 import { isSuperProfileOrderId } from "@/lib/superprofile-checkout";
@@ -67,14 +68,14 @@ export async function GET(request: NextRequest) {
       }
       return NextResponse.json({ success: true, gateway, status: order.payment_status === "paid" && !order.fulfilled_at ? "pending" : order.payment_status,
         ...(checkoutUrl ? { checkoutUrl } : {}),
-        purchaseEventId: order.payu_txn_id || order.id, paidAt: order.paid_at || order.fulfilled_at,
+        ...priceExperimentTags(order), purchaseEventId: order.payu_txn_id || order.id, paidAt: order.paid_at || order.fulfilled_at,
         amount: order.amount / 100, userId: order.user_id, type: order.type, bundleId: order.bundle_id, feature: order.feature,
         gatewayTransactionId: order.gateway_transaction_id }, { headers: { "Cache-Control": "no-store" } });
     }
     const supabase = getSupabaseAdmin();
     const { data: payment, error: lookupError } = await supabase
       .from("payments")
-      .select("id, payu_txn_id, payu_payment_id, fulfilled_at, paid_at, user_id, type, bundle_id, feature, coins, customer_email, payment_status, amount")
+      .select("paywall_test_id, paywall_variant, id, payu_txn_id, payu_payment_id, fulfilled_at, paid_at, user_id, type, bundle_id, feature, coins, customer_email, payment_status, amount")
       .eq("payu_txn_id", txnid)
       .not("id", "like", "pay_refund_%")
       .maybeSingle();
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         status: "paid",
-        purchaseEventId: payment.payu_txn_id || payment.id, paidAt: payment.paid_at || payment.fulfilled_at,
+        ...priceExperimentTags(payment), purchaseEventId: payment.payu_txn_id || payment.id, paidAt: payment.paid_at || payment.fulfilled_at,
         amount: payment.amount / 100,
         userId: payment?.user_id || null,
         type: payment?.type || null,
@@ -162,7 +163,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       status: result.success ? "paid" : payuStatus,
-      purchaseEventId: payment.payu_txn_id || payment.id, paidAt: completed?.paid_at || completed?.fulfilled_at || payment.paid_at || payment.fulfilled_at,
+      ...priceExperimentTags(payment), purchaseEventId: payment.payu_txn_id || payment.id, paidAt: completed?.paid_at || completed?.fulfilled_at || payment.paid_at || payment.fulfilled_at,
       amount: payment.amount / 100,
       userId: result.userId || payment?.user_id || null,
       type: payment.type || null,

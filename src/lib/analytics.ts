@@ -23,9 +23,10 @@ export function track<E extends keyof AnalyticsEvents>(event: E, params: Analyti
   window.gtag?.("event", event, params);
 }
 
-export function trackCheckout(itemId: string, itemName: string, value: number): void {
+export function trackCheckout(itemId: string, itemName: string, value: number, experiment: Record<string, string> = {}): void {
   if (!Number.isFinite(value) || value <= 0) return;
   track("begin_checkout", {
+    ...experiment,
     value,
     currency: "INR",
     items: [{ item_id: itemId, item_name: itemName, price: value, quantity: 1 }],

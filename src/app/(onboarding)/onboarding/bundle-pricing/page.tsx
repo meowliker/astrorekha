@@ -1,4 +1,6 @@
 "use client";
+import { useBundlePriceTest, recordPriceExposure } from "@/hooks/useBundlePriceTest";
+import { applyBundlePrices, BUNDLE_PRICE_TEST_ID } from "@/lib/bundle-price-test";
 import { initiatePaymentFetch } from "@/lib/payment-attempt-browser";
 import { checkoutPalm } from "@/lib/checkout-palm-client";
 import { beginInrCouponCheckout } from "@/lib/inr-coupon-client";
@@ -144,8 +146,9 @@ const scrollingEmails = [
 export default function BundlePricingPage() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
-  const { pricing } = usePricing();
-  const allBundlePlans = pricing.bundles;
+  const { pricing, isLoading: pricingLoading } = usePricing();
+  const priceTest = useBundlePriceTest();
+  const allBundlePlans = useMemo(() => priceTest.assignment ? applyBundlePrices(pricing, priceTest.assignment.prices).bundles : pricing.bundles, [pricing, priceTest.assignment]);
   
   const [selectedPlan, setSelectedPlan] = useState<string>("");
   const [agreedToTerms, setAgreedToTerms] = useState(true);
@@ -184,10 +187,11 @@ export default function BundlePricingPage() {
         ),
     [allBundlePlans, paywallVariant]
   );
+  const priceTags: Record<string, string> = priceTest.assignment ? {experiment_id:BUNDLE_PRICE_TEST_ID,experiment_variant:priceTest.assignment.variant} : {};
   const heroPredictionLabels = predictionLabels;
   const selectedPlanData = bundlePlans.find(p => p.id === selectedPlan);
   const selectedPlanDisplayPrice = selectedPlanData?.displayPrice || selectedPlanData?.price;
-  const isPlanSelectionReady = Boolean(selectedPlanData);
+  const isPlanSelectionReady = Boolean(selectedPlanData) && priceTest.ready && !pricingLoading;
 
   useEffect(() => {
     let cancelled = false;
@@ -250,13 +254,24 @@ export default function BundlePricingPage() {
   }, [googleAds]);
 
   useEffect(() => {
-    if (!paywallAssignmentReady || bundlePlans.length === 0) return;
+    if (!paywallAssignmentReady || !priceTest.ready || pricingLoading || bundlePlans.length === 0) return;
     setSelectedPlan((current) => {
       if (bundlePlans.some((plan) => plan.id === current)) return current;
       const defaultIndex = paywallVariant === "B" ? 3 : 2;
       return bundlePlans[defaultIndex]?.id || bundlePlans[bundlePlans.length - 1]?.id || bundlePlans[0].id;
     });
-  }, [bundlePlans, paywallAssignmentReady, paywallVariant]);
+  }, [bundlePlans, paywallAssignmentReady, paywallVariant, priceTest.ready, pricingLoading]);
+
+  useEffect(() => {
+    const element = pricingCardsRef.current;
+    if (!element || !isPlanSelectionReady || !priceTest.assignment) return;
+    const assignment = priceTest.assignment;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { void recordPriceExposure(assignment); observer.disconnect(); }
+    }, { threshold: 0.1 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [isPlanSelectionReady, priceTest.assignment]);
 
   // Keep the checkout CTA visible while the user is selecting bundles.
   useEffect(() => {
@@ -464,7 +479,7 @@ export default function BundlePricingPage() {
       localStorage.setItem("astrorekha_selected_plan", selectedPlan);
     
       // Track AddToCart
-      try { pixelEvents.addToCart(plan.price, plan.name); } catch { /* Optional analytics. */ }
+      try { pixelEvents.addToCart(Math.round((plan.displayPrice || plan.price) * 118) / 100, plan.name, undefined, priceTags); } catch { /* Optional analytics. */ }
 
       const checkoutEmail = (localStorage.getItem("astrorekha_email") || "").trim().toLowerCase();
       const checkoutWhatsappNumber = normalizeIndianWhatsappNumber(
@@ -484,6 +499,7 @@ export default function BundlePricingPage() {
         body: JSON.stringify({
           type: "bundle",
           bundleId: selectedPlan,
+          priceAssignmentId: priceTest.assignment?.id || null,
           userId: useUserStore.getState().userId || generateUserId(),
           email: localStorage.getItem("astrorekha_email") || "",
           firstName: localStorage.getItem("astrorekha_name") || "Customer",
@@ -498,7 +514,7 @@ export default function BundlePricingPage() {
 
       if (data.txnId) {
         const chargedAmountInr = Number(data.amount || plan.price);
-        try { trackCheckout(selectedPlan, plan.name, chargedAmountInr); } catch { /* Optional analytics. */ }
+        try { trackCheckout(selectedPlan, plan.name, chargedAmountInr, priceTest.assignment ? {experiment_id:BUNDLE_PRICE_TEST_ID,experiment_variant:priceTest.assignment.variant} : {}); } catch { /* Optional analytics. */ }
         savePendingPayUPayment({
           txnid: data.txnId,
           type: "bundle",
@@ -507,8 +523,8 @@ export default function BundlePricingPage() {
           returnTo: "/onboarding/bundle-upsell",
         });
         try {
-          pixelEvents.initiateCheckout(chargedAmountInr, [plan.name], data.txnId);
-          pixelEvents.addPaymentInfo(chargedAmountInr, plan.name, data.txnId);
+          pixelEvents.initiateCheckout(chargedAmountInr, [plan.name], data.txnId, priceTags);
+          pixelEvents.addPaymentInfo(chargedAmountInr, plan.name, data.txnId, priceTags);
         } catch { /* Optional analytics must never block payment. */ }
         // Open PayU Bolt checkout
         if (await openPaytmCheckout(data)) return;
@@ -589,6 +605,8 @@ export default function BundlePricingPage() {
       setIsRedeemingCoupon(false);
     }
   };
+
+  if (priceTest.error) return <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6"><p>{priceTest.error}</p><button onClick={() => window.location.reload()} className="rounded-xl bg-primary px-6 py-3">Retry loading prices</button></div>;
 
   if (googleAds) return <>
     <DiscoverBundlePaywall
@@ -769,7 +787,7 @@ export default function BundlePricingPage() {
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <h3 className="font-bold text-lg flex-1">{plan.name}</h3>
                     <span className="bg-green-500/20 text-green-400 text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap flex-shrink-0">
-                      {plan.discount}
+                      {plan.discount || "Digital report"}
                     </span>
                   </div>
                   <p className="text-muted-foreground text-sm mb-3">{plan.description}</p>
@@ -777,10 +795,10 @@ export default function BundlePricingPage() {
                   {/* Price */}
                     <div className="flex items-baseline gap-2 mb-3">
                       <span className="text-2xl font-bold text-primary">₹{plan.displayPrice || plan.price}</span>
-                      <span className="text-muted-foreground line-through text-sm">₹{plan.originalPrice}</span>
+                      {plan.originalPrice > (plan.displayPrice || plan.price) && <span className="text-muted-foreground line-through text-sm">₹{plan.originalPrice}</span>}
                     </div>
                     <p className="mb-3 text-xs font-bold text-muted-foreground">
-                      Prices exclusive of GST. Final total shown at checkout.
+                      GST (18%): ₹{((plan.displayPrice || plan.price) * 0.18).toFixed(2)} · Total: ₹{((plan.displayPrice || plan.price) * 1.18).toFixed(2)}
                     </p>
 
                   {/* Features */}
@@ -854,7 +872,7 @@ export default function BundlePricingPage() {
               )}
             </Button>
           <p className="mt-2 text-center text-xs font-bold text-muted-foreground">
-            Prices exclusive of GST. Final total shown at checkout.
+            GST (18%): ₹{((selectedPlanDisplayPrice || 0) * 0.18).toFixed(2)} · Total: ₹{((selectedPlanDisplayPrice || 0) * 1.18).toFixed(2)}
           </p>
         </motion.div>
 

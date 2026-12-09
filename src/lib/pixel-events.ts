@@ -116,8 +116,9 @@ export const pixelEvents = {
     }, { eventId }),
   
   /** User clicks "Start Trial" button (before payment) */
-  addToCart: (value: number, contentName: string, eventId?: string) =>
+  addToCart: (value: number, contentName: string, eventId?: string, experiment: Record<string, string> = {}) =>
     trackPixelEvent("AddToCart", { 
+      ...experiment,
       value, 
       currency: "INR",
       content_name: contentName,
@@ -153,8 +154,9 @@ export const pixelEvents = {
   // --- Purchases ---
   
   /** User initiates checkout */
-  initiateCheckout: (value: number, items: string[], eventId?: string) =>
+  initiateCheckout: (value: number, items: string[], eventId?: string, experiment: Record<string, string> = {}) =>
     trackPixelEvent("InitiateCheckout", { 
+      ...experiment,
       value, 
       currency: "INR",
       content_ids: items,
@@ -162,8 +164,9 @@ export const pixelEvents = {
     }, { eventId }),
   
   /** User adds payment info (redirected to Razorpay checkout) */
-  addPaymentInfo: (value: number, contentName: string, eventId?: string) =>
+  addPaymentInfo: (value: number, contentName: string, eventId?: string, experiment: Record<string, string> = {}) =>
     trackPixelEvent("AddPaymentInfo", { 
+      ...experiment,
       value, 
       currency: "INR",
       content_name: contentName,
@@ -171,8 +174,9 @@ export const pixelEvents = {
     }, { eventId }),
   
   /** User completes a purchase */
-  purchase: (value: number, productId: string, productName: string, eventId?: string) =>
+  purchase: (value: number, productId: string, productName: string, eventId?: string, experiment: Record<string, string> = {}) =>
     trackPixelEvent("Purchase", { 
+      ...experiment,
       value, 
       currency: "INR",
       content_ids: [productId],

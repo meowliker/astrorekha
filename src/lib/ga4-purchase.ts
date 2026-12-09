@@ -1,8 +1,11 @@
+import { priceExperimentTags } from "./bundle-price-test";
 import { superProfileGa4Time, type SuperProfileTrackingOrder } from "./superprofile-tracking";
 import crypto from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 type PurchaseOrder = SuperProfileTrackingOrder & {
+  paywall_test_id?: string | null;
+  paywall_variant?: string | null;
   consent_snapshot?: {analytics?:boolean};
   id: string;
   amount: number;
@@ -52,6 +55,7 @@ export async function sendGa4Purchase(order: PurchaseOrder, productName?: string
   const value = Number((order.amount / 100).toFixed(2)); // payments.amount is paise.
   const eventParams = {
     transaction_id: order.id,
+    ...priceExperimentTags(order),
     ...(superProfile?{payment_gateway:"superprofile",purchase_time_source:"payment_verification",provider_payment_time_known:0}:{}),
     value,
     currency: "INR",

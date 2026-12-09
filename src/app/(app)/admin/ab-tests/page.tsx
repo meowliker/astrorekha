@@ -1,5 +1,7 @@
 "use client";
 
+import BundlePriceExperiment from "@/components/admin/BundlePriceExperiment";
+
 import { useState, useEffect, type ComponentType } from "react";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -2139,6 +2141,8 @@ export default function ABTestsPage() {
             Refresh
           </Button>
         </div>
+
+        <BundlePriceExperiment />
 
         <div className="bg-card/50 backdrop-blur-sm border border-border rounded-xl p-5 mb-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

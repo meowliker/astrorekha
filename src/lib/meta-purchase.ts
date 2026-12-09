@@ -1,3 +1,4 @@
+import { priceExperimentTags } from "./bundle-price-test";
 import crypto from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { normalizeIndianWhatsappNumber } from "@/lib/whatsapp";
@@ -7,6 +8,8 @@ const CLAIM_TIMEOUT_MS = 5 * 60 * 1000;
 const PAID_STATUSES = ["paid", "success", "captured"];
 
 export type MetaPurchaseOrder = {
+  paywall_test_id?: string | null;
+  paywall_variant?: string | null;
   gateway?: string | null;
   id: string;
   payu_txn_id?: string | null;
@@ -53,6 +56,7 @@ export function buildMetaPurchaseEvent(
     event_source_url: "https://astrorekha.com/payment/processing",
     user_data: userData,
     custom_data: {
+      ...priceExperimentTags(order),
       currency: "INR" as const,
       value: Number((order.amount / 100).toFixed(2)),
       content_ids: [productId],

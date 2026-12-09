@@ -1,5 +1,7 @@
 /** Browser recovery only accepts payment status verified by our server. */
 export type PayUStatus = {
+  experiment_id?: string;
+  experiment_variant?: string;
   success?: boolean;
   status?: string;
   type?: string | null;

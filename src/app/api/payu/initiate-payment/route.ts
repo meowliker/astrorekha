@@ -1,3 +1,5 @@
+import { readPriceAssignment } from "@/lib/bundle-price-test-server";
+import { applyBundlePrices, BUNDLE_PRICE_TEST_ID } from "@/lib/bundle-price-test";
 import { initiateSuperProfile } from "@/lib/superprofile-initiate";
 import { saveCheckoutReportInputs } from "@/lib/checkout-report-inputs";
 import { createGatewayCheckout, paymentProvider } from "@/lib/payments/providers";
@@ -92,6 +94,7 @@ function extractAttributionFromReferer(referer: string | undefined): PaymentAttr
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
+      priceAssignmentId?: string | null;
       type?: string;
       bundleId?: string;
       packageId?: string;
@@ -123,8 +126,8 @@ export async function POST(request: NextRequest) {
       } = body;
       const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
       const requestedWhatsappNumber = normalizeIndianWhatsappNumber(whatsappNumber || phone);
-      const normalizedPaywallTestId = typeof paywallTestId === "string" ? paywallTestId.trim() || null : null;
-      const normalizedPaywallVariant = paywallVariant === "B" ? "B" : paywallVariant === "A" ? "A" : null;
+      let normalizedPaywallTestId = typeof paywallTestId === "string" ? paywallTestId.trim() || null : null;
+      let normalizedPaywallVariant = paywallVariant === "B" ? "B" : paywallVariant === "A" ? "A" : null;
       const shouldApplyExclusiveGst = type === "bundle";
       const sanitizedAttribution = sanitizePaymentAttribution(attribution);
       const birthDetailsSnapshot = normalizeBirthDetailsSnapshot(birthDetails, "payu_initiate");
@@ -143,7 +146,12 @@ export async function POST(request: NextRequest) {
     } : null;
 
     // Independent configuration reads can run together; prices remain server-authoritative.
-    const [gateway, pricing] = await Promise.all([activePaymentGateway({type,productIds:(bundleId||packageId||" ").split(",").filter(Boolean)}), getPricingConfig()]);
+    const priceAssignment = type === "bundle" ? await readPriceAssignment(request) : null;
+    if (body.priceAssignmentId && body.priceAssignmentId !== priceAssignment?.id) return NextResponse.json({error:"Your price assignment could not be verified. Please reload."},{status:409});
+    if (priceAssignment) { normalizedPaywallTestId = BUNDLE_PRICE_TEST_ID; normalizedPaywallVariant = priceAssignment.variant; }
+    else if (normalizedPaywallTestId === BUNDLE_PRICE_TEST_ID) { normalizedPaywallTestId = null; normalizedPaywallVariant = null; }
+    const [gateway, basePricing] = await Promise.all([activePaymentGateway({type,productIds:(bundleId||packageId||" ").split(",").filter(Boolean),priceExperiment:!!priceAssignment}), getPricingConfig()]);
+    const pricing = priceAssignment ? applyBundlePrices(basePricing,priceAssignment.prices) : basePricing;
     if (gateway === "superprofile") return initiateSuperProfile(request, body, pricing, {attribution:finalAttribution,firstTouch,lastTouch:savedLastTouch,gaClientId,gaSessionId});
     const provider = paymentProvider(gateway);
     const backup = gateway !== "payu" ? { mode: provider.mode() } : null;
@@ -372,6 +380,7 @@ export async function POST(request: NextRequest) {
       coins: metadata.coins ? parseInt(metadata.coins, 10) : null,
       customer_email: normalizedEmail || null,
       amount: toPaise(amount), // Store in paise for consistency
+      ...(priceAssignment ? {price_assignment_id:priceAssignment.id} : {}),
       paywall_test_id: normalizedPaywallTestId,
       paywall_variant: normalizedPaywallVariant,
       tax_mode: taxMode,
