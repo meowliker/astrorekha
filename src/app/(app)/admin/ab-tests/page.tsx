@@ -385,6 +385,8 @@ export default function ABTestsPage() {
   const initialTodayRange = getPresetRange("today");
   const [tests, setTests] = useState<ABTest[]>([]);
   const [selectedTest, setSelectedTest] = useState<TestDetails | null>(null);
+  const [priceTestSelected, setPriceTestSelected] = useState(false);
+  const [priceTestRefresh, setPriceTestRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [editingWeights, setEditingWeights] = useState(false);
   const [weightA, setWeightA] = useState(50);
@@ -689,6 +691,22 @@ export default function ABTestsPage() {
       )}
     </div>
   );
+
+  if (priceTestSelected) {
+    return (
+      <div className="min-h-screen bg-background p-6">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex items-center gap-4 mb-8">
+            <Button variant="ghost" size="icon" aria-label="Back to A/B tests" onClick={() => setPriceTestSelected(false)}>
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <div><h1 className="text-2xl font-bold">Bundle price test</h1><p className="text-sm text-muted-foreground">Pricing, visitor analytics and verified purchases</p></div>
+          </div>
+          <BundlePriceExperiment />
+        </div>
+      </div>
+    );
+  }
 
   if (selectedTest) {
     const {
@@ -2136,13 +2154,11 @@ export default function ABTestsPage() {
               </p>
             </div>
           </div>
-          <Button onClick={fetchTests} variant="outline" size="sm">
+          <Button onClick={() => { void fetchTests(); setPriceTestRefresh(value => value + 1); }} variant="outline" size="sm">
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh
           </Button>
         </div>
-
-        <BundlePriceExperiment />
 
         <div className="bg-card/50 backdrop-blur-sm border border-border rounded-xl p-5 mb-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -2166,6 +2182,8 @@ export default function ABTestsPage() {
           </div>
         </div>
 
+        <BundlePriceExperiment summary onOpen={() => setPriceTestSelected(true)} refreshKey={priceTestRefresh} />
+
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <RefreshCw className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -2173,8 +2191,8 @@ export default function ABTestsPage() {
         ) : tests.length === 0 ? (
           <div className="text-center py-12">
             <BarChart3 className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-            <h2 className="text-lg font-semibold mb-2">No A/B Tests Found</h2>
-            <p className="text-muted-foreground mb-4">Create your first A/B test to start experimenting</p>
+            <h2 className="text-lg font-semibold mb-2">No other A/B tests yet</h2>
+            <p className="text-muted-foreground mb-4">Use the experiment library to add another test</p>
             <Button onClick={createDefaultTest}>
               Create Onboarding Test
             </Button>
