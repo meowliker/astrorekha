@@ -9,7 +9,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 
 function loadTS(file, requireModule, globals = {}) {
-  const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8').replace('withAdminAccess(handleCachedGET)', globals.cached ? 'withAdminAccess(handleCachedGET)' : 'withAdminAccess(handleGET)'), {
+  const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8').replace('await handleCachedGET(request)', globals.cached ? 'await handleCachedGET(request)' : 'await handleGET(request)'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const exports = {};
@@ -80,6 +80,10 @@ function fixture(options = {}) {
     return { ok: true, json: async () => ({ data: rows, ...(options.paginated && hourly ? { paging: { next: 'more' } } : {}) }) };
   };
   const route = loadTS('src/lib/normal-profit-report.ts', (name) => {
+    // Fee response decorators have separate arithmetic tests; this harness exercises the underlying ledger.
+    if (name === '@/lib/platform-fee-response') return {withPlatformFees: async (_request, response) => response};
+    if (name === './profit-topup-response') return {withTopUpCharges: async (_request, response) => response};
+    if (name === './superprofile-finance') return {readSuperProfileFinance: async () => [], SUPERPROFILE_REPORTING_NOTE: 'Cosmofeed verification time'};
     // Workspace authorization is exercised separately by test-admin-access-gate.cjs.
     if (name === '@/lib/normal-meta-campaigns') return { scopeNormalMetaCredentials: async (_db, accounts) => { if(options.campaignFailure) throw Error('Taskmaster IND (1162666038376290): Meta denied ads_read permission.'); return accounts.map(a => ({...a,campaignIds:['111111']})); }, normalCampaignFilter: () => JSON.stringify([{field:'campaign.id',operator:'IN',value:['111111']}]) };
     if (name === './profit-completion') return loadTS('src/lib/profit-completion.ts', require, {Date:FixedDate});

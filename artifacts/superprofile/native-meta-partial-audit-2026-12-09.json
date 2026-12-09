@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-09T10:24:23.239Z",
-  "configured": 17,
+  "verifiedAt": "2026-12-09T10:45:57.906Z",
+  "configured": 43,
   "total": 79,
   "results": [
     {
@@ -134,6 +134,214 @@
     {
       "pageId": "6b17e1930efdf30007df596a",
       "title": "AstroRekha: Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e17b0efdf30007df5206",
+      "title": "AstroRekha: Match + Birth + Sketch + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e154f2f7640007979963",
+      "title": "AstroRekha: Birth + Sketch + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e132f2f7640007979078",
+      "title": "AstroRekha: Match + Sketch + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e10ff2f76400079785b4",
+      "title": "AstroRekha: Sketch + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e0f509e2bb000786b7ef",
+      "title": "AstroRekha: Match + Birth + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e0ce09e2bb000786aefd",
+      "title": "AstroRekha: Birth + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e0b7f2f7640007976de0",
+      "title": "AstroRekha: Match + Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e09909e2bb000786a3d4",
+      "title": "AstroRekha: Numbers + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e086f2f7640007976141",
+      "title": "AstroRekha: Match + Birth + Sketch + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e0610efdf30007df137e",
+      "title": "AstroRekha: Birth + Sketch + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e04a0efdf30007df0e79",
+      "title": "AstroRekha: Match + Sketch + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e02e0efdf30007df08a1",
+      "title": "AstroRekha: Sketch + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e01bb12f1e00090520f2",
+      "title": "AstroRekha: Match + Birth + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e001809313000784a522",
+      "title": "AstroRekha: Birth + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dfef809313000784a024",
+      "title": "AstroRekha: Match + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dfd9b12f1e00090510a3",
+      "title": "AstroRekha: Match + Birth + Sketch + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dfb4962263000799af05",
+      "title": "AstroRekha: Birth + Sketch + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17df8f8093130007848233",
+      "title": "AstroRekha: Match + Sketch + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17df7480931300078479ad",
+      "title": "AstroRekha: Sketch + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17df57b12f1e000904eccf",
+      "title": "AstroRekha: Match + Birth + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17df3bb12f1e000904e514",
+      "title": "AstroRekha: Birth + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17df1f8093130007845da3",
+      "title": "AstroRekha: Match + Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17df08b12f1e000904d619",
+      "title": "AstroRekha: Numbers + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17def08093130007844e9d",
+      "title": "AstroRekha: Match + Birth + Sketch + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17ded49622630007997a57",
+      "title": "AstroRekha: Birth + Sketch + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17deb6b12f1e000904be86",
+      "title": "AstroRekha: Match + Sketch + Spirit Add-ons",
       "pricingValid": true,
       "expectedPixel": true,
       "purchaseEnabled": true,

@@ -1,6 +1,6 @@
 # AstroRekha Cosmofeed / SuperProfile integration
 
-Status: local implementation, disabled by default. On 8 December 2026, the owner confirmed KYC completion and authorized provider payment-page creation. Astro payment status was observed Active and 79 fixed-price pages were published in Astro’s Anay-profile account. No production migration/deployment, customer payment, transactional email or conversion was performed. Existing active payment gateway is unchanged.
+Status: disabled integration deployed on 9 December 2026; Astro's separate Zapier notification relay is published. All 79 fixed-price pages exist. Native tracking configuration is being completed; see the latest checkpoint below. Existing active gateway remains Shiprocket/Fastrr. No real payment or activation has occurred.
 
 ## Source and differences from VedicRekha
 
@@ -26,7 +26,7 @@ The five-minute recovery cron searches pending owned orders for an exact bound r
 
 - GA4 is app-owned, uses the original client/session and saved gross amount, requires analytics consent and recent verified evidence, and shares the existing conditional send claim and transaction ID. Native provider GA4 must be empty.
 - App Meta browser/CAPI Purchase is suppressed for this gateway. Native SuperProfile Meta owns its Purchase pair. Individual-order browser/server deduplication still needs an Astro live acceptance check. A deferral flag is not proof of verification.
-- Provider order creation is not the payment-success timestamp. `paid_at` stays null; verification, fulfillment and invoice issue times have their own fields. The PDF explicitly labels unavailable provider payment time. Existing reporting may display its existing order-date convention; it is not an authoritative provider payment timestamp.
+- Provider order creation is not the payment-success timestamp. `paid_at` stays null; verification, fulfillment and invoice issue times have their own fields. The PDF explicitly labels unavailable provider payment time. Normal profit reporting uses the first verified-payment observation, explicitly labelled as such, only for live fulfilled orders with a matching unique grant. It never invents a provider payment timestamp.
 - No verified SuperProfile platform-fee rate or fee ingestion contract is configured. Do not reuse Fastrr, Airpay or Paytm rates, or mistake net creator earnings for gross receipts.
 - Post-payment refund inspection is read-only. The current provider contract exposes cumulative refunds, not authoritative individual refund IDs/times. No automated refund initiation, negative ledger entry, entitlement revocation or conversion reversal is implemented.
 
@@ -130,3 +130,12 @@ After publication, both provider connections remained Connected and each had one
 Native Meta tracking is configured and independently API-verified on **17/79** Astro pages: Pixel 1449110936756497, pageViews and paymentComplete, no Google tracking IDs. Exact mandatory products/prices still pass the production page validator. Evidence: artifacts/superprofile/native-meta-partial-audit-2026-12-09.json. Google/OpenAI tracking sections may have isEnabled=true after the master switch, but their items arrays are empty; no destination ID is configured. Remaining 62 pages were not changed. The provider editor and Payment Pages dashboard return a blank loading state with a provider-side TypeError: Failed to fetch from cdn.cosmofeed.com. Reload and another known page both failed; no blank form was published. This run did not establish an HTTP 429 status, so do not label the current failure a confirmed rate limit. Authenticated read-only MCP API continued to work.
 
 Activation verdict remains **NO-GO** until remaining tracking settings can be completed and a separately authorized real purchase proves reference roundtrip, notification delivery, independent amount/sale verification, exactly-once grants, recovery, report access, the combined receipt/OTP policy, app GA4 and native Meta delivery/deduplication. No provider payment, refund, customer email, conversion or gateway switch was performed during setup. Never set VERIFIED flags based only on the offline tests, page configuration or published Zap.
+
+
+## Reporting release checkpoint — 9 December 2026
+
+Normal India profit and source-specific Google/Meta finance readers now include Cosmofeed only after independent verification and a matching grant. They deduplicate canonical order IDs, exclude internal/test/unfulfilled/foreign-merchant records, and use payment_verified_at for both midnight and 11:30 AM windows with an explicit reporting note. Existing gateways, GST formulas and payments are unchanged. Missing provider fees remain unknown, not assumed zero. Admin invoices identify Cosmofeed and leave its unknown payment time unfilled.
+
+Validation: 245 regression tests passed, plus the additional Cosmofeed admin-invoice case (the invoice suite is 3/3). Type check passed; lint has zero errors and the same 156 existing warnings; production build passed. Read-only production queries successfully resolved the new grant relation and returned zero Cosmofeed sales. The older profit-breakdown harness was updated for existing fee decorators and the new empty-Cosmofeed fixture; its 34 tests pass. No payment writes were performed.
+
+Native tracking has been saved on 49/79 pages; the independently verified count is recorded in the audit artifact and advances only after API validation. Remaining settings and real acceptance are still activation blockers. Checkout/fulfillment/email/GA4/verified flags remain disabled and the saved active gateway remains Shiprocket.

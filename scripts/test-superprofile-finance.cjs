@@ -1,0 +1,33 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),Module=require('node:module');
+require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node'}});
+const resolve=Module._resolveFilename;Module._resolveFilename=function(name,parent,...rest){return resolve.call(this,name.startsWith('@/')?path.join(__dirname,'../src',name.slice(2)):name,parent,...rest)};
+const {superProfileFinanceTime,readSuperProfileFinance}=require('../src/lib/superprofile-finance');
+const {readAdSourceFinance}=require('../src/lib/admin-source-finance');
+const id='ARSP'+'a'.repeat(32),merchant='b'.repeat(24),at='2026-12-09T05:59:59Z';
+const sale={id,amount:65962,currency:'INR',type:'bundle',gateway:'superprofile',payment_status:'paid',payment_mode:'live',app_id:'astrorekha',funnel_id:'main',gateway_merchant_id:merchant,payment_verified_at:at,fulfilled_at:'2026-12-09T06:00:01Z',created_at:'2026-12-01T00:00:00Z',is_internal_order:false,is_test:false,superprofile_grants:{order_id:id,creator_id:merchant},utm_source:'facebook',utm_medium:'paid_social'};
+function database(rows,error=false){return {from(table){assert.equal(table,'payments');const filters=[];let start=0,end=999;const q={select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},in(k,v){filters.push(r=>v.includes(r[k]));return q},gte(k,v){filters.push(r=>r[k]!=null&&r[k]>=v);return q},lt(k,v){filters.push(r=>r[k]!=null&&r[k]<v);return q},is(k,v){filters.push(r=>(r[k]??null)===v);return q},or(s){assert.equal(s,'gateway.is.null,gateway.neq.superprofile');filters.push(r=>r.gateway!=='superprofile');return q},like(k,v){assert.equal(v,'pay_refund_%');filters.push(r=>String(r[k]).startsWith('pay_refund_'));return q},order(){return q},range(a,b){start=a;end=b;return q},then(ok,bad){return Promise.resolve(error?{error:{message:'fixture'}}:{data:rows.filter(r=>filters.every(f=>f(r))).slice(start,end+1),error:null}).then(ok,bad)}};return q}}}
+test('financial observations require exactly one matching grant and never fabricate paid time',()=>{
+ assert.equal(superProfileFinanceTime(sale),at);assert.equal(superProfileFinanceTime({...sale,superprofile_grants:[sale.superprofile_grants]}),at);
+ for(const change of [{payment_verified_at:null},{fulfilled_at:null},{fulfilled_at:'2026-12-08T00:00:00Z'},{is_test:true},{is_internal_order:true},{payment_status:'pending'},{currency:'USD'},{funnel_id:'us-main'},{app_id:'vedicrekha'},{amount:-100},{amount:1.5},{superprofile_grants:[]},{superprofile_grants:[sale.superprofile_grants,sale.superprofile_grants]},{superprofile_grants:{order_id:id,creator_id:'wrong'}}])assert.equal(superProfileFinanceTime({...sale,...change}),null);
+ assert.equal(sale.paid_at,undefined);
+});
+test('verified ledger deduplicates orders, omits tests and fails closed on incomplete reads',async()=>{
+ const rows=await readSuperProfileFinance(database([sale,sale,{...sale,is_test:true}]),'2026-12-09T00:00:00Z','2026-12-10T00:00:00Z');assert.equal(rows.length,1);assert.equal(rows[0].amount,65962);assert.equal(rows[0].occurredAt,at);
+ await assert.rejects(readSuperProfileFinance(database([],true),'2026-12-09','2026-12-10'),/Unable to read/);
+});
+test('source reports use observation boundaries once, preserve source tags and existing Fastrr receipts',async()=>{
+ const old={id:'src_existing',amount:99002,type:'bundle',gateway:'shiprocket',payment_mode:'live',payment_status:'paid',currency:'INR',fulfilled_at:'2026-12-09T06:00:01Z',created_at:'2026-12-01T00:00:00Z',utm_source:'google',utm_medium:'cpc'};
+ const data=[sale,sale,{...sale,id:'ARSP'+'c'.repeat(32),is_internal_order:true},old];
+ const days=await readAdSourceFinance(database(data),'astrorekha','all','2026-12-08','2026-12-09','business_1130_ist');
+ assert.equal(days[0].received,65962);assert.equal(days[0].orders,1);assert.equal(days[0].superProfileObservedOrders,1);assert.equal(days[1].received,99002);
+ const calendar=await readAdSourceFinance(database(data),'astrorekha','all','2026-12-09','2026-12-09','calendar_ist');assert.equal(calendar[0].received,164964);assert.equal(calendar[0].orders,2);
+ const google=await readAdSourceFinance(database(data),'astrorekha','google','2026-12-09','2026-12-09','calendar_ist');assert.equal(google[0].received,99002);
+ const meta=await readAdSourceFinance(database(data),'astrorekha','meta','2026-12-09','2026-12-09','calendar_ist');assert.equal(meta[0].received,65962);
+ assert.equal(sale.paid_at,undefined);
+});
+test('normal profit rebuild includes a verified Cosmofeed sale in both reporting windows once',async()=>{
+ const payu=require('../src/lib/payu-api'),original=payu.getPayUTransactions;payu.getPayUTransactions=async()=>[];
+ try {const {loadProfitFinancialRows}=require('../src/lib/normal-profit-report');
+ for(const [mode,date] of [['calendar_ist','2026-12-09'],['business_1130_ist','2026-12-08']]){const result=await loadProfitFinancialRows(database([sale,sale]),'2026-12-08','2026-12-09',mode);assert.equal(result.financialRows.length,1);assert.equal(result.financialRows[0].dayKey,date);assert.equal(result.financialRows[0].amount,659.62);assert.equal(result.financialRows[0].gateway,'superprofile');assert.equal(result.paymentRows.length,0);}
+ }finally{payu.getPayUTransactions=original}
+});

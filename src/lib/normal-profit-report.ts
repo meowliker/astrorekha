@@ -1,4 +1,5 @@
 import { withPlatformFees } from "@/lib/platform-fee-response";
+import { readSuperProfileFinance, SUPERPROFILE_REPORTING_NOTE } from "./superprofile-finance";
 import { withTopUpCharges } from "./profit-topup-response";
 import { dueProfitDates, incompleteProfitSnapshot, profitRefreshBatches } from "./profit-completion";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
@@ -58,6 +59,7 @@ interface ProfitSheetRow {
   refundCount?: number;
   accountBalance?: AccountBalanceSummary;
   spendUnavailable?: boolean;
+  reportingTimeNote?: string;
 }
 
 interface DailyMetaSpend {
@@ -649,10 +651,10 @@ type FinancialRow = {
   amount: number;
   signedAmount: number;
   type: string;
-  gateway: "payu" | "paytm" | "pinelabs" | "airpay" | "shiprocket";
+  gateway: "payu" | "paytm" | "pinelabs" | "airpay" | "shiprocket" | "superprofile";
 };
 
-async function loadProfitFinancialRows(supabase: SupabaseClient, startDate: string, endDate: string, dayMode: ProfitSheetDayMode) {
+export async function loadProfitFinancialRows(supabase: SupabaseClient, startDate: string, endDate: string, dayMode: ProfitSheetDayMode) {
   const payuFetchEnd = addDaysToIsoDate(endDate, 1);
   const payuTransactions = (await getPayUTransactions(startDate, payuFetchEnd)).filter((txn) => !isSoulmateTransaction(txn));
   const savedPurchases = await loadSavedPurchases(supabase, payuTransactions);
@@ -694,6 +696,15 @@ async function loadProfitFinancialRows(supabase: SupabaseClient, startDate: stri
     if (backupRows.data.length < 1000) break;
   }
 
+  const observedSales = await readSuperProfileFinance(supabase,
+    `${addDaysToIsoDate(startDate, -1)}T00:00:00Z`, `${addDaysToIsoDate(endDate, 2)}T00:00:00Z`);
+  for (const payment of observedSales) {
+    const createdAt = new Date(payment.occurredAt);
+    const dayKey = getCostaRicaBusinessDayKeyFromDate(createdAt, dayMode);
+    if (dayKey < startDate || dayKey > endDate) continue;
+    financialRows.push({gateway:"superprofile", createdAt, dayKey, kind:"sale",
+      amount:payment.amount / 100, signedAmount:payment.amount / 100, type:payment.type});
+  }
   return { financialRows, paymentRows };
 }
 
@@ -719,7 +730,8 @@ async function buildProfitSheetRows(
   }
 
   const { financialRows, paymentRows } = await loadProfitFinancialRows(supabase, startDate, endDate, dayMode);
-  const sourceUsed = "payu_live_and_verified_backups";
+  const sourceUsed = financialRows.some(row => row.gateway === "superprofile")
+    ? "payu_live_and_verified_backups_superprofile_observed" : "payu_live_and_verified_backups";
   console.log(`Profit sheet financial source: ${sourceUsed}, rows: ${financialRows.length}`);
 
   const rows: ProfitSheetRow[] = dates.map((costaRicaDate) => {
@@ -861,6 +873,7 @@ function fromDbRow(row: Record<string, unknown>, dayMode: ProfitSheetDayMode): P
     salesCount: Number(row.sales_count || 0),
     refundCount: Number(row.refund_count || 0),
     accountBalance,
+    reportingTimeNote: String(row.source || "").includes("superprofile_observed") ? SUPERPROFILE_REPORTING_NOTE : undefined,
     spendUnavailable: incompleteProfitSnapshot({date:String(row.date),synced_at:row.synced_at as string,source:row.source as string},dayMode),
   };
 }
@@ -966,7 +979,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     if (adSource !== "all" && sourceBreakdownDate !== null) {
       if (sourceBreakdownDate < APP_LAUNCH_DATE || sourceBreakdownDate > businessToday) return NextResponse.json({ error: "Choose a valid reporting date." }, { status: 400 });
       const [day] = await readAdSourceFinance(supabase, "astrorekha", adSource, sourceBreakdownDate, sourceBreakdownDate, dayMode);
-      const names: Record<string, string> = { airpay: "Airpay", payu: "PayU", paytm: "Paytm", pinelabs: "Pine Labs", shiprocket: "Shiprocket Fastrr", coupon: "Coupon" };
+      const names: Record<string, string> = { superprofile: "Cosmofeed (verification time)", airpay: "Airpay", payu: "PayU", paytm: "Paytm", pinelabs: "Pine Labs", shiprocket: "Shiprocket Fastrr", coupon: "Coupon" };
       const gateways = Object.entries(day.gateways).map(([gateway, totals]) => ({ gateway, name: names[gateway] || gateway,
         received: totals.received / 100, refunds: totals.refunds / 100, revenue: (totals.received - totals.refunds) / 100,
         salesCount: totals.salesCount, refundCount: totals.refundCount }));
@@ -1013,7 +1026,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       });
       return NextResponse.json({ rows, adSource, dayMode, exchangeRate: googleRate, fetchedAt: new Date().toISOString(),
         source: "source_filtered_payments", dateRange: { start: startDate, end: endDate }, missingRanges: [], syncedRange,
-        syncWarning: adSource === "google" ? google?.warnings.join(" ") || null : [syncWarning, saved.some(row=>row.spendUnavailable) ? "Some reporting days have not finished syncing. Their spend and profit remain unavailable until refreshed." : null].filter(Boolean).join(" ") || null }, { headers: { "Cache-Control": "no-store" } });
+        syncWarning: [adSource === "google" ? google?.warnings.join(" ") : [syncWarning, saved.some(row=>row.spendUnavailable) ? "Some reporting days have not finished syncing. Their spend and profit remain unavailable until refreshed." : null].filter(Boolean).join(" "), finance.some(day=>day.superProfileObservedOrders) ? SUPERPROFILE_REPORTING_NOTE : null].filter(Boolean).join(" ") || null }, { headers: { "Cache-Control": "no-store" } });
     }
 
     const revenueDate = searchParams.get("revenueBreakdownDate");
@@ -1027,9 +1040,9 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       // Use exactly the same events and day boundaries as the Profit Sheet sync.
       // Opening the breakdown never refreshes or writes the saved sheet.
       const { financialRows } = await loadProfitFinancialRows(supabase, revenueDate, revenueDate, dayMode);
-      const gatewayNames = { airpay: "Airpay", payu: "PayU", paytm: "Paytm", pinelabs: "Pine Labs", shiprocket: "Shiprocket Fastrr" } as const;
+      const gatewayNames = { superprofile: "Cosmofeed (verification time)", airpay: "Airpay", payu: "PayU", paytm: "Paytm", pinelabs: "Pine Labs", shiprocket: "Shiprocket Fastrr" } as const;
       const gateways = (Object.keys(gatewayNames) as FinancialRow["gateway"][])
-        .filter(gateway => gateway !== "shiprocket" || financialRows.some(event => event.gateway === gateway)).map((gateway) => {
+        .filter(gateway => !["shiprocket", "superprofile"].includes(gateway) || financialRows.some(event => event.gateway === gateway)).map((gateway) => {
         const events = financialRows.filter((event) => event.gateway === gateway);
         const sales = events.filter((event) => event.kind === "sale");
         const refunds = events.filter((event) => event.kind === "refund");
@@ -1159,6 +1172,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
         gst: null, adsCostUSD: null, adsCostINR: null, netRevenue: null, profitPercent: null, roas: null,
         bundleRevenue: (day.bundleReceived - day.bundleRefund) / 100, transactionCount: day.orders,
         salesCount: day.orders, refundCount: day.refunds, bundlePurchases: day.bundleOrders, spendUnavailable: true,
+        reportingTimeNote: day.superProfileObservedOrders ? SUPERPROFILE_REPORTING_NOTE : undefined,
       })) : [];
     if (missingRanges.length) syncWarning = [syncWarning,
       `Ad spend is unavailable for ${missingRanges.map(range => range.startDate === range.endDate ? range.startDate : `${range.startDate}–${range.endDate}`).join(", ")}. Revenue for those dates uses saved payment records; profit and ROAS remain unavailable.`
@@ -1190,7 +1204,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       dateRange: { start: startDate, end: endDate },
       missingRanges,
       syncedRange,
-      syncWarning: [syncWarning, ...google.warnings].filter(Boolean).join(" ") || null,
+      syncWarning: [syncWarning, ...google.warnings, displayRows.some(row=>row.reportingTimeNote) ? SUPERPROFILE_REPORTING_NOTE : null].filter(Boolean).join(" ") || null,
     });
   } catch (error) {
     console.error("Profit sheet error:", error);

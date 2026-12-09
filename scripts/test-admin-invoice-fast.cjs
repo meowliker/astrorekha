@@ -22,3 +22,12 @@ test('exact payment invoice uses one payment read, saved details and authenticat
 test('payment query errors fail rather than displaying unrelated fallback purchases',async()=>{
  failPayment=true;const response=await GET(request());assert.equal(response.status,500);failPayment=false;
 });
+test('Cosmofeed invoice identifies its own transaction and leaves unknown payment time empty',async()=>{
+ const previous={...payment};
+ try{
+  Object.assign(payment,{id:'ARSP'+'a'.repeat(32),gateway:'superprofile',payu_payment_id:null,payu_txn_id:null,gateway_transaction_id:'provider-sale',paid_at:null,payment_verified_at:'2026-12-09T06:00:00Z'});
+  const response=await GET(request());assert.equal(response.status,200);
+  const {invoice}=await response.json();assert.equal(invoice.payment.gateway,'Cosmofeed');assert.equal(invoice.payment.paidAt,'');assert.equal(invoice.payment.txnId,payment.id);assert.equal(invoice.payment.paymentId,'provider-sale');assert.equal(invoice.total,199);
+  const pdf=await GET(request('pdf'));assert.equal(pdf.status,200);assert.ok((await pdf.arrayBuffer()).byteLength>1000);
+ }finally{for(const key of Object.keys(payment))delete payment[key];Object.assign(payment,previous);}
+});

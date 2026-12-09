@@ -1,12 +1,13 @@
 import { isStandaloneSoulmatePayment } from "./admin-order-funnel";
+import { superProfileFinanceTime } from "./superprofile-finance";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { matchesAdSource, type AdSource, type AcquisitionFunnel, type Attribution } from "./admin-acquisition";
 import { googleAccountDate, googleAccountDayWindow } from './google-ads-reporting';
 
 type GatewayTotals = { received: number; refunds: number; salesCount: number; refundCount: number };
-export type SourceFinanceDay = { date: string; received: number; refund: number; orders: number; refunds: number; bundleReceived: number; bundleRefund: number; bundleOrders: number; salesTax: number; gateways: Record<string, GatewayTotals> };
+export type SourceFinanceDay = { date: string; received: number; refund: number; orders: number; refunds: number; bundleReceived: number; bundleRefund: number; bundleOrders: number; salesTax: number; gateways: Record<string, GatewayTotals>; superProfileObservedOrders?: number };
 const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
-const fields = "id,payu_txn_id,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode";
+const fields = "id,payu_txn_id,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
 /** Rebuild a read-only source view. Never write filtered values into the shared profit ledger. Amounts are minor units. */
 export type FinanceScope = {reportingMode?: "calendar_ist" | "business_1130_ist";timezone:string;include:(row:Attribution, occurredAt:string)=>boolean;unknownRefundTime:()=>void};
 export async function readAdSourceFinance(db: SupabaseClient, funnel: AcquisitionFunnel, source: AdSource, start: string, end: string, mode = "business_1130_ist", scope?:FinanceScope, onPurchase?: (row: Attribution, date: string, occurredAt: string, amount: number) => void, includeRefundedPurchases = false) {
@@ -21,14 +22,19 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
   const select = main ? fields + (onPurchase ? ",gateway_order_id,gateway_transaction_id" : "") : usMain ? "id,amount_cents,paid_amount_cents,type,paid_at,attribution" : "id,amount,gst_amount,paid_at,attribution,plan" + (onPurchase && !us ? ",gateway,gateway_order_id,gateway_transaction_id" : "");
   const all = new Map<string, Attribution>();
   const seen = new Set<string>();
-  for (const fallback of main ? [false, true] : [false]) {
-    const timestamp = main ? fallback ? "created_at" : "fulfilled_at" : "paid_at";
+  for (const timestamp of main ? ["fulfilled_at", "created_at", "payment_verified_at"] : ["paid_at"]) {
     for (let page = 0; ; page += 1000) {
       if (page >= 100000) throw new Error("Choose fewer days; the financial report is too large.");
       let query = db.from(table).select(select).gte(timestamp, from).lt(timestamp, to);
       if (main) {
         query = query.in("payment_status", ["paid", "success", "captured", ...(includeRefundedPurchases ? ["refunded"] : [])]);
-        if (fallback) query = query.is("fulfilled_at", null);
+        if (timestamp === "payment_verified_at") {
+          query = query.eq("gateway", "superprofile").eq("app_id", "astrorekha").eq("funnel_id", "main")
+            .eq("payment_mode", "live").eq("is_internal_order", false).eq("is_test", false);
+        } else {
+          query = query.or("gateway.is.null,gateway.neq.superprofile");
+          if (timestamp === "created_at") query = query.is("fulfilled_at", null);
+        }
       } else {
         query = query.in("payment_status", includeRefundedPurchases ? ["paid", "refunded"] : ["paid"]).eq("payment_mode", "live").eq("attribution->>trackingEnvironment", "production");
         if (!usMain) query = query.eq("funnel", us ? "us_soulmate_standalone" : "soulmate_standalone");
@@ -37,15 +43,17 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
       if (result.error) throw new Error("Unable to read complete source sales.");
       for (const row of result.data as unknown as Attribution[]) {
         if (String(row.id).startsWith("pay_refund_") || main && isStandaloneSoulmatePayment(row)) continue;
+        if (row.gateway === "superprofile" && (timestamp !== "payment_verified_at" || !superProfileFinanceTime(row))) continue;
         all.set(String(row.id), row); if (row.payu_txn_id) all.set(String(row.payu_txn_id), row);
         if (row.payment_mode === "test" || !matchesAdSource(row, source)) continue;
         if (scope && !scope.include(row, String(row[timestamp]))) continue;
-        const id = String(row.payu_txn_id || row.id); if (seen.has(id)) continue; seen.add(id);
+        const id = String(row.gateway === "superprofile" ? row.id : row.payu_txn_id || row.id); if (seen.has(id)) continue; seen.add(id);
         if (main && row.currency && row.currency !== "INR") throw new Error("Source profit requires INR payments; another currency was found.");
         const amount = Number(usMain ? row.paid_amount_cents ?? row.amount_cents : row.amount); if (!Number.isSafeInteger(amount) || amount < 0) throw new Error("Invalid payment amount.");
         const target = day(String(row[timestamp])); if (!target) continue;
         onPurchase?.(row, target.date, String(row[timestamp]), amount);
         target.received += amount; target.orders++;
+        if (row.gateway === "superprofile") target.superProfileObservedOrders = (target.superProfileObservedOrders || 0) + 1;
         if (main) {
           const key = String(row.gateway || "payu");
           const total = target.gateways[key] ||= { received: 0, refunds: 0, salesCount: 0, refundCount: 0 };

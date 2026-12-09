@@ -8,6 +8,7 @@ import { cachedProfitReport } from './profit-report-cache';
 import { calculateProfitSheetGst } from './profit-sheet-gst';
 import { retainVerifiedGoogleProfit } from './google-profit-retention';
 import { googleProfitRegion } from './google-profit-region';
+import { SUPERPROFILE_REPORTING_NOTE } from './superprofile-finance';
 
 export function googleProfitCacheKey(funnel: string, account: string, start: string, end: string, rate: string | null) {
   return createHash('sha256').update(JSON.stringify(['google-region-profit-v6', funnel, account, start, end, rate || 'auto'])).digest('hex');
@@ -103,7 +104,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
         ...(originalInr.has(day.date)?{originalInrReceived:originalInr.get(day.date)!.received,
           originalInrRefund:originalInr.get(day.date)!.refund,originalInrOrders:originalInr.get(day.date)!.orders}:{}),
       }));
-      const warnings = [current.error,unknownRefundTime?'Some matched refunds have no exact timestamp. Profit is unavailable for this account window.':null].filter(Boolean);
+      const warnings = [current.error,unknownRefundTime?'Some matched refunds have no exact timestamp. Profit is unavailable for this account window.':null,finance.some(day=>day.superProfileObservedOrders)?SUPERPROFILE_REPORTING_NOTE:null].filter(Boolean);
       return {rows,funnel,unassignedDates:[],unknownRefundTime,adSource:'google',dayMode:'google_account',account:current,exchangeRate:rate,
         sourceFetchedAt:fetchedAt,fetchedAt,updatedAt:fetchedAt,dateRange:{start,end:end<accountToday?end:accountToday},missingRanges:[],missing:[],revision:4,accountCount:1,
         unassignedOrderCount:0,attributionComplete:!unknownRefundTime,warnings,syncWarning:warnings.join(' ')||null};
