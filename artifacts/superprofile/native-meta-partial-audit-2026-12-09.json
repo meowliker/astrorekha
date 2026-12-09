@@ -1,0 +1,143 @@
+{
+  "verifiedAt": "2026-12-09T10:24:23.239Z",
+  "configured": 17,
+  "total": 79,
+  "results": [
+    {
+      "pageId": "6b17db15b12f1e000903ce27",
+      "title": "AstroRekha: Palm Reading",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e3bc8bcd7e00079e0f67",
+      "title": "AstroRekha: Match + Birth + Sketch + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e38eb12f1e000905feed",
+      "title": "AstroRekha: Birth + Sketch + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e3610efdf30007dfc38e",
+      "title": "AstroRekha: Match + Sketch + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e3390efdf30007dfb82d",
+      "title": "AstroRekha: Sketch + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e30a8093130007858f6d",
+      "title": "AstroRekha: Match + Birth + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e2e180931300078582dc",
+      "title": "AstroRekha: Birth + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e2c08093130007857815",
+      "title": "AstroRekha: Match + Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e2988bcd7e00079dc516",
+      "title": "AstroRekha: Numbers + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e27a8bcd7e00079dbe90",
+      "title": "AstroRekha: Match + Birth + Sketch + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e25296226300079a48f3",
+      "title": "AstroRekha: Birth + Sketch + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e22d09e2bb00078703b5",
+      "title": "AstroRekha: Match + Sketch + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e20cf2f764000797cdec",
+      "title": "AstroRekha: Sketch + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e1f1f2f764000797c6d4",
+      "title": "AstroRekha: Match + Birth + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e1cef2f764000797bcb6",
+      "title": "AstroRekha: Birth + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e1b5f2f764000797b653",
+      "title": "AstroRekha: Match + Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17e1930efdf30007df596a",
+      "title": "AstroRekha: Spirit + Witch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    }
+  ]
+}
