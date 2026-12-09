@@ -1,0 +1,14 @@
+{
+  "observedAt": "2026-12-09T10:51:14Z",
+  "source": "Chrome DevTools Network UI on Astro Anay profile",
+  "status": 429,
+  "requests": [
+    "https://prod.api.cosmofeed.com/api/user/getUserData",
+    "https://prod.api.cosmofeed.com/api/pp/info",
+    "https://prod.api.cosmofeed.com/api/user/priceReviewStatus"
+  ],
+  "effect": "Blank provider page editor, failed CORS preflight. No blank form published.",
+  "retryAfterPresent": false,
+  "configuredPagesVerified": 52,
+  "remaining": 27
+}

@@ -139,3 +139,19 @@ Normal India profit and source-specific Google/Meta finance readers now include 
 Validation: 245 regression tests passed, plus the additional Cosmofeed admin-invoice case (the invoice suite is 3/3). Type check passed; lint has zero errors and the same 156 existing warnings; production build passed. Read-only production queries successfully resolved the new grant relation and returned zero Cosmofeed sales. The older profit-breakdown harness was updated for existing fee decorators and the new empty-Cosmofeed fixture; its 34 tests pass. No payment writes were performed.
 
 Native tracking has been saved on 49/79 pages; the independently verified count is recorded in the audit artifact and advances only after API validation. Remaining settings and real acceptance are still activation blockers. Checkout/fulfillment/email/GA4/verified flags remain disabled and the saved active gateway remains Shiprocket.
+
+
+## Final verification checkpoint — 9 December 2026
+
+Reporting commit 55f5d2da874a9c2b4b7462fdbd3c43ab351ce454 is READY in production (dpl_GGYhmneVTVeBi9p3a5ZuwwdSoUJB), aliased to astrorekha.com. Deployment smoke checks passed for notification authentication/body/type/size validation, cron authentication and public pricing. The authenticated reconciliation endpoint explicitly returned “SuperProfile fulfillment disabled.” Active gateway remains shiprocket and the production database still has zero SuperProfile orders, receipts, grants and queued jobs.
+
+A fresh full read-only catalog audit passed all 79 pages. Native Meta settings are independently verified on 77/79 pages after the editor intermittently recovered. Remaining pages: Palm + Birth Chart and Palm + Birth + Soulmate Sketch + Future Partner. Chrome Network confirmed HTTP 429 on prod.api.cosmofeed.com account/page requests with missing CORS headers; no Retry-After header was present. The prior uncertain save (Birth Chart Report) was confirmed by the read-only API, so it was not repeated. No blank editor form was published.
+
+Live read-only comparison against the previous source-finance implementation preserved Dec 8 totals exactly in both modes: calendar IST 39 orders / INR 63,322.30; business 11:30 IST 43 orders / INR 69,050.96. The comparison did not write payments or reporting snapshots. Evidence is retained in artifacts/superprofile/finance-regression-live-2026-12-09.json and the production smoke/disabled-worker/catalog/native-Meta audit files. Activation remains NO-GO pending the last provider settings, controlled real-payment acceptance and native Meta per-order delivery/deduplication proof.
+
+
+## Provider configuration complete — 9 December 2026, 16:41 IST
+
+All 79 Astro payment pages now have exactly one intended native Meta Pixel (1449110936756497) with paymentComplete enabled, and no Google tracking IDs. The last two bundle pages saved after the provider cooldown cleared. Every saved configuration was independently read through the official API and passed the exact mandatory-product/title/price validator. The final audit count is 79/79. The earlier full-catalog audit’s tracking count was a point-in-time observation before the last batches; the native-Meta audit is the final tracking evidence.
+
+Astro’s separate published Zap remains the live notification receiver. Vedic’s connection and Zap were not altered. Existing payments and selected Shiprocket/Fastrr gateway remain unchanged. No real purchase, grant, receipt, report generation, customer email, refund or conversion has been performed by this setup. The owner has been asked to approve a controlled INR 659.62 Palm Reading acceptance purchase with a fresh owner-email alias. No test payment or new order will be created until that approval. Native Meta per-order verification and real notification/receipt/report/GA4 acceptance remain outstanding; all VERIFIED/rollout flags remain false. See docs/superprofile-release-verification-2026-12-09.md for the release gate.

@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-09T10:45:57.906Z",
-  "configured": 43,
+  "verifiedAt": "2026-12-09T11:11:30.707Z",
+  "configured": 79,
   "total": 79,
   "results": [
     {
@@ -342,6 +342,294 @@
     {
       "pageId": "6b17deb6b12f1e000904be86",
       "title": "AstroRekha: Match + Sketch + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dea09622630007996cca",
+      "title": "AstroRekha: Sketch + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17de8896226300079967a1",
+      "title": "AstroRekha: Match + Birth + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17de7080931300078421af",
+      "title": "AstroRekha: Birth + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17de57b12f1e000904a467",
+      "title": "AstroRekha: Match + Spirit Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17de44b12f1e0009049fa7",
+      "title": "AstroRekha: Match + Birth + Sketch + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17de0e9622630007994bcc",
+      "title": "AstroRekha: Birth + Sketch + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17ddf7962263000799468e",
+      "title": "AstroRekha: Match + Sketch + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dddb9622630007993f3e",
+      "title": "AstroRekha: Sketch + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17ddc9b12f1e00090480de",
+      "title": "AstroRekha: Match + Birth + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17ddabb12f1e0009047818",
+      "title": "AstroRekha: Birth + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dd99b12f1e00090472c8",
+      "title": "AstroRekha: Match + Numbers Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dd5809e2bb000785e098",
+      "title": "AstroRekha: Match + Birth + Sketch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dd3ff2f76400079674d8",
+      "title": "AstroRekha: Birth + Sketch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dd2e09e2bb000785d5c2",
+      "title": "AstroRekha: Match + Sketch Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dd1309e2bb000785cf5e",
+      "title": "AstroRekha: Match + Birth Add-ons",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dcf709e2bb000785c96e",
+      "title": "AstroRekha: Unlimited Elysia Chat - 20 Minutes",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dceaf2f7640007965a5c",
+      "title": "AstroRekha: 150 Questions",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dcd6f2f7640007965463",
+      "title": "AstroRekha: 100 Questions",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dcc709e2bb000785beca",
+      "title": "AstroRekha: 50 Questions",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dcbaf2f7640007964b42",
+      "title": "AstroRekha: 15 Questions",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dca609e2bb000785b693",
+      "title": "AstroRekha: Witch Archetype Report Add-on",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc9909e2bb000785b3e9",
+      "title": "AstroRekha: Spirit Animal Report Add-on",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc8c09e2bb000785b0a1",
+      "title": "AstroRekha: Numerology Report Add-on",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc7af2f7640007963943",
+      "title": "AstroRekha: Soulmate Sketch Add-on",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc6e0efdf30007de27f0",
+      "title": "AstroRekha: Birth Chart Report Add-on",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc60f2f76400079631b0",
+      "title": "AstroRekha: Compatibility Report Add-on",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc3e0efdf30007de1dd8",
+      "title": "AstroRekha: Witch Archetype Report",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc31f2f7640007962575",
+      "title": "AstroRekha: Spirit Animal Report",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc200efdf30007de16cc",
+      "title": "AstroRekha: Numerology Report",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc1309e2bb00078590cb",
+      "title": "AstroRekha: Astrocartography",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dc060efdf30007de1051",
+      "title": "AstroRekha: Aura Color Quiz",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dbf40efdf30007de0c42",
+      "title": "AstroRekha: Soulmate Sketch",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dbe60efdf30007de090c",
+      "title": "AstroRekha: Compatibility Report",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dbd90efdf30007de05b7",
+      "title": "AstroRekha: Birth Chart Report",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dbc409e2bb0007857e10",
+      "title": "AstroRekha: Palm + Birth + Soulmate Sketch + Future Partner",
+      "pricingValid": true,
+      "expectedPixel": true,
+      "purchaseEnabled": true,
+      "googleIds": 0
+    },
+    {
+      "pageId": "6b17dbaa09e2bb000785787e",
+      "title": "AstroRekha: Palm + Birth Chart",
       "pricingValid": true,
       "expectedPixel": true,
       "purchaseEnabled": true,

@@ -1,0 +1,44 @@
+{
+  "verifiedAt": "2026-12-09T10:53:38.325Z",
+  "commit": "55f5d2d",
+  "deployment": "dpl_GGYhmneVTVeBi9p3a5ZuwwdSoUJB",
+  "validReceiptsPosted": 0,
+  "results": [
+    {
+      "name": "unauthorized",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "name": "empty_payload",
+      "status": 400,
+      "expected": 400,
+      "pass": true
+    },
+    {
+      "name": "wrong_type",
+      "status": 415,
+      "expected": 415,
+      "pass": true
+    },
+    {
+      "name": "oversize",
+      "status": 413,
+      "expected": 413,
+      "pass": true
+    },
+    {
+      "name": "cron_auth",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "name": "pricing",
+      "status": 200,
+      "expected": 200,
+      "pass": true
+    }
+  ]
+}
