@@ -3,8 +3,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const SUPERPROFILE_REPORTING_NOTE = "Cosmofeed sales use the first verified-payment observation time. The provider does not supply an exact payment time.";
 export const SUPERPROFILE_FINANCE_FIELDS = "id,amount,currency,type,gateway,payment_status,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,fulfilled_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
 
+// Owner-requested reporting exclusion: the 9 December production checkout
+// acceptance test was a real ₹659.62 payment, not a customer sale. Keep its
+// payment, fulfillment, invoice and provider evidence intact. Never exclude a
+// gateway's customer sales merely because that gateway is currently a backup.
+export function isSuperProfileSetupPurchase(row: Record<string, unknown>): boolean {
+  return row.id === "ARSPcced9187dccd58f6f5b7783baa302ae8"
+    && row.gateway === "superprofile" && row.app_id === "astrorekha"
+    && row.funnel_id === "main" && row.payment_mode === "live"
+    && row.currency === "INR" && row.amount === 65962;
+}
+
 /** A verified grant is required; pending, test and unowned records never become revenue. */
 export function superProfileFinanceTime(row: Record<string, unknown>): string | null {
+  if (isSuperProfileSetupPurchase(row)) return null;
   const evidence = row.superprofile_grants;
   const grants = Array.isArray(evidence) ? evidence : evidence && typeof evidence === "object" ? [evidence as Record<string, unknown>] : [];
   const at = typeof row.payment_verified_at === "string" ? row.payment_verified_at : "";

@@ -31,3 +31,29 @@ test('normal profit rebuild includes a verified Cosmofeed sale in both reporting
  for(const [mode,date] of [['calendar_ist','2026-12-09'],['business_1130_ist','2026-12-08']]){const result=await loadProfitFinancialRows(database([sale,sale]),'2026-12-08','2026-12-09',mode);assert.equal(result.financialRows.length,1);assert.equal(result.financialRows[0].dayKey,date);assert.equal(result.financialRows[0].amount,659.62);assert.equal(result.financialRows[0].gateway,'superprofile');assert.equal(result.paymentRows.length,0);}
  }finally{payu.getPayUTransactions=original}
 });
+
+test('the confirmed setup purchase is excluded from sales and fees in both timings without changing payment evidence',async()=>{
+ const setupId='ARSPcced9187dccd58f6f5b7783baa302ae8';
+ const setup={...sale,id:setupId,payment_verified_at:'2026-12-09T11:42:18Z',fulfilled_at:'2026-12-09T11:42:18Z',superprofile_grants:{order_id:setupId,creator_id:merchant}};
+ const customer={...sale,payment_verified_at:setup.payment_verified_at,fulfilled_at:setup.fulfilled_at};
+ const fastrr={...customer,id:'fastrr-customer',gateway:'shiprocket',amount:188682};
+ const before=JSON.stringify(setup);
+ const {readPlatformFeeDays,applyPlatformFeeDay}=require('../src/lib/platform-fee-report');
+ const {summarizePlatformFees}=require('../src/lib/platform-fees');
+ for(const mode of ['calendar_ist','business_1130_ist']){
+  const db=database([setup,setup,fastrr]);
+  for(const source of ['all','meta']){
+   const [day]=await readAdSourceFinance(db,'astrorekha',source,'2026-12-09','2026-12-09',mode);
+   assert.equal(day.received,188682);assert.equal(day.orders,1);assert.equal(day.superProfileObservedOrders,undefined);
+   const fee=(await readPlatformFeeDays(()=>db,['2026-12-09'],'astrorekha',source,mode)).get('2026-12-09');
+   assert.equal(fee.platformFee,4453);assert.equal(fee.feeReceipts,188682);assert.equal(fee.missingFeePayments,0);
+   const row={date:'2026-12-09',revenue:1886.82,grossRevenue:1886.82,netRevenue:1000};
+   assert.equal(applyPlatformFeeDay(row,fee,true).netRevenue,955.47);
+   assert.equal(applyPlatformFeeDay(row,fee,true).netRevenue,955.47);
+  }
+ }
+ const kept=await readSuperProfileFinance(database([setup,customer]),'2026-12-09','2026-12-10');
+ assert.equal(kept.length,1);assert.equal(kept[0].id,customer.id);
+ assert.equal(summarizePlatformFees([{id:customer.id,paymentKey:customer.id,gateway:'superprofile',amountMinor:65962,currency:'INR',occurredAt:customer.payment_verified_at}]).platformFee,null);
+ assert.equal(JSON.stringify(setup),before);
+});
