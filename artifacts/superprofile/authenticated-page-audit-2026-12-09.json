@@ -1,0 +1,480 @@
+{
+  "checkedAt": "2026-12-09T10:10:01.022Z",
+  "creatorVerified": true,
+  "pages": [
+    {
+      "pageId": "6b17e3bc8bcd7e00079e0f67",
+      "type": "upsell",
+      "amountMinor": 299400,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e38eb12f1e000905feed",
+      "type": "upsell",
+      "amountMinor": 249500,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e3610efdf30007dfc38e",
+      "type": "upsell",
+      "amountMinor": 249500,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e3390efdf30007dfb82d",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e30a8093130007858f6d",
+      "type": "upsell",
+      "amountMinor": 249500,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e2e180931300078582dc",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e2c08093130007857815",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e2988bcd7e00079dc516",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e27a8bcd7e00079dbe90",
+      "type": "upsell",
+      "amountMinor": 249500,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e25296226300079a48f3",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e22d09e2bb00078703b5",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e20cf2f764000797cdec",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e1f1f2f764000797c6d4",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e1cef2f764000797bcb6",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e1b5f2f764000797b653",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e1930efdf30007df596a",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e17b0efdf30007df5206",
+      "type": "upsell",
+      "amountMinor": 249500,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e154f2f7640007979963",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e132f2f7640007979078",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e10ff2f76400079785b4",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e0f509e2bb000786b7ef",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e0ce09e2bb000786aefd",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e0b7f2f7640007976de0",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e09909e2bb000786a3d4",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e086f2f7640007976141",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e0610efdf30007df137e",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e04a0efdf30007df0e79",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e02e0efdf30007df08a1",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e01bb12f1e00090520f2",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17e001809313000784a522",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dfef809313000784a024",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dfd9b12f1e00090510a3",
+      "type": "upsell",
+      "amountMinor": 249500,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dfb4962263000799af05",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17df8f8093130007848233",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17df7480931300078479ad",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17df57b12f1e000904eccf",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17df3bb12f1e000904e514",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17df1f8093130007845da3",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17df08b12f1e000904d619",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17def08093130007844e9d",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17ded49622630007997a57",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17deb6b12f1e000904be86",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dea09622630007996cca",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17de8896226300079967a1",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17de7080931300078421af",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17de57b12f1e000904a467",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17de44b12f1e0009049fa7",
+      "type": "upsell",
+      "amountMinor": 199600,
+      "validated": true
+    },
+    {
+      "pageId": "6b17de0e9622630007994bcc",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17ddf7962263000799468e",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dddb9622630007993f3e",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17ddc9b12f1e00090480de",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17ddabb12f1e0009047818",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dd99b12f1e00090472c8",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dd5809e2bb000785e098",
+      "type": "upsell",
+      "amountMinor": 149700,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dd3ff2f76400079674d8",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dd2e09e2bb000785d5c2",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dd1309e2bb000785cf5e",
+      "type": "upsell",
+      "amountMinor": 99800,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dcf709e2bb000785c96e",
+      "type": "chat_pass",
+      "amountMinor": 34900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dceaf2f7640007965a5c",
+      "type": "coins",
+      "amountMinor": 119900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dcd6f2f7640007965463",
+      "type": "coins",
+      "amountMinor": 83900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dcc709e2bb000785beca",
+      "type": "coins",
+      "amountMinor": 50900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dcbaf2f7640007964b42",
+      "type": "coins",
+      "amountMinor": 19900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dca609e2bb000785b693",
+      "type": "upsell",
+      "amountMinor": 49900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc9909e2bb000785b3e9",
+      "type": "upsell",
+      "amountMinor": 49900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc8c09e2bb000785b0a1",
+      "type": "upsell",
+      "amountMinor": 49900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc7af2f7640007963943",
+      "type": "upsell",
+      "amountMinor": 49900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc6e0efdf30007de27f0",
+      "type": "upsell",
+      "amountMinor": 49900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc60f2f76400079631b0",
+      "type": "upsell",
+      "amountMinor": 49900,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc3e0efdf30007de1dd8",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc31f2f7640007962575",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc200efdf30007de16cc",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc1309e2bb00078590cb",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dc060efdf30007de1051",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dbf40efdf30007de0c42",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dbe60efdf30007de090c",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dbd90efdf30007de05b7",
+      "type": "report",
+      "amountMinor": 58200,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dbc409e2bb0007857e10",
+      "type": "bundle",
+      "amountMinor": 188682,
+      "validated": true
+    },
+    {
+      "pageId": "6b17dbaa09e2bb000785787e",
+      "type": "bundle",
+      "amountMinor": 99002,
+      "validated": true
+    },
+    {
+      "pageId": "6b17db15b12f1e000903ce27",
+      "type": "bundle",
+      "amountMinor": 65962,
+      "validated": true
+    }
+  ]
+}

@@ -9,6 +9,22 @@ const pageId='a'.repeat(24),creator='b'.repeat(24),saleId='c'.repeat(24),orderId
 const receipt={payment_id:'order_fixture',page_id:pageId,amount_minor:100,provider_date:'2026-01-01T00:00:00.000Z'};
 const sales=()=>({amountUnit:'major_units',items:[{saleId,orderId:receipt.payment_id,currency:'INR',createdAt:receipt.provider_date,grossCollected:'1',processedRefunds:'0',refundCoverageComplete:true}],nextCursor:null});
 const offer={type:'bundle',productIds:['palm-birth'],coupon:'astroisone',amountMinor:100,pageId,title:'Test bundle',itemId:'e'.repeat(24),itemTitle:'Palm and Birth'};
+test('bundled catalog requires an explicit version, rejects unknown versions and isolates returned mappings',()=>{
+ const {superProfileOffers}=require('../src/lib/superprofile-checkout');
+ const oldJson=process.env.SUPERPROFILE_OFFERS_JSON,oldVersion=process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION;
+ try{
+  delete process.env.SUPERPROFILE_OFFERS_JSON;delete process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION;
+  assert.throws(()=>superProfileOffers(),/not configured/);
+  process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION='unknown';assert.throws(()=>superProfileOffers(),/not configured/);
+  process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION='2026-12-08';
+  const catalog=superProfileOffers();assert.equal(catalog.length,79);assert.equal(new Set(catalog.map(o=>o.pageId)).size,79);
+  const original=catalog[0].amountMinor;catalog[0].amountMinor=1;assert.equal(superProfileOffers()[0].amountMinor,original);
+  process.env.SUPERPROFILE_OFFERS_JSON='invalid';assert.throws(()=>superProfileOffers(),/not configured/);
+ }finally{
+  if(oldJson===undefined)delete process.env.SUPERPROFILE_OFFERS_JSON;else process.env.SUPERPROFILE_OFFERS_JSON=oldJson;
+  if(oldVersion===undefined)delete process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION;else process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION=oldVersion;
+ }
+});
 const page=()=>({productId:pageId,state:'published',gst:{gstRequired:false},spec:{title:offer.title,selling:true,currency:'INR',internationalPricingEnabled:false,internationalCurrencies:[],discounts:[],products:[{_id:offer.itemId,title:offer.itemTitle,priceType:1,isMandatory:true,price:'1',hasDiscountedPrice:false}],inputFields:[{fieldName:'AstroRekha order reference',mandatory:true,status:1}]}});
 test('real sales response verifies exact payment, page, amount, currency and refund coverage without inventing paid time',()=>{
  const e=verifySuperProfileSale(sales(),receipt,creator,pageId);assert.equal(e.amountMinor,100);assert.equal(e.paidAt,null);assert.equal(e.providerCreatedAt,receipt.provider_date);

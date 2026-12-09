@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "./supabase-admin";
 import { receiptConfig, ReceiptError } from "./superprofile-receipts";
 import { createSuperProfileBinding, superProfileAmountMinor } from "./superprofile-notifications";
 import { superProfileRead } from "./superprofile-api";
+import bundledOffers from "../../artifacts/superprofile/offers-2026-12-08.json";
 
 export type SuperProfileOffer = {
   type: PaymentQuote["type"]; productIds: string[]; coupon: "astroisone" | null;
@@ -31,7 +32,13 @@ export const isSuperProfileOrderId = (id: string) => /^ARSP[a-f0-9]{32}$/.test(i
 export const createSuperProfileOrderId = () => `ARSP${randomBytes(16).toString("hex")}`;
 export function superProfileOffers(): SuperProfileOffer[] {
   let offers: SuperProfileOffer[];
-  try { offers = JSON.parse(process.env.SUPERPROFILE_OFFERS_JSON || "[]"); }
+  try {
+    // The 79 fixed-page mappings exceed the host's shared environment budget.
+    // Require an explicit version; never silently enable a bundled catalog.
+    const raw = process.env.SUPERPROFILE_OFFERS_JSON;
+    offers = raw ? JSON.parse(raw) : process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION === "2026-12-08"
+      ? structuredClone(bundledOffers) as SuperProfileOffer[] : [];
+  }
   catch { throw new ReceiptError("SuperProfile offers are not configured", 503); }
   if (!Array.isArray(offers) || !offers.length || offers.length > 100 || offers.some(o => !o
     || !["bundle", "report", "upsell", "coins", "chat_pass"].includes(o.type) || !Array.isArray(o.productIds) || !o.productIds.length
