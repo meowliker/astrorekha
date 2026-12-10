@@ -76,6 +76,11 @@ function query(table) {
     select() {
       return q;
     },
+    or(value) {
+      const clauses=value.split(",").map(clause=>{const [key,op,...rest]=clause.split(".");return {key,op,value:rest.join(".").replaceAll("\\_", "_")}});
+      filters.push(row=>clauses.some(c=>c.op==="ilike"?String(row[c.key]||"").toLowerCase()===c.value.toLowerCase():row[c.key]===c.value));return q;
+    },
+    in(key, values) { filters.push(row=>values.includes(row[key]));return q; },
     order() {
       return q;
     },
@@ -184,6 +189,17 @@ async function request(
     401,
   );
   await request("me", {}, 401);
+  rows.soulmate_orders=[{id:"sm_support_test",customer_email:"buyer@example.invalid",payment_status:"paid",payment_mode:"live",paid_at:"2026-12-09T17:56:11Z",base_amount:99900,gst_amount:17982,amount:117882,line_items:[{id:"soulmate_standard",includes:["black_and_white_sketch"],quantity:1,amount_paise:99900}],add_ons:[],entitlements:{sketch:"black_and_white"}}];
+  await request("search?q=sm_support_test",{},401);
+  await request("search?q=sm_support_test",{token:"staff",rulesReceipt:null},409);
+  for(const query of ["sm_support_test","BUYER%40example.invalid"]) {
+    const found=await request("search?q="+query,{token:"staff"},200);
+    assert.equal(found.customers.length,0);
+    assert.equal(found.emailOrders[0].id,"sm_support_test");
+    assert.equal(found.emailOrders[0].colourPurchase.status,"not_purchased");
+  }
+  assert.equal((await request("search?q=absent%40example.invalid",{token:"staff"},200)).emailOrders.length,0);
+
   rows.users = [{ id: "access-customer", email: "access@example.invalid", unlocked_features: { soulmateSketch: true } }];
   await request("customers/access-customer/access", {}, 401);
   await request("customers/access-customer/access", { token: "staff", rulesReceipt: null }, 409);

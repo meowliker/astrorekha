@@ -1,3 +1,4 @@
+import { findEmailOrders } from "./email-orders";
 import { resolveSketchImage } from "@/lib/sketch-image";
 import { safeSketchAnswers } from "./sketch-options";
 import { db, checked } from "./auth";
@@ -15,7 +16,7 @@ export const PAYMENT_FIELDS =
 export async function findCustomers(input: string) {
   const q = identifier(input),
     email = q.toLowerCase();
-  const [users, profiles, payments] = await Promise.all([
+  const [users, profiles, payments, emailOrders] = await Promise.all([
     db()
       .from("users")
       .select(USER_FIELDS)
@@ -34,6 +35,7 @@ export async function findCustomers(input: string) {
       )
       .order("created_at", { ascending: false })
       .limit(50),
+    findEmailOrders(q),
   ]);
   const known = checked(users) || [];
   const p = checked(payments) || [];
@@ -51,6 +53,7 @@ export async function findCustomers(input: string) {
       )
     : [];
   return {
+    ...emailOrders,
     customers: [...known, ...(linked || [])],
     payments: p,
     profiles: profileRows,

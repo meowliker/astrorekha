@@ -19,6 +19,8 @@ import { FEATURES } from "@/lib/support/policy";
 import "./support.css";
 import SupportRules from "./SupportRules";
 import SketchCorrection from "./SketchCorrection";
+import type { findEmailOrders } from "@/lib/support/email-orders";
+type EmailOrder = Awaited<ReturnType<typeof findEmailOrders>>["emailOrders"][number];
 type Snapshot = Awaited<ReturnType<typeof customerSnapshot>>;
 type Staff = {
   id: string;
@@ -70,6 +72,8 @@ export default function SupportWorkspace() {
   const [tab, setTab] = useState("customers"),
     [search, setSearch] = useState(""),
     [matches, setMatches] = useState<Snapshot["user"][]>([]),
+    [emailOrders, setEmailOrders] = useState<EmailOrder[]>([]),
+    [emailOrdersTruncated, setEmailOrdersTruncated] = useState(false),
     [searchPayments, setSearchPayments] = useState<Snapshot["payments"]>([]),
     [customer, setCustomer] = useState<Snapshot | null>(null);
   const [reportPreview, setReportPreview] = useState<Awaited<
@@ -450,7 +454,11 @@ export default function SupportWorkspace() {
                     const result = await api<{
                       customers: Snapshot["user"][];
                       payments: Snapshot["payments"];
+                      emailOrders: EmailOrder[];
+                      emailOrdersTruncated: boolean;
                     }>(`search?q=${encodeURIComponent(search.trim())}`);
+                    setEmailOrders(result.emailOrders || []);
+                    setEmailOrdersTruncated(result.emailOrdersTruncated);
                     setMatches(result.customers);
                     setSearchPayments(result.payments);
                     setActiveCase(null);
@@ -458,7 +466,7 @@ export default function SupportWorkspace() {
                     if (result.customers.length === 1)
                       await loadCustomer(result.customers[0].id);
                     else setCustomer(null);
-                    if (!result.customers.length && !result.payments.length)
+                    if (!result.customers.length && !result.payments.length && !result.emailOrders?.length)
                       setNotice(
                         "No exact match. Try the payment reference, phone number, saved email or user ID.",
                       );
@@ -499,6 +507,26 @@ export default function SupportWorkspace() {
                   ))}
                 </section>
               )}
+              {emailOrders.length > 0 && (
+                <section className="support-panel">
+                  <h2>Email-delivered sketch orders</h2>
+                  <p>These purchases are delivered by email. They do not require an app account.</p>
+                  {emailOrdersTruncated && <p>Showing the latest 50 matches. Search the exact order or payment ID for older purchases.</p>}
+                  {emailOrders.map((order) => (
+                    <article className="support-panel" key={order.id}>
+                      <h3>{order.customer_name} · {order.id}</h3>
+                      <p>{order.customer_email} · {order.customer_phone}</p>
+                      <p>{order.currency} {(order.amount / 100).toFixed(2)} · {order.payment_status} ({order.payment_mode}) · Paid: {date(order.paid_at)}</p>
+                      <p>Payment reference: {order.gateway_transaction_id || order.payu_payment_id || "Not recorded"}</p>
+                      <p><strong>Colour: {order.colourPurchase.status.replaceAll("_", " ")}</strong> — {order.colourPurchase.explanation}</p>
+                      <ul>{(order.line_items || []).map((item: { id: string; name: string; amount_paise: number }) => <li key={item.id}>{item.name} · {order.currency} {(item.amount_paise / 100).toFixed(2)} before tax</li>)}</ul>
+                      <p>Fulfilment: {order.fulfillment_status} · Email: {order.emailDelivery?.status || "Not recorded"}</p>
+                      <p>Sent: {date(order.emailDelivery?.sent_at || null)} · Delivered: {date(order.emailDelivery?.delivered_at || null)}</p>
+                      <p>Saved files: {order.assets.map((asset) => asset.filename).join(", ") || "None recorded"}</p>
+                    </article>
+                  ))}
+                </section>
+              )}
               {!customer && searchPayments.length > 0 && (
                 <section className="support-panel">
                   <h2>Payment matches</h2>
@@ -515,7 +543,7 @@ export default function SupportWorkspace() {
                   </p>
                 </section>
               )}
-              {!customer && (
+              {!customer && !emailOrders.length && (
                 <section className="support-empty">
                   <Search size={40} />
                   <h2>Start with the customer or payment</h2>

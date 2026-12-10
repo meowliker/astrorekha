@@ -1,7 +1,7 @@
 import { sketchFields } from "./sketch-options";
 // Returned alongside live rules so installed clients discover new server capabilities without a kit upgrade.
 export const SUPPORT_CAPABILITIES = {
-  version: "2026-11-17-expired-sketch-recovery",
+  version: "2026-12-10-email-order-purchase-checks",
   clientUpdate: {
     url: "https://astrorekha.com/downloads/astrorekha-support-kit.zip",
     instructions:
@@ -19,6 +19,19 @@ export const SUPPORT_CAPABILITIES = {
       "For a verified repair returning awaiting_approval, a delegated owner operator may approve it through POST actions/<actionId> with decision approve after reviewing the customer evidence and requested effect. Decisions reject and release are also supported. Release is only for interrupted actions older than ten minutes; inspect saved state before retrying.",
       "When actorAuthority.delegatedOwnerApi is true, no separate business-owner intervention is required. Follow the current delegation rule; preserve an audited request and approval. If clarification is necessary, ask the support operator in this Codex session, not the business owner.",
       "Delegated owner API access also permits team invitations/management, rule publication, audit inspection, own-token management and reviewed case resolution. Use the documented API contracts. It does not introduce refund, mail-sending, raw database or unsupported repair endpoints.",
+    ],
+  },
+  emailOrderInspection: {
+    method: "GET", path: "search?q=<email-or-order-or-payment-id>",
+    requiresOwnerApproval: false,
+    kitUpdateRequired: false,
+    instructions: [
+      "Search exact customer email AND the sm_ order ID from the full delivery email. Inspect emailOrders even when customers/payments/profiles are empty. These purchases are delivered by email and need no app account or mapping.",
+      "Before asking whether colour was purchased, inspect EVERY matching order: payment_status, payment_mode, paid_at, line_items, add_ons, entitlements and colourPurchase. Amounts are paise. Colour may be included in the package or purchased as an add-on. Use saved checkout evidence, not current prices or the delivered image alone.",
+      "Only colourPurchase.status=purchased confirms a paid colour entitlement for that order. not_purchased means that order was black-and-white; first search the email for other orders. needs_review/unverified are not proof that the customer failed to pay. If emailOrdersTruncated is true, use the exact reference and do not claim a complete purchase history.",
+      "Read emailDelivery and assets separately: sent or delivered does not prove opening. Never tell an email-order buyer to sign in to an unrelated app account. Ordinary order checks and a factual purchase reply need no Anay approval.",
+      "These endpoints inspect purchases; they do not add colour, charge, resend mail, or regenerate standalone sketches. A paid colour-delivery mismatch requires a technical case until a supported standalone repair exists. Keep verified findings in the case, then draft per live Gmail rules; do not ask the customer to reconfirm facts available in the order.",
+      "Existing kit and tokens work unchanged. Run start to fetch current rules/capabilities, then GET search?q=<value>.",
     ],
   },
   accountAccess: {
