@@ -165,7 +165,7 @@ export async function fetchMetaTrackingChildren(credential: MetaAccountCredentia
       ...(hourly ? { time_increment: "1", breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone" } : fields.includes("date_start") ? { time_increment: "1" } : {}),
     });
     const [objects, metrics, hourly, daily] = await Promise.all([
-      pages<MetaObject>(url(`${campaignId}/${level === "adset" ? "adsets" : "ads"}`, token, { fields: metadataFields, limit: "500" }), 20, accountId),
+      pages<MetaObject>(url(`${campaignId}/${level === "adset" ? "adsets" : "ads"}`, token, { fields: metadataFields, limit: "100" }), 100, accountId),
       pages<Insight>(insight(`${idField},spend,impressions,reach,clicks,inline_link_clicks,actions,action_values`, { since: dates.start, until: dates.end }, false), 20, accountId),
       metaPurchaseWindowAligned ? Promise.resolve([]) : pages<CampaignSpendRow & Record<string, string>>(insight(`${idField},date_start,spend`, buffered, true), 20, accountId),
       metaPurchaseWindowAligned ? Promise.resolve([]) : pages<CampaignSpendRow & Record<string, string>>(insight(`${idField},date_start,spend`, buffered, false), 20, accountId),

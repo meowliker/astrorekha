@@ -29,22 +29,43 @@ test('collapse/reopen shares in-flight read and preserves campaign/adset/ad orde
  const adRow=tree.root.findAllByType('tr').find(r=>r.props.className?.includes('bg-[#0d1726]'));assert.ok(adRow);assert.equal(adRow.findAllByType('td').at(-1).findAllByType('span').at(-1).children.join(''),'3');assert.equal(calls,1,'Ad expansion uses the already loaded hierarchy');
 });
 
-test('cooldown has countdown, one automatic retry, no reopen storm and manual recovery after repeated limit',async t=>{
+test('cooldown expiry and summary refresh never restart a failed read; only explicit Retry does',async t=>{
  const {advance}=setup(t);let calls=0,tree;
- t.mock.method(global,'fetch',async()=>{calls++;return calls<3?Response.json({error:'Wait',retryAfterSeconds:60,source:calls===1?'meta':'app_cooldown'},{status:429}):Response.json(children)});
+ t.mock.method(global,'fetch',async()=>{calls++;return calls<3?Response.json({error:'Wait',retryAfterSeconds:calls===1?60:120,source:'meta'},{status:429}):Response.json(children)});
  await act(async()=>{tree=create(React.createElement(Rows,props))});t.after(async()=>act(async()=>tree.unmount()));
  await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));assert.equal(calls,1);assert.equal(button(tree,'Retry').props.disabled,true);
  await act(async()=>button(tree,'Collapse Campaign').props.onClick({stopPropagation(){}}));
  await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));assert.equal(calls,1);
- await advance(60_001);assert.equal(calls,2);assert.equal(button(tree,'Retry').props.disabled,true);
- await advance(60_001);assert.equal(calls,2,'Repeated Meta limits cannot trigger an endless auto-retry loop');assert.equal(button(tree,'Retry').props.disabled,false);
+ await advance(60_001);assert.equal(calls,1);assert.equal(button(tree,'Retry').props.disabled,false);
+ for(let i=0;i<3;i++){
+  await advance(60_001);await act(async()=>tree.update(React.createElement(Rows,{...props,refreshKey:'refresh-'+i})));
+  await act(async()=>button(tree,'Collapse Campaign').props.onClick({stopPropagation(){}}));
+  await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));
+ }
+ assert.equal(calls,1,'Parent refresh/reopen must not create an automatic retry loop');
+ await act(async()=>button(tree,'Retry').props.onClick());assert.equal(calls,2);assert.equal(button(tree,'Retry').props.disabled,true);
+ await advance(120_001);assert.equal(calls,2);assert.equal(button(tree,'Retry').props.disabled,false);
  await act(async()=>button(tree,'Retry').props.onClick());assert.equal(calls,3);assert.equal(button(tree,'Retry'),undefined);
+ await act(async()=>button(tree,'Collapse Campaign').props.onClick({stopPropagation(){}}));await advance(120_000);
+ await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));assert.equal(calls,3,'Successful hierarchy stays fresh for the dashboard reporting interval');
+});
+
+test('unmount/remount keeps the original cooldown deadline, not a fresh 60 seconds',async t=>{
+ const {advance}=setup(t);let calls=0,tree;const ownProps={...props,token:'remount-session'};
+ t.mock.method(global,'fetch',async()=>{calls++;return Response.json({error:'Wait',retryAfterSeconds:60,source:'meta'},{status:429})});
+ await act(async()=>{tree=create(React.createElement(Rows,ownProps))});
+ await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));
+ await act(async()=>tree.unmount());await advance(30_000);
+ await act(async()=>{tree=create(React.createElement(Rows,ownProps))});t.after(async()=>act(async()=>tree.unmount()));
+ await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));assert.equal(calls,1);
+ assert.match(JSON.stringify(tree.toJSON()),/30/);
+ await advance(30_001);assert.equal(calls,1);assert.equal(button(tree,'Retry').props.disabled,false);
 });
 
 test('cached details survive a failed refresh with an explicit saved timestamp',async t=>{
- const {saved}=setup(t);saved.set('ar_tracking_children_v3:calendar_ist:2026-12-01:2026-12-01:123:999',JSON.stringify({data:children,fetchedAt:Date.now()-120000}));let tree;
+ const {saved}=setup(t);saved.set('ar_tracking_children_v3:calendar_ist:2026-12-01:2026-12-01:123:999',JSON.stringify({data:children,fetchedAt:Date.now()-360000}));let tree;
  t.mock.method(global,'fetch',async()=>Response.json({error:'Wait',retryAfterSeconds:60,source:'app_cooldown'},{status:429}));
- await act(async()=>{tree=create(React.createElement(Rows,props))});t.after(async()=>act(async()=>tree.unmount()));
+ await act(async()=>{tree=create(React.createElement(Rows,{...props,token:'saved-fixture'}))});t.after(async()=>act(async()=>tree.unmount()));
  await act(async()=>button(tree,'Expand Campaign').props.onClick({stopPropagation(){}}));
  const output=JSON.stringify(tree.toJSON());assert.match(output,/Showing saved details from/);assert.match(output,/Latest Meta details are temporarily unavailable/);assert.ok(tree.root.findAllByType('tr').some(r=>r.props.className?.includes('bg-[#111c2d]')));
 });

@@ -10,7 +10,7 @@ export class MetaReportingRateLimitError extends Error {
 type Snapshot = { body: string; status: number; headers: [string, string][]; until: number };
 type Gate = { active: number; waiting: (() => void)[] };
 export type MetaReportingScope = { accountId?: string };
-type Cooldown = { until: number; code?: number; subcode?: number };
+type Cooldown = { until: number; code?: number; subcode?: number; failures: number; lastFailureAt: number; endpoint: string };
 const cooldowns = new Map<string, Cooldown>();
 const snapshots = new Map<string, Snapshot>();
 const pending = new Map<string, Promise<Snapshot>>();
@@ -72,7 +72,8 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
       for (const limitKey of new Set([credentialKey, scopedKey])) {
         const limit = cooldowns.get(limitKey);
         if (limit && limit.until > Date.now()) throw new MetaReportingRateLimitError(Math.ceil((limit.until - Date.now()) / 1000), "app_cooldown", limit.code, limit.subcode);
-        if (limit) cooldowns.delete(limitKey);
+        // Keep recent failures after expiry so another provider rejection backs off.
+        if (limit && Date.now() - limit.lastFailureAt > 30 * 60_000) cooldowns.delete(limitKey);
       }
       const response = await fetch(url, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(20_000) });
       const body = await response.text();
@@ -86,11 +87,20 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
         const globalLimit = code === 4 || (code === 17 && subcode !== 2446079) || !accountId;
         const limitedUseCase = code === 80000 ? "ads_insights" : code === 80004 || (code === 17 && subcode === 2446079) ? "ads_management" : useCase;
         const limitKey = globalLimit ? credentialKey : `${credentialKey}:${accountId}:${limitedUseCase}`;
-        cooldowns.set(limitKey, { until: Math.max(cooldowns.get(limitKey)?.until || 0, Date.now() + delay * 1000), code, subcode });
-        for (const [id, value] of cooldowns) if (value.until <= Date.now()) cooldowns.delete(id);
+        const previous = cooldowns.get(limitKey);
+        const failures = previous && Date.now() - previous.lastFailureAt <= 30 * 60_000 ? previous.failures + 1 : 1;
+        // A default 60s is a minimum retry delay, not a promised provider recovery time.
+        const backoff = Math.max(delay, Math.min(900, 60 * 2 ** Math.min(failures - 1, 4)));
+        cooldowns.set(limitKey, { until: Math.max(previous?.until || 0, Date.now() + backoff * 1000), code, subcode, failures, lastFailureAt: Date.now(), endpoint: url.pathname });
+        for (const [id, value] of cooldowns) if (Date.now() - value.lastFailureAt > 30 * 60_000) cooldowns.delete(id);
         if (cooldowns.size > 256) cooldowns.delete(cooldowns.keys().next().value!);
-        console.warn("[meta/reporting/rate-limit]", { source: "meta", accountId, endpoint: url.pathname, code, subcode, retryAfterSeconds: delay });
-        throw new MetaReportingRateLimitError(delay, "meta", code, subcode);
+        console.warn("[meta/reporting/rate-limit]", { source: "meta", accountId, endpoint: url.pathname, code, subcode, retryAfterSeconds: backoff });
+        throw new MetaReportingRateLimitError(backoff, "meta", code, subcode);
+      }
+      if (response.ok && data && !data.error) {
+        for (const limitKey of new Set([credentialKey, scopedKey])) {
+          if (cooldowns.get(limitKey)?.endpoint === url.pathname) cooldowns.delete(limitKey);
+        }
       }
       const snapshot = { body, status: response.status, headers: [...response.headers.entries()], until: Date.now() + TTL };
       if (cacheable && response.ok && data && !data.error && body.length <= 1_000_000) {

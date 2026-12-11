@@ -15,7 +15,7 @@ type ChildData = { adsets: TrackingChild[]; ads: TrackingChild[] };
 type CachedChildren = { data: ChildData; fetchedAt: number };
 const money = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const metaMoney = (minor: number, currency: string, digits: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency, useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(minor / 10 ** digits);
-const CACHE_TTL = 60_000;
+const CACHE_TTL = 300_000; // Match the dashboard reporting refresh interval.
 const META_PURCHASE_COLUMNS = new Set(["metaPurchases", "metaCostPerPurchase", "metaPurchaseValue", "metaRoas"]);
 const META_WINDOW_UNAVAILABLE = "Meta purchase attribution is unavailable for this selected window because the ad account's reporting day does not match it exactly.";
 
@@ -50,7 +50,7 @@ function CampaignRow({ row, columns, token, dates, dayMode, refreshKey, activeOn
   const [error, setError] = useState("");
   const [retryAt, setRetryAt] = useState(0);
   const [retrySeconds, setRetrySeconds] = useState(0);
-  const automaticRetries = useRef(0);
+  const failedRequest = useRef<string | null>(null);
   const cooldownUntil = useRef(0);
   const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -91,7 +91,10 @@ function CampaignRow({ row, columns, token, dates, dayMode, refreshKey, activeOn
   useEffect(() => {
     if (row.network === "google" || !open || !token || !row.accountId || !row.campaignId) return;
     if (cached && Date.now() - cached.fetchedAt < CACHE_TTL && loadedRetry === retry) return;
-    if (cooldownUntil.current > Date.now()) return;
+    const attemptKey = `${cacheKey}:${token}:${retry}`;
+    // Reopening, account switches and summary refreshes must not restart a failed read.
+    // The Retry button creates the only new attempt after an error.
+    if (failedRequest.current === attemptKey || cooldownUntil.current > Date.now()) return;
     let cancelled = false;
     setLoading(true);
     const params = new URLSearchParams({ mode: "children", accountId: row.accountId, campaignId: row.campaignId, dayMode, start: dates.start, end: dates.end });
@@ -101,11 +104,12 @@ function CampaignRow({ row, columns, token, dates, dayMode, refreshKey, activeOn
         try { sessionStorage.setItem(cacheKey, JSON.stringify(next)); } catch { /* Keep the in-memory result. */ }
         if (cancelled) return;
         setCached(next); setLoadedRetry(retry); setError(""); setLoading(false); setRetryAt(0); setRetrySeconds(0);
-        automaticRetries.current = 0;
+        failedRequest.current = null; cooldownUntil.current = 0;
       })
       .catch((cause) => { if (!cancelled) {
+        failedRequest.current = attemptKey;
         const seconds = cause instanceof TrackingDetailError ? cause.retryAfterSeconds : 0;
-        setError(seconds ? cause.source === "app_cooldown" ? "This report is waiting for Meta's retry window." : "Meta temporarily limited this report." : cause instanceof Error ? cause.message : "Meta details unavailable");
+        setError(seconds ? cause.source === "app_cooldown" ? "This report is waiting after a Meta rate limit. Automatic retries are paused." : "Meta is limiting this report. Automatic retries are paused." : cause instanceof Error ? cause.message : "Meta details unavailable");
         cooldownUntil.current = seconds ? Date.now() + seconds * 1000 : 0;
         setRetryAt(cooldownUntil.current); setRetrySeconds(seconds); setLoading(false);
       } });
@@ -119,11 +123,7 @@ function CampaignRow({ row, columns, token, dates, dayMode, refreshKey, activeOn
       setRetrySeconds(remaining);
       if (remaining === 0) {
         setRetryAt(0);
-        // One recovery attempt per incident. Persistent provider limits do not cause a retry storm.
-        if (automaticRetries.current < 1) {
-          automaticRetries.current++;
-          setRetry((value) => value + 1);
-        }
+        // Expiry enables the button; it is not evidence that Meta has recovered.
       }
     };
     tick();
@@ -177,7 +177,7 @@ function CampaignRow({ row, columns, token, dates, dayMode, refreshKey, activeOn
     </tr>
     {open && row.network === "google" && <tr><td colSpan={columns.length + 1} className="px-8 py-4 text-xs text-slate-400">Google Ads is read-only. Campaign metrics use the selected reporting window; orders match only a saved campaign ID or a unique campaign name.</td></tr>}
     {open && loading && !cached && <tr><td colSpan={columns.length + 1} className="bg-[#111827] px-8 py-4 text-xs text-slate-400">Loading Meta ad sets and ads…</td></tr>}
-    {open && error && <tr><td colSpan={columns.length + 1} className="bg-[#111827] px-8 py-4 text-xs text-rose-300">{error} {retrySeconds > 0 && <span>{automaticRetries.current < 1 ? "Retrying automatically" : "Retry available"} in {retrySeconds}s.</span>} <button disabled={retrySeconds > 0 || loading} onClick={() => { automaticRetries.current = 0; setError(""); setRetry((value) => value + 1); }} className="ml-2 underline disabled:opacity-50">{loading ? "Retrying…" : "Retry"}</button></td></tr>}
+    {open && error && <tr><td colSpan={columns.length + 1} className="bg-[#111827] px-8 py-4 text-xs text-rose-300">{error} {retrySeconds > 0 && <span>You can retry in {retrySeconds}s; Meta may need longer.</span>} <button disabled={retrySeconds > 0 || loading} onClick={() => { setError(""); setRetry((value) => value + 1); }} className="ml-2 underline disabled:opacity-50">{loading ? "Retrying…" : "Retry"}</button></td></tr>}
     {open && cached && (loading || error) && <tr><td colSpan={columns.length + 1} className="bg-[#111827] px-8 py-2 text-xs text-slate-400">Showing saved details from {new Date(cached.fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST{loading ? " while refreshing." : ". Latest Meta details are temporarily unavailable."}</td></tr>}
     {open && row.network !== "google" && !row.accountId && <tr><td colSpan={columns.length + 1} className="bg-[#111827] px-8 py-4 text-xs text-slate-400">This UTM campaign has no unique Meta match, so Meta ad sets and ads cannot be loaded.</td></tr>}
     {open && hierarchy && !shownAdsets.length && <tr><td colSpan={columns.length + 1} className="bg-[#111827] px-8 py-4 text-xs text-slate-400">{activeOnly && activeScope !== "campaign" ? "No matching active ad sets or ads in this campaign." : "No ad sets were returned by Meta for this campaign."}</td></tr>}
