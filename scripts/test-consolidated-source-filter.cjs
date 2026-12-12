@@ -64,3 +64,35 @@ test('reporting labels match actual backend day windows, including DST transitio
  assert.equal(reportingWindowLabel('india','2026-12-12'),'12:00 AM–11:59 PM IST');
  assert.equal(reportingWindowLabel('us','',''),'12:00 AM–11:59 PM New York time');
 });
+for(const country of ['india','us'])for(const source of ['all','meta','google'])test(`${country}/${source}: one or multiple funnels reconcile, scope top-ups and deduplicate balances`,()=>{
+ const report=fixture(country),ids=country==='india'?['astrorekha','soulmate']:['us-main','us-soulmate'];
+ for(const row of report.rows){
+  row.contributions=row.contributions.map((part,i)=>({...part,key:ids[Math.floor(i/2)]+':'+part.key.split(':')[1]}));
+  row.balances=row.balances.map(b=>({...b,sources:ids.map(id=>id+':meta')}));
+  row.topUpSourceKey=ids[0]+':meta';
+ }
+ report.unassignedOrdersByFunnel={[ids[0]]:1,[ids[1]]:2};
+ const before=JSON.stringify(report);
+ const combined=filterConsolidatedSource(report,source,ids);
+ const first=filterConsolidatedSource(report,source,[ids[0]]),second=filterConsolidatedSource(report,source,[ids[1]]);
+ for(let i=0;i<=report.rows.length;i++){
+  const [a,b,c]=[combined,first,second].map(r=>i===r.rows.length?r.total:r.rows[i]);
+  for(const metric of ['received','refund','revenue','adsUsd','adsInr','gst','platformFee','topUpCharge','profit','bundles','orders'])assert.equal(roundMoney(b.values[metric]+c.values[metric]),a.values[metric],metric);
+  assert.ok(b.contributions.every(p=>p.key.startsWith(ids[0]+':')));
+  assert.ok(c.contributions.every(p=>p.key.startsWith(ids[1]+':')));
+  assert.equal(c.values.topUpCharge,0);assert.deepEqual(c.topUps,[]);
+  if(source!=='google'){
+   assert.equal(a.balances.length,1);assert.equal(b.balances.length,1);assert.equal(c.balances.length,1);
+   assert.equal(a.values.balance,b.values.balance); // shared balance is not added per funnel
+   assert.deepEqual(b.topUps,a.topUps);
+  }
+ }
+ assert.equal(first.unassignedOrders,source==='meta'?0:1);assert.equal(second.unassignedOrders,source==='meta'?0:2);
+ assert.equal(JSON.stringify(report),before);
+});
+test('an unknown fee in an excluded funnel does not block selected funnel profit',()=>{
+ const report=fixture('india');
+ for(const row of report.rows){row.contributions[2].values.platformFee=null;row.contributions[3].values.platformFee=null;}
+ assert.notEqual(filterConsolidatedSource(report,'all',['normal']).total.values.profit,null);
+ assert.equal(filterConsolidatedSource(report,'all',['soulmate']).total.values.profit,null);
+});

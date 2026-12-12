@@ -12,7 +12,7 @@ test('source switches show both regions without refetch; refresh and dates retai
  const calls=[];
  global.fetch=async url=>{
   calls.push(url);const params=new URL(url,'http://localhost').searchParams,country=params.get('country'),currency=country==='india'?'INR':'USD';
-  const row=combineRow(params.get('start'),['meta','google'].map((source,i)=>({key:'normal:'+source,label:source,values:financialValues({received:country==='india'?100*(i+1):10*(i+1),refund:0,adsUsd:1,adsInr:10,gst:0,topUpCharge:0,platformFee:0,orders:i+1,bundles:i+1},currency)})),[],currency);
+  const row=combineRow(params.get('start'),['meta','google'].map((source,i)=>({key:(country==='india'?'astrorekha':'us-main')+':'+source,label:source,values:financialValues({received:country==='india'?100*(i+1):10*(i+1),refund:0,adsUsd:1,adsInr:10,gst:0,topUpCharge:0,platformFee:0,orders:i+1,bundles:i+1},currency)})),[],currency);
   return {ok:true,json:async()=>({country,currency,rows:[row],total:totalRows([row],currency),fetchedAt:'2026-12-12T08:00:00Z',exchangeRate:90,complete:true,unassignedOrders:0})};
  };
  let view;
@@ -37,4 +37,36 @@ test('source switches show both regions without refetch; refresh and dates retai
   await act(async()=>button('India').props.onClick());assert.equal(calls.length,5);assert.ok(total().includes('₹200.00'));
   assert.ok(!text(view.toJSON()).includes('New York time'));
  }finally{if(view)await act(async()=>view.unmount());global.fetch=originalFetch;global.localStorage=originalStorage;global.window=originalWindow;global.self=originalSelf;}
+});
+test('funnel checkboxes combine with source, retain region choices and isolate fee explanations',async()=>{
+ const saved={fetch:global.fetch,localStorage:global.localStorage,window:global.window,self:global.self};
+ global.self={setTimeout,clearTimeout};global.window={addEventListener(){},removeEventListener(){}};global.localStorage={getItem:()=>null,setItem:()=>{}};
+ const calls=[];
+ global.fetch=async url=>{
+  calls.push(url);const country=new URL(url,'http://localhost').searchParams.get('country'),currency=country==='india'?'INR':'USD';
+  const ids=country==='india'?['astrorekha','soulmate']:['us-main','us-soulmate'];
+  const parts=ids.flatMap((id,f)=>['meta','google'].map((source,s)=>({key:id+':'+source,label:id+' '+source,note:'Source scope only.',platformFeeNote:'Fastrr commission evidence.',values:financialValues({received:(f*2+s+1)*100,refund:0,adsInr:10,adsUsd:1,gst:5,topUpCharge:f===0&&s===0?7:0,platformFee:2,orders:1,bundles:1},currency)})));
+  const row=combineRow('2026-12-01',parts,[],currency);
+  return {ok:true,json:async()=>({country,currency,rows:[row],total:totalRows([row],currency),fetchedAt:'2026-12-12T08:00:00Z',exchangeRate:90,complete:true,unassignedOrders:0})};
+ };
+ let view;
+ try{
+  await act(async()=>{view=create(React.createElement(Page));});
+  const button=name=>view.root.findAllByType('button').find(b=>text(b)===name||b.props['aria-label']===name);
+  const boxes=()=>view.root.findAllByType('input').filter(n=>n.props.type==='checkbox');
+  const total=()=>text(view.root.findByType('tfoot'));
+  assert.ok(total().includes('₹1,000.00'));
+  await act(async()=>boxes()[0].props.onChange({target:{checked:false}}));assert.ok(total().includes('₹700.00'));assert.equal(boxes()[1].props.disabled,true);
+  await act(async()=>button('Meta').props.onClick());assert.ok(total().includes('₹300.00'));assert.equal(calls.length,1);
+  await act(async()=>button('Total GST breakdown').props.onClick());assert.ok(!text(view.toJSON()).includes('Fastrr commission evidence.'));
+  await act(async()=>button('Close breakdown').props.onClick());
+  await act(async()=>button('Total Platform fee breakdown').props.onClick());assert.ok(text(view.toJSON()).includes('Fastrr commission evidence.'));
+  await act(async()=>button('All funnels').props.onClick());assert.ok(!text(view.toJSON()).includes('Fastrr commission evidence.'),'changing scope closes old breakdown');assert.ok(total().includes('₹400.00'));assert.equal(calls.length,1);
+  await act(async()=>button('Google').props.onClick());assert.ok(total().includes('₹600.00'));
+  await act(async()=>boxes()[1].props.onChange({target:{checked:false}}));assert.ok(total().includes('₹200.00'));
+  await act(async()=>button('US').props.onClick());assert.equal(calls.length,2);assert.equal(boxes().length,2);assert.ok(boxes().every(b=>b.props.checked));assert.ok(total().includes('$600.00'));
+  await act(async()=>boxes()[0].props.onChange({target:{checked:false}}));assert.ok(total().includes('$400.00'));
+  await act(async()=>button('India').props.onClick());assert.equal(boxes()[0].props.checked,true);assert.equal(boxes()[1].props.checked,false);assert.ok(total().includes('₹200.00'));
+  const before=calls.length;await act(async()=>button('Refresh profit sheet').props.onClick());assert.equal(calls.length,before+1);assert.ok(total().includes('₹200.00'));
+ }finally{if(view)await act(async()=>view.unmount());Object.assign(global,saved);}
 });

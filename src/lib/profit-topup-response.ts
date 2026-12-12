@@ -56,7 +56,7 @@ export async function withConsolidatedTopUps(response: Response) {
     const day = charges.get(row.date)!;
     const contributions = row.contributions.map(part => ({ ...part, values: { ...part.values,
       topUpCharge: part.key === "astrorekha:meta" ? day.topUpCharge === null ? null : day.topUpCharge / 100 : 0 } }));
-    return { ...combineRow(row.date, contributions, row.balances, report.currency), topUps: day.topUps, topUpNote: day.topUpNote };
+    return { ...combineRow(row.date, contributions, row.balances, report.currency), topUpSourceKey:'astrorekha:meta', topUps: day.topUps, topUpNote: day.topUpNote };
   });
   const total = { ...totalRows(rows, report.currency), topUps: rows.flatMap(row => row.topUps),
     topUpNote: rows.some(row => row.topUpNote) ? "Some selected days have incomplete top-up history." : undefined };

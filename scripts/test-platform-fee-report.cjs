@@ -65,11 +65,13 @@ test('fee adjustment preserves ad and GST bounds',()=>{
 
 test('consolidated report deducts each source fee once, retaining GST and cached input',async()=>{
  const {combineRow,financialValues,totalRows}=require('../src/lib/consolidated-profit');
- const parts=['astrorekha:meta','soulmate:meta'].map(key=>({key,label:key,values:financialValues({received:1886.82,refund:0,adsInr:200,adsUsd:2,gst:100,orders:1,bundles:1,topUpCharge:10},'INR')}));
+ const parts=['astrorekha:meta','soulmate:meta'].map(key=>({key,label:key,note:'Source reporting scope.',values:financialValues({received:1886.82,refund:0,adsInr:200,adsUsd:2,gst:100,orders:1,bundles:1,topUpCharge:10},'INR')}));
  const row=combineRow('2026-12-01',parts,[],'INR');
  const body={country:'india',currency:'INR',exchangeRate:100,rows:[row],total:{...totalRows([row],'INR'),topUps:[{key:'saved-top-up'}],topUpNote:'Existing detail'}};
  const result=await(await withConsolidatedPlatformFees(Response.json(body))).json();
  assert.equal(result.rows[0].values.platformFee,89.06);
+ for(const part of result.rows[0].contributions){assert.equal(part.note,'Source reporting scope.');assert.match(part.platformFeeNote,/Fastrr/);}
+ assert.match(result.total.contributions[0].platformFeeNote,/Fastrr/);
  assert.equal(result.total.values.platformFee,89.06);assert.deepEqual(result.total.topUps,body.total.topUps);assert.equal(result.total.topUpNote,body.total.topUpNote);
  assert.equal(result.rows[0].values.profit,Number((row.values.profit-89.06).toFixed(2)));
  for(let i=0;i<parts.length;i++)assert.equal(result.rows[0].contributions[i].values.profit,Number((parts[i].values.profit-44.53).toFixed(2)));

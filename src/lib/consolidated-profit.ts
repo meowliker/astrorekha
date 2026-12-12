@@ -3,6 +3,10 @@ import type { TopUpBreakdownEntry } from "./profit-fees";
 export type Country = 'india' | 'us';
 export type ProfitSource = 'all' | 'meta' | 'google';
 export const profitSourceLabels: Record<ProfitSource, string> = { all: 'All', meta: 'Meta', google: 'Google' };
+export const countryFunnels = {
+  india: [{id:'astrorekha',label:'AstroRekha'}, {id:'soulmate',label:'Soulmate'}],
+  us: [{id:'us-main',label:'US AstroRekha'}, {id:'us-soulmate',label:'US Soulmate'}],
+} as const;
 export const countryMode = (country: Country) => country === 'india' ? 'calendar_ist' as const : 'business_1130_ist' as const;
 export const countryTimezone = (country: Country) => country === 'india' ? 'Asia/Kolkata' : 'America/New_York';
 export const countryDate = (date: Date, country: Country) => new Intl.DateTimeFormat('en-CA', {timeZone:countryTimezone(country),year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
@@ -33,10 +37,10 @@ export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gs
 export type Metric = typeof metrics[number];
 export type Values = Record<Metric, number | null>;
 export type AccountSpend = { id: string; name: string; adsUsd: number | null; adsInr: number | null };
-export type Contribution = { accounts?: AccountSpend[]; key: string; label: string; values: Values; note?: string; fetchedAt?: string; retainedAt?: string; approximate?: boolean; scopeKey?: string; retainAllowed?: boolean; salesTax?: number; adTax?: number | null };
+export type Contribution = { accounts?: AccountSpend[]; key: string; label: string; values: Values; note?: string; platformFeeNote?: string; fetchedAt?: string; retainedAt?: string; approximate?: boolean; scopeKey?: string; retainAllowed?: boolean; salesTax?: number; adTax?: number | null };
 export type Balance = { sources?: string[]; id: string; name: string; value: number | null; capturedAt: string; note?: string };
-export type ConsolidatedRow = { topUps?: TopUpBreakdownEntry[]; topUpNote?: string; date: string; values: Values; contributions: Contribution[]; balances: Balance[] };
-export type ConsolidatedReport = { country: Country; currency: 'INR' | 'USD'; dayMode: ReturnType<typeof countryMode> | 'calendar_new_york'; window: string; rows: ConsolidatedRow[]; total: ConsolidatedRow; fetchedAt: string; exchangeRate: number; unassignedOrders: number; complete: boolean };
+export type ConsolidatedRow = { topUps?: TopUpBreakdownEntry[]; topUpNote?: string; topUpSourceKey?: string; date: string; values: Values; contributions: Contribution[]; balances: Balance[] };
+export type ConsolidatedReport = { country: Country; currency: 'INR' | 'USD'; dayMode: ReturnType<typeof countryMode> | 'calendar_new_york'; window: string; rows: ConsolidatedRow[]; total: ConsolidatedRow; fetchedAt: string; exchangeRate: number; unassignedOrders: number; unassignedOrdersByFunnel?: Record<string,number>; complete: boolean };
 export const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 export function sumKnown(values: (number | null)[]): number | null {
   return values.some(value => value === null || !Number.isFinite(value)) ? null : roundMoney((values as number[]).reduce((a, b) => a + b, 0));
@@ -79,7 +83,7 @@ export function totalRows(rows: ConsolidatedRow[], currency: 'INR' | 'USD'): Con
   const keys = [...new Set(rows.flatMap(row => row.contributions.map(part => part.key)))];
   const contributions = keys.map(key => {
     const parts = rows.flatMap(row => row.contributions.filter(part => part.key === key));
-    return { ...parts[0], accounts:totalAccountSpend(parts), approximate: parts.some(p => p.approximate), retainedAt: parts.find(p => p.retainedAt)?.retainedAt,
+    return { ...parts[0], accounts:totalAccountSpend(parts), platformFeeNote:[...new Set(parts.map(p=>p.platformFeeNote).filter(Boolean))].join(' ') || undefined, approximate: parts.some(p => p.approximate), retainedAt: parts.find(p => p.retainedAt)?.retainedAt,
       values: financialValues(Object.fromEntries(metrics.map(metric => [metric, sumKnown(parts.map(part => metric === "platformFee" && part.values[metric] === undefined ? 0 : part.values[metric]))])), currency) };
   });
   // Show the final selected day's snapshot; daily balances must never be added together.
@@ -87,18 +91,25 @@ export function totalRows(rows: ConsolidatedRow[], currency: 'INR' | 'USD'): Con
 }
 
 /** Project the already reconciled snapshot; never reallocate sales or apply fees a second time. */
-export function filterConsolidatedSource<T extends ConsolidatedReport>(report: T, source: ProfitSource): T {
-  if (source === 'all') return report;
+export function filterConsolidatedSource<T extends ConsolidatedReport>(report: T, source: ProfitSource, funnels?: readonly string[]): T {
+  const available = [...new Set(report.rows.flatMap(row=>row.contributions.map(part=>part.key.split(':')[0])))];
+  const selected = new Set(funnels ?? available);
+  const allFunnels = available.every(funnel=>selected.has(funnel));
+  if (source === 'all' && allFunnels) return report;
   const rows = report.rows.map(row => {
-    const contributions = row.contributions.filter(part => part.key.endsWith(`:${source}`));
+    const contributions = row.contributions.filter(part => selected.has(part.key.split(':')[0]) && (source === 'all' || part.key.endsWith(`:${source}`)));
     const keys = new Set(contributions.map(part => part.key));
     const balances = row.balances.filter(balance => balance.sources?.some(key => keys.has(key)));
+    // The fee belongs to its existing reporting contribution, not every funnel sharing an ad account.
+    const includeTopUps = source !== 'google' && (allFunnels || keys.has(row.topUpSourceKey ?? 'astrorekha:meta'));
     return { ...combineRow(row.date, contributions, balances, report.currency),
-      topUps: source === 'meta' ? row.topUps : [], topUpNote: source === 'meta' ? row.topUpNote : undefined };
+      topUpSourceKey: row.topUpSourceKey, topUps: includeTopUps ? row.topUps : [], topUpNote: includeTopUps ? row.topUpNote : undefined };
   });
   const total = { ...totalRows(rows, report.currency),
-    topUps: source === 'meta' ? report.total.topUps : [], topUpNote: source === 'meta' ? report.total.topUpNote : undefined };
-  return { ...report, rows, total, unassignedOrders: source === 'google' ? report.unassignedOrders : 0,
+    topUps: rows.flatMap(row=>row.topUps || []), topUpNote: rows.some(row=>row.topUpNote) ? report.total.topUpNote : undefined };
+  const unassignedOrders = source === 'meta' ? 0 : allFunnels ? report.unassignedOrders
+    : [...selected].reduce((sum,funnel)=>sum+(report.unassignedOrdersByFunnel?.[funnel] ?? 0),0);
+  return { ...report, rows, total, unassignedOrders,
     complete: rows.every(row => row.values.profit !== null) };
 }
 

@@ -39,6 +39,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
   const balanceSources = new Map<string, {key:string; credential:MetaAccountCredential}[]>();
   const google = await readConsolidatedGoogleContext(country,start,end,mode,rate);
   let unassignedOrders = 0;
+  const unassignedOrdersByFunnel: Record<string,number> = {};
   for (const funnel of funnels) {
     for (const source of ['meta','google'] as const) {
       let unknownRefund = false;
@@ -50,7 +51,8 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
       if (funnel === 'us-main' && source === 'google') legacy = await readAdSourceFinance(db,'astrorekha','google',start,end,mode,scope);
       if (source === 'google') {
         const unmatched = await readAdSourceFinance(db,funnel,source,start,end,mode,{...scope,include:row=>googleOrderAccount(row,google.campaigns)===null});
-        unassignedOrders += unmatched.reduce((sum,row)=>sum+row.orders,0);
+        unassignedOrdersByFunnel[funnel] = unmatched.reduce((sum,row)=>sum+row.orders,0);
+        unassignedOrders += unassignedOrdersByFunnel[funnel];
       }
       const meta: Awaited<ReturnType<typeof indiaMeta>>[] = [];
       let metaError = false;
@@ -165,5 +167,5 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
     }).map(source=>source.key))]})),currency);
   });
   return {country,currency,dayMode:country==='us'?'calendar_new_york':mode,window:countryWindow(country),rows,total:totalRows(rows,currency),exchangeRate:rate,
-    fetchedAt:new Date().toISOString(),unassignedOrders,complete:rows.every(row=>row.values.profit!==null)};
+    fetchedAt:new Date().toISOString(),unassignedOrders,unassignedOrdersByFunnel,complete:rows.every(row=>row.values.profit!==null)};
 }
