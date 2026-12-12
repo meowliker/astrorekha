@@ -3,16 +3,20 @@ import type { Contribution, Country } from './consolidated-profit';
 /** Describe the existing reporting calculations; never recalculate or charge a payment. */
 export function gstExplanation(part: Contribution, country: Country): string {
   const normal = part.key.split(':')[0] === 'astrorekha';
+  const google = part.key.endsWith(':google');
+  const subtract = normal || google;
+  const topUp = normal && !google;
   const formula = country === 'us'
     ? 'No tax or fee deductions. Profit = revenue − ad spend.'
+    : google ? '18% of net revenue − 18% of Google ad spend.'
     : normal
       ? '18% of net revenue − 18% of eligible India ad spend − calculated top-up GST.'
       : 'Recorded sales GST + 18% of eligible India ad spend.';
   if (country === 'us') return formula;
-  if (part.topUpGstCredit === null) return `${formula} Top-up GST is unavailable.`;
+  if (topUp && part.topUpGstCredit === null) return `${formula} Top-up GST is unavailable.`;
   if (part.values.gst === null || part.salesTax == null || part.adTax == null) return formula;
   const money = (amount: number) => new Intl.NumberFormat('en-IN', {style:'currency',currency:country==='india'?'INR':'USD',currencyDisplay:'narrowSymbol',minimumFractionDigits:2,maximumFractionDigits:2}).format(amount);
-  const calculation = `${money(part.salesTax)} ${normal ? '−' : '+'} ${money(Math.abs(part.adTax))}${normal ? ` − ${money(part.topUpGstCredit ?? 0)}` : ''} = ${money(part.values.gst)}.`;
+  const calculation = `${money(part.salesTax)} ${subtract ? '−' : '+'} ${money(Math.abs(part.adTax))}${topUp ? ` − ${money(part.topUpGstCredit ?? 0)}` : ''} = ${money(part.values.gst)}.`;
   return `${formula} ${calculation}`;
 }
 

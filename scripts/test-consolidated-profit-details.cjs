@@ -5,8 +5,9 @@ const {financialValues,combineRow,totalRows}=require('../src/lib/consolidated-pr
 const part=(key,salesTax,adTax)=>({key,label:key,salesTax,adTax,values:financialValues({received:100,refund:0,adsInr:50,adsUsd:1,gst:salesTax+adTax,platformFee:2.36,orders:1},key.startsWith('us-')?'USD':'INR')});
 test('each region, funnel and source describes its own existing GST formula and amounts',()=>{
  for(const source of ['meta','google']) {
-  assert.match(gstExplanation(part('astrorekha:'+source,18,-9),'india'),/18% of net revenue − 18% of eligible India ad spend − calculated top-up GST\. ₹18.00 − ₹9.00 − ₹0.00 = ₹9.00/);
-  assert.match(gstExplanation(part('soulmate:'+source,15.25,9),'india'),/Recorded sales GST \+ 18% of eligible India ad spend\. ₹15.25 \+ ₹9.00 = ₹24.25/);
+  if(source==='meta') assert.match(gstExplanation(part('astrorekha:'+source,18,-9),'india'),/18% of net revenue − 18% of eligible India ad spend − calculated top-up GST\. ₹18.00 − ₹9.00 − ₹0.00 = ₹9.00/);
+  if(source==='meta') assert.match(gstExplanation(part('soulmate:'+source,15.25,9),'india'),/Recorded sales GST \+ 18% of eligible India ad spend\. ₹15.25 \+ ₹9.00 = ₹24.25/);
+  if(source==='google') for(const funnel of ['astrorekha','soulmate']) assert.match(gstExplanation(part(funnel+':google',18,-9),'india'),/18% of net revenue − 18% of Google ad spend\. ₹18.00 − ₹9.00 = ₹9.00/);
   for(const funnel of ['us-main','us-soulmate']) assert.match(gstExplanation(part(funnel+':'+source,2,0),'us'),/No tax or fee deductions\. Profit = revenue − ad spend/);
  }
  const unavailable=part('astrorekha:meta',18,-9);unavailable.values.gst=null;

@@ -42,3 +42,26 @@ test('an inaccessible historical account blocks only dates inside its configured
   assert.deepEqual(get(dates[1]).accounts.map(a=>a.id),['222']);
  }finally{[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials,meta.fetchMetaTrackingAccount]=originals;}
 });
+
+test('India Google GST agrees across both funnels and source totals; Meta policy stays separate',async()=>{
+ const finance=require('../src/lib/admin-source-finance'),google=require('../src/lib/google-ads-reporting');
+ const normal=require('../src/lib/normal-meta-campaigns'),soul=require('../src/lib/soulmate-tracking-data');
+ const originals=[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials];
+ const date='2026-12-11';
+ finance.readAdSourceFinance=async()=>[{date,received:1200000,refund:200000,orders:2,refunds:1,bundleReceived:1200000,bundleRefund:200000,bundleOrders:2,salesTax:152542,gateways:{}}];
+ const report={account:{id:'google:6752275511',currency:'INR'},dailySpendInr:{[date]:{total:4000,indian:4000}},warnings:[]};
+ google.readConsolidatedGoogleContext=async()=>({accountId:'6752275511',campaigns:[],reports:{astrorekha:report,soulmate:report},fetchedAt:'2026-12-12T00:00:00Z'});
+ normal.normalMetaCredentials=async()=>[];soul.soulmateTrackingCredentials=async()=>[];
+ const db={from(){const q={select(){return q},lte(){return q},gt(){return q},gte(){return q},lt(){return q},order(){return q},limit(){return q},maybeSingle:async()=>({data:{exchange_rate:90}}),then(a,b){return Promise.resolve({data:[]}).then(a,b)}};return q}};
+ try{
+  delete require.cache[require.resolve('../src/lib/consolidated-profit-data')];
+  const r=await require('../src/lib/consolidated-profit-data').loadConsolidatedProfit(db,'india',date,date);
+  for(const funnel of ['astrorekha','soulmate']) {
+   const p=r.rows[0].contributions.find(x=>x.key===funnel+':google');
+   assert.equal(p.salesTax,1800);assert.equal(p.adTax,-720);assert.equal(p.values.gst,1080);assert.equal(p.values.profit,4920);
+   assert.equal(p.values.received,12000);assert.equal(p.values.refund,2000);assert.equal(p.values.orders,2);
+  }
+  const meta=r.rows[0].contributions.find(x=>x.key==='soulmate:meta');assert.equal(meta.salesTax,1525.42);
+  assert.equal(r.total.values.gst,r.rows[0].contributions.reduce((n,p)=>n+p.values.gst,0));
+ }finally{[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials]=originals;}
+});
