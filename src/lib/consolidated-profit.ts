@@ -1,10 +1,34 @@
 import type { TopUpBreakdownEntry } from "./profit-fees";
 /** Monetary values in this view are major units; payment rows remain untouched. */
 export type Country = 'india' | 'us';
+export type ProfitSource = 'all' | 'meta' | 'google';
+export const profitSourceLabels: Record<ProfitSource, string> = { all: 'All', meta: 'Meta', google: 'Google' };
 export const countryMode = (country: Country) => country === 'india' ? 'calendar_ist' as const : 'business_1130_ist' as const;
 export const countryTimezone = (country: Country) => country === 'india' ? 'Asia/Kolkata' : 'America/New_York';
 export const countryDate = (date: Date, country: Country) => new Intl.DateTimeFormat('en-CA', {timeZone:countryTimezone(country),year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 export const countryWindow = (country: Country) => country === 'india' ? '12:00 AM–11:59 PM IST' : '12:00 AM–11:59 PM New York time';
+/** Display actual New York midnight boundaries, including 23/25-hour DST days. */
+export function reportingWindowLabel(country: Country, start: string, end = start): string {
+  if (country === 'india') return countryWindow(country);
+  const first = Date.parse(`${start}T00:00:00Z`), last = Date.parse(`${end}T00:00:00Z`);
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last < first) return countryWindow(country);
+  const ny = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const midnight = (day: number) => {
+    let instant = day;
+    for (let i = 0; i < 3; i++) {
+      const parts = Object.fromEntries(ny.formatToParts(instant).map(p => [p.type, p.value]));
+      const wallTime = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+      instant += day - wallTime;
+    }
+    return instant;
+  };
+  const ist = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+  const windows = new Set<string>();
+  for (let day = first; day <= last; day += 86400000) {
+    windows.add(`${ist.format(midnight(day))}–${ist.format(midnight(day + 86400000) - 60000)} next day IST`);
+  }
+  return `${countryWindow(country)} · ${[...windows].join(' / ')}${windows.size > 1 ? ' (varies by date with daylight saving)' : ''}`;
+}
 export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gst', 'topUpCharge', 'platformFee', 'balance', 'profit', 'margin', 'roas', 'bundles', 'orders'] as const;
 export type Metric = typeof metrics[number];
 export type Values = Record<Metric, number | null>;
@@ -60,6 +84,22 @@ export function totalRows(rows: ConsolidatedRow[], currency: 'INR' | 'USD'): Con
   });
   // Show the final selected day's snapshot; daily balances must never be added together.
   return combineRow('Total', contributions, rows.at(-1)?.balances || [], currency);
+}
+
+/** Project the already reconciled snapshot; never reallocate sales or apply fees a second time. */
+export function filterConsolidatedSource<T extends ConsolidatedReport>(report: T, source: ProfitSource): T {
+  if (source === 'all') return report;
+  const rows = report.rows.map(row => {
+    const contributions = row.contributions.filter(part => part.key.endsWith(`:${source}`));
+    const keys = new Set(contributions.map(part => part.key));
+    const balances = row.balances.filter(balance => balance.sources?.some(key => keys.has(key)));
+    return { ...combineRow(row.date, contributions, balances, report.currency),
+      topUps: source === 'meta' ? row.topUps : [], topUpNote: source === 'meta' ? row.topUpNote : undefined };
+  });
+  const total = { ...totalRows(rows, report.currency),
+    topUps: source === 'meta' ? report.total.topUps : [], topUpNote: source === 'meta' ? report.total.topUpNote : undefined };
+  return { ...report, rows, total, unassignedOrders: source === 'google' ? report.unassignedOrders : 0,
+    complete: rows.every(row => row.values.profit !== null) };
 }
 
 /** Retain only a previously verified cost, never replace new sales with an older row. */

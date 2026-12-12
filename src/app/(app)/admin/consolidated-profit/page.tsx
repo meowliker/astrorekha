@@ -3,9 +3,9 @@ import TopUpBreakdownButton from '@/components/admin/TopUpBreakdownButton';
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader} from "@/components/admin/DraggableProfitTable";
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Info, RefreshCw, X } from 'lucide-react';
-import { availableBalance, countryDate, countryWindow, type Country, type Metric, type ConsolidatedReport, type ConsolidatedRow } from '@/lib/consolidated-profit';
+import { availableBalance, countryDate, reportingWindowLabel, filterConsolidatedSource, profitSourceLabels, type ProfitSource, type Country, type Metric, type ConsolidatedReport, type ConsolidatedRow } from '@/lib/consolidated-profit';
 import { trackingDate } from '@/lib/tracking-dashboard';
 const allColumns: {key:Metric;label:string}[] = [
   {key:'received',label:'Received'},{key:'refund',label:'Refund'},{key:'revenue',label:'Revenue'},
@@ -27,11 +27,14 @@ const metricColor = (value:number|null,key:Metric) => {
 type Loaded = ConsolidatedReport & {refreshing?:boolean;preparing?:boolean;syncWarning?:string};
 export default function ConsolidatedProfitPage() {
   const [country,setCountry] = useState<Country>('india');
+  const [source,setSource] = useState<ProfitSource>('all');
   const columns = allColumns.filter(column => country === 'india' || column.key !== 'platformFee');
   const today = countryDate(new Date(),country);
   const [start,setStart] = useState(()=>trackingDate(new Date(),'calendar_ist').slice(0,7)+'-01');
   const [end,setEnd] = useState(()=>trackingDate(new Date(),'calendar_ist'));
-  const [report,setReport] = useState<Loaded|null>(null);
+  const [snapshot,setReport] = useState<Loaded|null>(null);
+  const report = useMemo(() => snapshot?.country === country ? filterConsolidatedSource(snapshot,source) : null, [snapshot,country,source]);
+  const windowLabel = useMemo(() => reportingWindowLabel(country,start,end), [country,start,end]);
   const [loading,setLoading] = useState(false), [error,setError] = useState('');
   const [selected,setSelected] = useState<{row:ConsolidatedRow;key:Metric}|null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -82,24 +85,26 @@ export default function ConsolidatedProfitPage() {
       <div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold">Consolidated Profit Sheet</h1><p className="mt-2 text-sm text-white/50">All funnels and sources. One view of your India and US business.</p></div>
         <button aria-label="Refresh profit sheet" disabled={loading} onClick={()=>setRefresh(n=>n+1)} className="rounded-xl border border-white/15 p-3 hover:bg-white/5 disabled:opacity-40"><RefreshCw size={19} className={loading?'animate-spin':''}/></button></div>
       <section className="mb-6 rounded-2xl border border-white/10 bg-[#1A2235] p-5">
-        <div className="flex flex-wrap items-end justify-between gap-5"><div role="tablist" aria-label="Country" className="flex gap-2 rounded-xl bg-black/20 p-1">
+        <div className="flex flex-wrap items-end justify-between gap-5"><div className="space-y-3"><div role="tablist" aria-label="Country" className="flex gap-2 rounded-xl bg-black/20 p-1">
           {(['india','us'] as const).map(value=><button key={value} role="tab" aria-selected={country===value} onClick={()=>{setCountry(value);setEnd(current=>current>countryDate(new Date(),value)?countryDate(new Date(),value):current);}} className={`min-w-28 rounded-lg px-5 py-3 text-sm font-medium ${country===value?'bg-[#E9144A] text-white':'text-white/60 hover:bg-white/5'}`}>{value==='india'?'India':'US'}</button>)}
-        </div><div className="flex flex-wrap gap-3"><label className="text-xs text-white/50">From<input aria-label="Start date" type="date" min="2026-10-01" max={today} value={start} onChange={e=>setStart(e.target.value)} className="mt-2 block rounded-lg border border-white/15 bg-[#111827] px-3 py-2 text-sm text-white [color-scheme:dark]"/></label><label className="text-xs text-white/50">To<input aria-label="End date" type="date" min={start} max={today} value={end} onChange={e=>setEnd(e.target.value)} className="mt-2 block rounded-lg border border-white/15 bg-[#111827] px-3 py-2 text-sm text-white [color-scheme:dark]"/></label></div></div>
-        <div className="mt-5 flex flex-wrap justify-between gap-2 text-xs text-white/50"><span>Reporting day · {countryWindow(country)}</span><span>{report?`Updated ${timestamp(report.fetchedAt)}${report.refreshing?' · Updating…':''}`:'Loading saved figures…'}</span></div>
+        </div><div role="group" aria-label="Advertising source" className="flex gap-1 rounded-xl bg-black/20 p-1">
+          {(['all','meta','google'] as const).map(value=><button key={value} aria-pressed={source===value} onClick={()=>{setSource(value);setSelected(null);}} className={`min-w-20 flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${source===value?'bg-[#E9144A] text-white':'text-white/60 hover:bg-white/5'}`}>{profitSourceLabels[value]}</button>)}
+        </div></div><div className="flex flex-wrap gap-3"><label className="text-xs text-white/50">From<input aria-label="Start date" type="date" min="2026-10-01" max={today} value={start} onChange={e=>setStart(e.target.value)} className="mt-2 block rounded-lg border border-white/15 bg-[#111827] px-3 py-2 text-sm text-white [color-scheme:dark]"/></label><label className="text-xs text-white/50">To<input aria-label="End date" type="date" min={start} max={today} value={end} onChange={e=>setEnd(e.target.value)} className="mt-2 block rounded-lg border border-white/15 bg-[#111827] px-3 py-2 text-sm text-white [color-scheme:dark]"/></label></div></div>
+        <div className="mt-5 flex flex-wrap justify-between gap-2 text-xs text-white/50"><span>Reporting day · {windowLabel}</span><span>{report?`Updated ${timestamp(report.fetchedAt)}${report.refreshing?' · Updating…':''}`:'Loading saved figures…'}</span></div>
       </section>
       {error&&<p role="alert" className="mb-5 rounded-xl border border-red-400/30 bg-red-400/5 p-4 text-sm text-red-200">{error}</p>}
       {report?.syncWarning&&<p className="mb-4 text-sm text-white/50">Showing saved figures while the source refresh completes.</p>}
-      <section role="tabpanel" aria-label={`${country==='india'?'India':'US'} profit sheet`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#1A2235]">
-        <div className="border-b border-white/10 px-5 py-4"><h2 className="font-semibold">{country==='india'?'India':'US'} · Profit Sheet</h2><p className="mt-1 text-xs text-white/45">{report?`₹${report.exchangeRate.toFixed(2)} per US$1 · Select an info icon for the source breakdown.`:'Preparing the selected reporting window.'}</p></div>
+      <section role="tabpanel" aria-label={`${country==='india'?'India':'US'} ${profitSourceLabels[source]} profit sheet`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#1A2235]">
+        <div className="border-b border-white/10 px-5 py-4"><h2 className="font-semibold">{country==='india'?'India':'US'} · {profitSourceLabels[source]} · Profit Sheet</h2><p className="mt-1 text-xs text-white/45">{report?`₹${report.exchangeRate.toFixed(2)} per US$1 · Select an info icon for the source breakdown.`:'Preparing the selected reporting window.'}</p></div>
         <div className="overflow-x-auto"><DraggableProfitTable preferenceKey={`consolidated:${country}`} columnIds={["date","day",...columns.map(c=>c.key)]} className="w-full text-sm"><thead className="bg-white/5 text-xs text-white/60"><ProfitColumnRow><ProfitColumnHeader columnId="date" className="px-4 py-4 text-left">Date</ProfitColumnHeader><ProfitColumnHeader columnId="day" className="px-4 py-4 text-left">Day</ProfitColumnHeader>{columns.map(col=><ProfitColumnHeader columnId={col.key} key={col.key} className="whitespace-nowrap px-4 py-4 text-right">{col.label}</ProfitColumnHeader>)}</ProfitColumnRow></thead>
-          <tbody>{loading&&!report?<ProfitColumnRow><td colSpan={14} className="py-20 text-center text-white/50"><RefreshCw className="mx-auto mb-3 animate-spin" size={22}/>Preparing profit sheet…</td></ProfitColumnRow>:report?.rows.map(row=><ProfitColumnRow key={row.date} className="border-t border-white/10 even:bg-white/[.025]"><td className="whitespace-nowrap px-4 py-4 text-white/75">{dateLabel(row.date)}</td><td className="px-4 py-4 text-white/45">{new Date(row.date).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})}</td>{columns.map(col=>cell(row,col.key))}</ProfitColumnRow>)}</tbody>
+          <tbody>{loading&&!report?<ProfitColumnRow><td colSpan={columns.length+2} className="py-20 text-center text-white/50"><RefreshCw className="mx-auto mb-3 animate-spin" size={22}/>Preparing profit sheet…</td></ProfitColumnRow>:report?.rows.map(row=><ProfitColumnRow key={row.date} className="border-t border-white/10 even:bg-white/[.025]"><td className="whitespace-nowrap px-4 py-4 text-white/75">{dateLabel(row.date)}</td><td className="px-4 py-4 text-white/45">{new Date(row.date).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})}</td>{columns.map(col=>cell(row,col.key))}</ProfitColumnRow>)}</tbody>
           {report&&<tfoot className="border-t border-white/20 bg-white/10 font-semibold"><ProfitColumnRow><td className="px-4 py-5">TABLE TOTAL</td><td />{columns.map(col=>cell(report.total,col.key))}</ProfitColumnRow></tfoot>}
         </DraggableProfitTable></div>
       </section>
-      {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. Profit keeps each funnel’s existing tax calculation. ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:''}</p>}
+      {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. Profit keeps each funnel’s existing tax calculation. ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{source==='meta'?' Meta includes direct and organic sales assigned to those workspaces, as in the source breakdown.':''}{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:''}</p>}
       <dialog ref={dialog} onCancel={()=>setSelected(null)} onClose={()=>setSelected(null)} onClick={e=>{if(e.target===dialog.current)setSelected(null);}} className="m-auto max-h-[85vh] w-[min(640px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-white/15 bg-[#161F30] p-0 text-white shadow-2xl backdrop:bg-black/70">
         {selected&&<><header className="flex items-start justify-between border-b border-white/10 p-5"><div><h2 className="text-lg font-semibold">{columns.find(col=>col.key===selected.key)?.label} breakdown</h2><p className="mt-1 text-sm text-white/50">{dateLabel(selected.row.date)} · {country==='india'?'India':'US'}</p></div><button autoFocus aria-label="Close breakdown" onClick={()=>setSelected(null)} className="rounded-lg p-2 hover:bg-white/10"><X size={19}/></button></header>
-          <div className="p-5"><p className="mb-5 text-xs text-white/50">{countryWindow(country)}</p>
+          <div className="p-5"><p className="mb-5 text-xs text-white/50">{windowLabel}</p>
           {selected.key==='balance'?<>{selected.row.contributions.map(part=>{
             const accounts=selected.row.balances.filter(a=>a.sources?.includes(part.key));
             return <details key={part.key} className="group border-b border-white/10 py-4">
