@@ -6,7 +6,8 @@ const {financialValues,combineRow,totalRows}=require('../src/lib/consolidated-pr
 const Page=require('../src/app/(app)/admin/consolidated-profit/page').default;
 const text=n=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):(n?.children||[]).map(text).join('');
 test('source switches show both regions without refetch; refresh and dates retain selected source',async()=>{
- const originalFetch=global.fetch,originalStorage=global.localStorage,originalWindow=global.window,originalSelf=global.self;
+ const originalFetch=global.fetch,originalStorage=global.localStorage,originalWindow=global.window,originalSelf=global.self,originalDocument=global.document;
+ global.document={addEventListener(){},removeEventListener(){}};
  global.self={setTimeout,clearTimeout};global.window={addEventListener(){},removeEventListener(){}};
  global.localStorage={getItem:()=>null,setItem:()=>{}};
  const calls=[];
@@ -32,11 +33,15 @@ test('source switches show both regions without refetch; refresh and dates retai
   await act(async()=>button('Google').props.onClick());
   await act(async()=>view.root.findByProps({'aria-label':'Refresh profit sheet'}).props.onClick());
   assert.equal(calls.length,3);assert.ok(total().includes('$20.00'));assert.equal(button('Google').props['aria-pressed'],true);
-  await act(async()=>view.root.findByProps({'aria-label':'Start date'}).props.onChange({target:{value:'2026-12-02'}}));
+  assert.equal(view.root.findAllByType('input').filter(n=>n.props.type==='date').length,0,'one collapsed date-range control');
+  await act(async()=>view.root.findByProps({'aria-label':'Choose reporting date range'}).props.onClick());
+  await act(async()=>view.root.findByProps({'aria-label':'Range start date'}).props.onChange({target:{value:'2026-12-02'}}));
+  assert.equal(calls.length,3,'editing the draft does not fetch');
+  await act(async()=>button('Apply Range').props.onClick());
   assert.equal(calls.length,4);assert.match(calls.at(-1),/start=2026-12-02/);assert.ok(total().includes('$20.00'));
   await act(async()=>button('India').props.onClick());assert.equal(calls.length,5);assert.ok(total().includes('₹200.00'));
   assert.ok(!text(view.toJSON()).includes('New York time'));
- }finally{if(view)await act(async()=>view.unmount());global.fetch=originalFetch;global.localStorage=originalStorage;global.window=originalWindow;global.self=originalSelf;}
+ }finally{if(view)await act(async()=>view.unmount());global.fetch=originalFetch;global.localStorage=originalStorage;global.window=originalWindow;global.self=originalSelf;global.document=originalDocument;}
 });
 test('funnel buttons switch directly, retain region choices and show concise fee and tax explanations',async()=>{
  const saved={fetch:global.fetch,localStorage:global.localStorage,window:global.window,self:global.self};
