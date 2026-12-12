@@ -32,7 +32,7 @@ export default function ConsolidatedProfitPage() {
   const [source,setSource] = useState<ProfitSource>('all');
   const [funnelSelections,setFunnelSelections] = useState<Record<Country,string[]>>({india:countryFunnels.india.map(f=>f.id),us:countryFunnels.us.map(f=>f.id)});
   const selectedFunnels = funnelSelections[country];
-  const columns = allColumns.filter(column => country === 'india' || column.key !== 'platformFee');
+  const columns = allColumns.filter(column => country === 'india' || !['gst','topUpCharge','platformFee'].includes(column.key));
   const today = countryDate(new Date(),country);
   const [start,setStart] = useState(()=>trackingDate(new Date(),'calendar_ist').slice(0,7)+'-01');
   const [end,setEnd] = useState(()=>trackingDate(new Date(),'calendar_ist'));
@@ -113,7 +113,7 @@ export default function ConsolidatedProfitPage() {
           {report&&<tfoot className="border-t border-white/20 bg-white/10 font-semibold"><ProfitColumnRow><td className="px-4 py-5">TABLE TOTAL</td><td />{columns.map(col=>cell(report.total,col.key))}</ProfitColumnRow></tfoot>}
         </DraggableProfitTable></div>
       </section>
-      {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. Profit keeps each funnel’s existing tax calculation. ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:''}</p>}
+      {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. {country==='us'?'Profit = revenue − ad spend. No tax or fee deductions.':'Profit includes the selected funnel’s GST and fees.'} ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:''}</p>}
       <dialog ref={dialog} onCancel={()=>setSelected(null)} onClose={()=>setSelected(null)} onClick={e=>{if(e.target===dialog.current)setSelected(null);}} className="m-auto max-h-[85vh] w-[min(640px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-white/15 bg-[#161F30] p-0 text-white shadow-2xl backdrop:bg-black/70">
         {selected&&<><header className="flex items-start justify-between border-b border-white/10 p-5"><div><h2 className="text-lg font-semibold">{columns.find(col=>col.key===selected.key)?.label} breakdown</h2><p className="mt-1 text-sm text-white/50">{dateLabel(selected.row.date)} · {country==='india'?'India':'US'}</p></div><button autoFocus aria-label="Close breakdown" onClick={()=>setSelected(null)} className="rounded-lg p-2 hover:bg-white/10"><X size={19}/></button></header>
           <div className="p-5"><p className="mb-5 text-xs text-white/50">{windowLabel}</p>

@@ -7,7 +7,7 @@ test('native Google cost converts once and preserves workspace financial formula
  const row=googleProfitRow(day,1000000,usa,'astrorekha',90,true);
  assert.equal(row.adsCostUSD,1);assert.equal(row.adsCostINR,90);assert.equal(row.netRevenue,1180-212.4-90);assert.equal(row.financialBounds,undefined);
  const indian=googleProfitRow(day,90000000,india,'astrorekha',90,true);assert.equal(indian.gst,196.2);assert.equal(indian.netRevenue,1180-196.2-90);
- const us=googleProfitRow(day,90000000,india,'us-main',90,true);assert.equal(us.adsInr,100);assert.equal(us.profit,99900);
+ const us=googleProfitRow(day,90000000,india,'us-main',90,true);assert.equal(us.adsInr,100);assert.equal(us.profit,117900);assert.equal(us.salesGst,0);assert.equal(us.adGst,0);
 });
 test('missing attribution never manufactures exact profit but preserves exact spend',()=>{
  const row=googleProfitRow(day,1000000,{id:'usa',name:'USA',currency:'USD'},'astrorekha',90,false);

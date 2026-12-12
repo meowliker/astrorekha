@@ -5,5 +5,5 @@ for(const funnel of ['us-main','us-soulmate'])test(funnel+': backfilled sales wi
  const db={from(table){const q={select(){return q},eq(){return q},gte(){return q},lte(){return q},order(){return q},single:async()=>({data:{accounts:[account],exchange_rate:1,revision:3}}),then(a,b){return Promise.resolve({data:stored}).then(a,b)}};return q}};
  const r=await require('../src/lib/'+funnel+'-profit-ledger').readSoulmateProfitLedger(db,'2026-11-25','2026-11-26');
  assert.deepEqual(r.missing,[]);assert.equal(r.rows[0].stale,false);assert.equal(r.rows[0].received,4366);assert.equal(r.rows[0].adsUsd,null);assert.equal(r.rows[0].profit,null);assert.match(r.rows[0].spendUnavailableReason,/No configured/);
- assert.equal(r.rows[1].adsUsd,0);assert.equal(r.rows[1].profit,3700);assert.equal(r.rows[1].spendUnavailableReason,undefined);
+ assert.equal(r.rows[1].adsUsd,0);assert.equal(r.rows[1].profit,4366);assert.equal(r.rows[1].spendUnavailableReason,undefined);
 });

@@ -235,11 +235,11 @@ async function summary(supabase: ReturnType<typeof getSupabaseAdmin>, dates: { s
   if (visitResult.error) warnings.push(`${visitResult.error}. AR CVR is unavailable.`);
   if (adSource !== "google" && !credentials.length) warnings.push("No Meta ad accounts are configured for this range. UTM orders are still shown.");
   if (adSource !== "google" && joined.attributedOrders < sales.length) warnings.push(`${sales.length - joined.attributedOrders} paid orders could not be matched to a unique ad campaign.`);
-  // Match the profit sheet using saved tax snapshots, including refunded tax.
+  // US reporting matches the profit sheet: revenue less ad spend, with no tax deduction.
   const spendInr = campaigns.reduce((sum, row) => sum + (row.spendInr || 0), 0);
   const indianSpendInr = campaigns.reduce((sum, row) => sum + (row.currency === "USD" ? row.spendInr || 0 : 0), 0);
   const revenue = grossRevenue - refundAmount;
-  const gst = (sales.reduce((sum, row) => sum + row.taxAmount, 0) - refunds.reduce((sum, row) => sum + row.taxAmount, 0)) / 100;
+  const gst = 0;
   const profitAvailable = (!google || google.complete) && meta.length > 0 && meta.every((result) => !result.account.error) && campaigns.every((row) => row.spendInr !== null || row.spend === 0);
   return {
     spendUnavailable: !!google && !google.complete,

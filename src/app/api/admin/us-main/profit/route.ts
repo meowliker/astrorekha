@@ -31,10 +31,9 @@ async function handleGET(request: NextRequest) {
       const rows = result.rows.map(saved => {
         const cost = google ? googleSpendForDay(google, saved.date) : null;
         const adsInr = cost && saved.adsInr !== null && !saved.stale ? saved.adsInr + Math.round(cost.total * 100) : null;
-        const extraTax = cost ? Math.round(cost.indian * 18) : null;
-        const adGst = extraTax !== null && saved.adGst !== null && !saved.stale ? saved.adGst + extraTax : null;
+        const adGst = 0;
         return { ...saved, bundles: finance.find(day => day.date === saved.date)?.bundleOrders, adsInr, adsUsd: cost && saved.adsUsd !== null ? saved.adsUsd + Math.round(cost.total * 100 / 1) : null, adGst,
-          profit: adsInr === null || adGst === null || saved.revenue === null ? null : saved.revenue - saved.salesGst - adsInr - adGst,
+          profit: adsInr === null || adGst === null || saved.revenue === null ? null : saved.revenue - adsInr,
           roas: adsInr && saved.revenue !== null ? saved.revenue / adsInr : null };
       });
       return json({ ...result, rows, warnings: google?.warnings || [] });
@@ -44,11 +43,11 @@ async function handleGET(request: NextRequest) {
       const cost = google ? googleSpendForDay(google, day.date) : null;
       const known = adSource === "meta" ? !!saved && !saved.stale : cost !== null;
       const adsInr = adSource === "google" ? cost ? Math.round(cost.total * 100) : null : known ? saved!.adsInr : null;
-      const adGst = adSource === "google" ? cost ? Math.round(cost.indian * 18) : null : known ? saved!.adGst : null;
+      const adGst = 0;
       const revenue = day.received - day.refund;
       return { ...saved, date: day.date, orders: day.orders, bundles: day.bundleOrders, received: day.received, refund: day.refund, revenue,
-        salesGst: day.salesTax, adsUsd: adSource === "google" ? cost ? Math.round(cost.total * 100 / 1) : null : known ? saved!.adsUsd : null, adsInr, adGst, balance: null, balanceCapturedAt: null,
-        profit: adsInr === null || adGst === null ? null : revenue - day.salesTax - adsInr - adGst,
+        salesGst: 0, adsUsd: adSource === "google" ? cost ? Math.round(cost.total * 100 / 1) : null : known ? saved!.adsUsd : null, adsInr, adGst, balance: null, balanceCapturedAt: null,
+        profit: adsInr === null || adGst === null ? null : revenue - adsInr,
         roas: adsInr ? revenue / adsInr : null, accounts: adSource === "meta" && known ? saved!.accounts : [], stale: adSource === "meta" ? !saved || saved.stale : false };
     });
     return json({ ...result, rows, adSource, missing: adSource === "meta" ? result.missing : [], warnings: google?.warnings || [] });

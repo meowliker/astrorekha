@@ -1,3 +1,4 @@
+import { usProfitRow } from "./us-profit-reporting";
 import { incompleteProfitSnapshot } from "./profit-completion";
 import { getMetaAccountWindowForRequest } from "./meta-ad-accounts";
 import { profitAdScope } from "./meta-ad-scope";
@@ -20,9 +21,9 @@ export async function readSoulmateProfitLedger(db: SupabaseClient, start: string
     const covered = settings.accounts.some(account => getMetaAccountWindowForRequest(account, row.date, row.date));
     const stale = incompleteProfitSnapshot({date:row.date,synced_at:row.data.observedAt || row.synced_at},"business_1130_ist") || row.config_revision !== settings.revision || row.data.adScope !== profitAdScope(settings.accounts);
     // Old account-wide numbers must not appear as campaign-only costs/profit.
-    return { ...row.data, ...((stale || !covered) ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
+    return usProfitRow({ ...row.data, ...((stale || !covered) ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
       spendUnavailableReason: covered ? undefined : "No configured Meta ad account covers this reporting day.",
-      balance: null, balanceCapturedAt: null, syncedAt: row.data.observedAt || row.synced_at, stale };
+      balance: null, balanceCapturedAt: null, syncedAt: row.data.observedAt || row.synced_at, stale });
   });
   const dates = new Set(rows.map((row) => row.date));
   const missing: string[] = [];
@@ -92,11 +93,11 @@ export async function syncSoulmateProfitLedger(db: SupabaseClient, start: string
       const adsUsd = covered ? accounts.reduce((sum, a) => sum + a.adsUsd, 0) : null;
       const adsInr = covered ? accounts.reduce((sum, a) => sum + a.adsInr, 0) : null;
       const adGst = covered ? accounts.reduce((sum, a) => sum + a.adGst, 0) : null;
-      return { ...row, refund, salesGst, revenue, adsUsd, adsInr, adGst, balance: null, accounts, exchangeRate: rate,
+      return usProfitRow({ ...row, refund, salesGst, revenue, adsUsd, adsInr, adGst, balance: null, accounts, exchangeRate: rate,
         spendUnavailableReason: covered ? undefined : "No configured Meta ad account covers this reporting day.",
         observedAt: new Date(now).toISOString(), adScope: profitAdScope(settings.accounts), balanceCapturedAt: null,
-        profit: adsInr === null || adGst === null ? null : revenue - salesGst - adsInr - adGst,
-        roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null };
+        profit: adsInr === null ? null : revenue - adsInr,
+        roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null });
     });
     const saved = await db.rpc("finish_us_soulmate_profit_sync", { p_owner: owner, p_revision: settings.revision, p_rows: rows, p_spend: spend, p_refunds: refunds });
     if (saved.error) throw new Error("Unable to save refreshed figures. Reporting settings may have changed; try again.");

@@ -82,11 +82,12 @@ export default function GstBreakdownButton({ date, revenue, breakdown, rate }: {
               <div className="flex justify-between gap-4 text-amber-300">
                 <span>18% of Indian ad spend</span><span className="shrink-0">−{money(breakdown.adGstCredit)}</span>
               </div>
+              <div className="flex justify-between gap-4 text-amber-300"><span>Calculated top-up GST</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : `−${money(breakdown.topUpGstCredit ?? 0)}`}</span></div>
             </div>
             <div className="flex justify-between gap-4 border-t border-white/15 pt-4 text-base font-semibold">
-              <span>GST deducted from revenue</span><span>{money(breakdown.revenueGst - breakdown.adGstCredit)}</span>
+              <span>GST deducted from revenue</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : money(breakdown.revenueGst - breakdown.adGstCredit - (breakdown.topUpGstCredit ?? 0))}</span>
             </div>
-            <p className="text-xs leading-relaxed text-white/45">This uses the saved ad spend for this reporting day. USD ad accounts are excluded from the deduction.</p>
+            <p className="text-xs leading-relaxed text-white/45">Revenue GST − eligible Indian ad-spend GST − calculated Shiprocket top-up GST for this reporting day.</p>
           </div> : <p className="mt-5 text-sm leading-relaxed text-amber-200">This day has not been refreshed with the Indian ad spend breakdown yet. Refresh the Profit Sheet to update its GST calculation.</p>}
         </div>
       </dialog>, document.body

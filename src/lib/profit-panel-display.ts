@@ -11,9 +11,8 @@ export function profitPanelColumns(usd: boolean): Column[] {
     ...(usd ? [{ key: "adsInr" as const, label: "Ads (USD)" }] : [
       { key: "adsUsd" as const, label: "Ads (USD)" }, { key: "adsInr" as const, label: "Ads (INR)" },
     ]),
-    // Keep the existing tax deductions; combine only their display column.
-    { key: "gst", label: "GST", hint: "Sales GST plus ad GST, as deducted by this sheet. Hover over a value for the breakdown." },
-    { key: "topUpCharge", label: "Top-up charge" },
+    ...(!usd ? [{ key: "gst" as const, label: "GST", hint: "Sales GST plus ad GST, as deducted by this sheet. Hover over a value for the breakdown." },
+    { key: "topUpCharge" as const, label: "Top-up charge" }] : []),
     ...(!usd ? [{ key: "platformFee" as const, label: "Platform fee" }] : []),
     { key: "balance", label: "Account Balance" }, { key: "profit", label: "Profit" },
     { key: "margin", label: "Profit %" }, { key: "roas", label: "ROAS" },

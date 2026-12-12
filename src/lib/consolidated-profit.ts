@@ -37,7 +37,7 @@ export const metrics = ['received', 'refund', 'revenue', 'adsUsd', 'adsInr', 'gs
 export type Metric = typeof metrics[number];
 export type Values = Record<Metric, number | null>;
 export type AccountSpend = { id: string; name: string; adsUsd: number | null; adsInr: number | null };
-export type Contribution = { accounts?: AccountSpend[]; key: string; label: string; values: Values; note?: string; platformFeeNote?: string; fetchedAt?: string; retainedAt?: string; approximate?: boolean; scopeKey?: string; retainAllowed?: boolean; salesTax?: number | null; adTax?: number | null };
+export type Contribution = { topUpGstCredit?: number | null; accounts?: AccountSpend[]; key: string; label: string; values: Values; note?: string; platformFeeNote?: string; fetchedAt?: string; retainedAt?: string; approximate?: boolean; scopeKey?: string; retainAllowed?: boolean; salesTax?: number | null; adTax?: number | null };
 export type Balance = { sources?: string[]; id: string; name: string; value: number | null; capturedAt: string; note?: string };
 export type ConsolidatedRow = { topUps?: TopUpBreakdownEntry[]; topUpNote?: string; topUpSourceKey?: string; date: string; values: Values; contributions: Contribution[]; balances: Balance[] };
 export type ConsolidatedReport = { country: Country; currency: 'INR' | 'USD'; dayMode: ReturnType<typeof countryMode> | 'calendar_new_york'; window: string; rows: ConsolidatedRow[]; total: ConsolidatedRow; fetchedAt: string; exchangeRate: number; unassignedOrders: number; unassignedOrdersByFunnel?: Record<string,number>; complete: boolean };
@@ -59,6 +59,7 @@ export function totalAccountSpend(parts: Contribution[]): AccountSpend[] {
 }
 export function financialValues(input: Partial<Values>, currency: 'INR' | 'USD'): Values {
   const values = Object.fromEntries(metrics.map(key => [key, input[key] ?? (["topUpCharge","platformFee"].includes(key) && input[key] === undefined ? 0 : null)])) as Values;
+  if (currency === 'USD') { values.gst = 0; values.topUpCharge = 0; values.platformFee = 0; }
   values.revenue = values.received === null || values.refund === null ? null : roundMoney(values.received - values.refund);
   const spend = currency === 'USD' ? values.adsUsd : values.adsInr;
   values.profit = values.revenue === null || spend === null || values.gst === null || values.topUpCharge === null || values.platformFee === null ? null : roundMoney(values.revenue - spend - values.gst - values.topUpCharge - values.platformFee);
@@ -83,7 +84,7 @@ export function totalRows(rows: ConsolidatedRow[], currency: 'INR' | 'USD'): Con
   const keys = [...new Set(rows.flatMap(row => row.contributions.map(part => part.key)))];
   const contributions = keys.map(key => {
     const parts = rows.flatMap(row => row.contributions.filter(part => part.key === key));
-    return { ...parts[0], accounts:totalAccountSpend(parts), salesTax:sumKnown(parts.map(p=>p.salesTax ?? null)), adTax:sumKnown(parts.map(p=>p.adTax ?? null)), platformFeeNote:[...new Set(parts.map(p=>p.platformFeeNote).filter(Boolean))].join(' ') || undefined, approximate: parts.some(p => p.approximate), retainedAt: parts.find(p => p.retainedAt)?.retainedAt,
+    return { ...parts[0], accounts:totalAccountSpend(parts), topUpGstCredit:sumKnown(parts.map(p=>p.topUpGstCredit === undefined ? 0 : p.topUpGstCredit)), salesTax:sumKnown(parts.map(p=>p.salesTax ?? null)), adTax:sumKnown(parts.map(p=>p.adTax ?? null)), platformFeeNote:[...new Set(parts.map(p=>p.platformFeeNote).filter(Boolean))].join(' ') || undefined, approximate: parts.some(p => p.approximate), retainedAt: parts.find(p => p.retainedAt)?.retainedAt,
       values: financialValues(Object.fromEntries(metrics.map(metric => [metric, sumKnown(parts.map(part => metric === "platformFee" && part.values[metric] === undefined ? 0 : part.values[metric]))])), currency) };
   });
   // Show the final selected day's snapshot; daily balances must never be added together.

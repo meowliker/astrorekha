@@ -114,7 +114,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
           }
         }
         const revenue = (nativeDay.received-nativeDay.refund)/100;
-        const gst = spend===null || unknownRefund ? null : funnel==='astrorekha'
+        const gst = country==='us' ? 0 : spend===null || unknownRefund ? null : funnel==='astrorekha'
           ? calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,day.date>='2026-10-01'?indianSpend || 0:0).gst
           : nativeDay.salesTax/100+(currency==='INR'?(indianSpend || 0)*.18:0);
         const approximate = source==='meta' && (spend || 0)>0 && meta.some(item => {
@@ -127,8 +127,8 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
           scopeKey:source==='meta'?scopeKey:`${google.accountId}:${funnel}`,
           retainAllowed:source==='meta'?selectionValid&&covered:google.reports[funnel].unavailableReasons?.[day.date]==='updating',
           fetchedAt:source==='google'?google.fetchedAt:new Date().toISOString(),approximate,
-          salesTax:funnel==='astrorekha'?calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,0).gst:nativeDay.salesTax/100,
-          adTax:gst===null?null:roundMoney(gst-(funnel==='astrorekha'?calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,0).gst:nativeDay.salesTax/100)),
+          salesTax:country==='us'?0:funnel==='astrorekha'?calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,0).gst:nativeDay.salesTax/100,
+          adTax:country==='us'?0:gst===null?null:roundMoney(gst-(funnel==='astrorekha'?calculateProfitSheetGst(revenue,day.date>='2026-10-01'?.18:.05,0).gst:nativeDay.salesTax/100)),
           note: source==='meta' ? (covered ? 'Includes direct and organic sales assigned to this workspace. Spend uses its selected Meta campaigns.' : 'Sales are included; no configured Meta ad account covers this reporting day. Spend and profit are unavailable.') : `${country==='india'?'Astro India':'Astro USA'} only.${legacy?' Includes historical INR /discover purchases, converted to USD.':''}`,
           values:financialValues({received:nativeDay.received/100,refund:unknownRefund?null:nativeDay.refund/100,
             orders:nativeDay.orders,bundles:nativeDay.bundleOrders,adsUsd:spend===null?null:currency==='USD'?roundMoney(spend):roundMoney(spend/rate),

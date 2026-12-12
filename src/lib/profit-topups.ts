@@ -10,7 +10,7 @@ export const SHIPROCKET_TOPUP_ACCOUNTS: Record<string, AcquisitionFunnel> = {
   "1824756195370935": "astrorekha",
   "1123080110423751": "astrorekha",
 };
-export type TopUpDay = { topUpCharge: number | null; topUps: TopUpBreakdownEntry[]; topUpNote?: string };
+export type TopUpDay = { topUpCharge: number | null; topUpGstCredit: number | null; topUps: TopUpBreakdownEntry[]; topUpNote?: string };
 
 export function topUpsForWindow(history: BalanceHistory[], accountIds: string[], start: number, end: number) {
   const seen = new Map<string, BalanceHistory>();
@@ -42,7 +42,7 @@ export function topUpsForWindow(history: BalanceHistory[], accountIds: string[],
  * This never fetches or changes payments, budgets, balances, or alert delivery state. */
 export async function readProfitTopUps(client: SupabaseClient | (() => SupabaseClient), dates: string[], funnel: AcquisitionFunnel,
   source: string, mode: TrackingDayMode, currency: "INR" | "USD", exchangeRate: number): Promise<Map<string, TopUpDay>> {
-  const zero = () => new Map(dates.map(date => [date, { topUpCharge: 0, topUps: [] } as TopUpDay]));
+  const zero = () => new Map(dates.map(date => [date, { topUpCharge: 0, topUpGstCredit: 0, topUps: [] } as TopUpDay]));
   const ids = Object.keys(SHIPROCKET_TOPUP_ACCOUNTS).filter(id => SHIPROCKET_TOPUP_ACCOUNTS[id] === funnel);
   if (!dates.length || source === "google" || !ids.length) return zero();
   const sorted = [...dates].sort(), start = trackingDayStartUtc(sorted[0], mode), end = nextTrackingDayStartUtc(sorted.at(-1)!, mode);
@@ -69,18 +69,19 @@ export async function readProfitTopUps(client: SupabaseClient | (() => SupabaseC
       const topUps = topUpsForWindow(history, ids, from, to);
       const covered = Number.isFinite(coverageStart) && Number.isFinite(coverageEnd) && from >= coverageStart &&
         (to <= coverageEnd || coverageEnd >= from && Date.now() - coverageEnd < 24 * 3600000);
-      let total = 0;
+      let total = 0, gst = 0;
       for (const entry of topUps) {
-        if (entry.currency === currency) total += entry.agencyFeeMinor;
+        if (entry.currency === currency) { total += entry.agencyFeeMinor; gst += entry.gstMinor; }
         else {
           if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error("Top-up exchange rate unavailable");
           total += Math.round(entry.agencyFeeMinor * (currency === "INR" ? exchangeRate : 1 / exchangeRate));
+          gst += Math.round(entry.gstMinor * (currency === "INR" ? exchangeRate : 1 / exchangeRate));
         }
       }
-      return [date, { topUpCharge: covered ? total : null, topUps,
+      return [date, { topUpCharge: covered ? total : null, topUpGstCredit: covered ? gst : null, topUps,
         topUpNote: covered ? undefined : "Top-up history is incomplete for this reporting day." } as TopUpDay];
     }));
   } catch {
-    return new Map(dates.map(date => [date, { topUpCharge: null, topUps: [], topUpNote: "Top-up history is unavailable. Refresh after the balance sync completes." }]));
+    return new Map(dates.map(date => [date, { topUpCharge: null, topUpGstCredit: null, topUps: [], topUpNote: "Top-up history is unavailable. Refresh after the balance sync completes." }]));
   }
 }

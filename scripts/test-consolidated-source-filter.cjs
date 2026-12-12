@@ -29,7 +29,7 @@ for(const country of ['india','us'])test(`${country}: every selected figure and 
   assert.deepEqual(m.topUps,a.topUps);
  }
  assert.equal(meta.total.values.balance,600); // latest snapshot, not 500 + 600
- assert.equal(meta.total.values.topUpCharge,70);
+ assert.equal(meta.total.values.topUpCharge,country==='india'?70:0);
  assert.equal(meta.total.topUps.length,2);
  assert.equal(meta.unassignedOrders,0);assert.equal(google.unassignedOrders,3);
  assert.equal(meta.refreshing,true);assert.equal(JSON.stringify(original),before);

@@ -11,9 +11,9 @@ const {applyTopUpDay,withTopUpCharges,withConsolidatedTopUps}=require('../src/li
 const {financialValues,combineRow,totalRows}=require('../src/lib/consolidated-profit');
 const event=(at='2026-12-01T06:00:00Z')=>({id:'source-1',accountId:'1824756195370935',accountName:'Shiprocket test',kind:'limit_change',at,currency:'INR',amount:40939,before:100000,after:140939,reference:'fixture'});
 function fixtureDb(history=[event()],fail=false){let calls=0;return {get calls(){return calls},from(table){calls++;assert.ok(['admin_balance_runs','admin_balance_history'].includes(table));let ascending=true,offset=0;const q={select(){return q},not(){return q},is(){return q},order(k,opt){if(k==='started_at')ascending=opt?.ascending!==false;return q},limit(){return q},in(){return q},gte(){return q},lt(){return q},range(n){offset=n;return q},async maybeSingle(){return {data:{started_at:ascending?'2026-12-01T06:00:00Z':'2026-12-07T06:00:00Z'},error:fail?{}:null}},then(ok,bad){return Promise.resolve({data:history.slice(offset,offset+500).map(payload=>({id:payload.id,payload})),error:fail?{}:null}).then(ok,bad)}};return q}}}
-test('recharge reconstruction only returns total and agency fee; no GST profit deduction',()=>{
- assert.deepEqual(reconstructAgencyTopUp(4093900),{rechargeMinor:4999881,agencyFeeMinor:143287});
- assert.deepEqual(reconstructAgencyTopUp(1000000),{rechargeMinor:1221300,agencyFeeMinor:35000});
+test('recharge reconstruction retains the complete GST separately from the agency fee',()=>{
+ assert.deepEqual(reconstructAgencyTopUp(4093900),{rechargeMinor:4999881,agencyFeeMinor:143287,gstMinor:762694});
+ assert.deepEqual(reconstructAgencyTopUp(1000000),{rechargeMinor:1221300,agencyFeeMinor:35000,gstMinor:186300});
 });
 test('repeat event IDs/imports deduplicate by account, timestamp and before/after',()=>{
  const e=event();const rows=topUpsForWindow([e,{...e,id:'another-import'}, {...e,accountId:'unrelated'}],[e.accountId],Date.parse('2026-12-01'),Date.parse('2026-12-02'));
@@ -38,29 +38,84 @@ test('non-agency funnels and Google do not inherit or duplicate agency account c
 test('incomplete history or failed read leaves charges/profit unknown',async()=>{
  for(const db of [fixtureDb([],true),fixtureDb()]){const days=await readProfitTopUps(db,['2026-01-01'],'astrorekha','all','calendar_ist','INR',90);assert.equal(days.get('2026-01-01').topUpCharge,null)}
  const row={date:'2026-12-01',revenue:10000,netRevenue:2000,gst:100,roas:2};
- const result=applyTopUpDay(row,{topUpCharge:null,topUps:[]},true);assert.equal(result.netRevenue,null);assert.equal(result.gst,100);assert.equal(result.roas,2);
+ const result=applyTopUpDay(row,{topUpCharge:null,topUpGstCredit:null,topUps:[]},true);assert.equal(result.netRevenue,null);assert.equal(result.gst,null);assert.equal(result.roas,2);
  assert.equal(result.profitUnavailable,undefined,'Missing top-up history must not change the existing GST availability flag');
 });
 test('unregistered funnels need no top-up database client',async()=>{
  const result=await readProfitTopUps(()=>{throw Error('Unexpected database client')},['2026-12-01'],'soulmate','meta','calendar_ist','INR',90);
  assert.equal(result.get('2026-12-01').topUpCharge,0);
 });
-test('profit and margin deduct fee once, while GST, revenue, ads, ROAS and bounds remain intact',()=>{
+test('top-up GST lowers net GST and raises profit bounds; fee remains a separate deduction',()=>{
  const bounds={adsCostINR:{min:100,max:200},adsCostUSD:{min:1,max:2},gst:{min:10,max:20},netRevenue:{min:1780,max:1890}};
  const row={date:'2026-12-01',revenue:2000,netRevenue:null,gst:100,adsCostINR:200,roas:10,financialBounds:bounds};
- const r=applyTopUpDay(row,{topUpCharge:35000,topUps:[]},true);
- assert.deepEqual(r.financialBounds.netRevenue,{min:1430,max:1540});assert.deepEqual(r.financialBounds.gst,bounds.gst);assert.equal(r.gst,100);assert.equal(r.adsCostINR,200);assert.equal(r.roas,10);assert.equal(row.financialBounds.netRevenue.min,1780);
- const unknown=applyTopUpDay(row,{topUpCharge:null,topUps:[]},true);assert.deepEqual(unknown.financialBounds.gst,bounds.gst);assert.equal(unknown.financialBounds.netRevenue,undefined);
+ const r=applyTopUpDay(row,{topUpCharge:35000,topUpGstCredit:186300,topUps:[]},true);
+ assert.deepEqual(r.financialBounds.netRevenue,{min:3293,max:3403});assert.deepEqual(r.financialBounds.gst,{min:-1853,max:-1843});assert.equal(r.gst,-1763);assert.equal(r.adsCostINR,200);assert.equal(r.roas,10);assert.equal(row.financialBounds.netRevenue.min,1780);
+ const unknown=applyTopUpDay(row,{topUpCharge:null,topUpGstCredit:null,topUps:[]},true);assert.equal(unknown.financialBounds,undefined);assert.equal(unknown.gst,null);
 });
 test('cached base response is overlaid once on each read, including totals and repeat refresh',async()=>{
  testDb=fixtureDb();const body={rows:[{date:'2026-12-01',revenue:10000,netRevenue:2000,gst:100,roas:2}],totals:{revenue:10000,netRevenue:2000,gst:100},exchangeRate:90};
  const request=new NextRequest('https://astrorekha.com/api/admin/profit-sheet?dayMode=calendar_ist');
- for(let i=0;i<2;i++){const r=await (await withTopUpCharges(request,Response.json(body),'astrorekha')).json();assert.equal(r.rows[0].netRevenue,567.13);assert.equal(r.rows[0].gst,100);assert.equal(r.totals.netRevenue,567.13);assert.equal(r.totals.topUpCharge,1432.87)}
+ for(let i=0;i<2;i++){const r=await (await withTopUpCharges(request,Response.json(body),'astrorekha')).json();assert.equal(r.rows[0].netRevenue,8194.07);assert.equal(r.rows[0].gst,-7526.94);assert.equal(r.totals.netRevenue,8194.07);assert.equal(r.totals.gst,-7526.94);assert.equal(r.totals.topUpCharge,1432.87)}
  assert.equal(body.rows[0].netRevenue,2000);
 });
 test('consolidated report deducts only the owning contribution and totals reconcile',async()=>{
  testDb=fixtureDb();const values=financialValues({received:10000,refund:0,adsUsd:10,adsInr:900,gst:100,orders:1,bundles:1},'INR');
  const rows=[combineRow('2026-12-01',[{key:'astrorekha:meta',label:'Main',values},{key:'soulmate:meta',label:'Soul',values}],[],'INR')];
  const report={country:'india',currency:'INR',rows,total:totalRows(rows,'INR'),exchangeRate:90};
- const r=await (await withConsolidatedTopUps(Response.json(report))).json();assert.equal(r.rows[0].values.topUpCharge,1432.87);assert.equal(r.rows[0].values.profit,16567.13);assert.equal(r.total.values.profit,16567.13);assert.equal(r.rows[0].values.gst,200);assert.equal(r.rows[0].topUps.length,1);
+ const r=await (await withConsolidatedTopUps(Response.json(report))).json();assert.equal(r.rows[0].values.topUpCharge,1432.87);assert.equal(r.rows[0].values.profit,24194.07);assert.equal(r.total.values.profit,24194.07);assert.equal(r.rows[0].values.gst,-7426.94);assert.equal(r.rows[0].topUps.length,1);
+});
+
+test('11 December requested calculation: full recharge GST and agency charge each apply exactly once',()=>{
+ const row={date:'2026-12-11',revenue:69159,netRevenue:19770.23,gst:4339.81,adsCostINR:45048.96,
+  gstBreakdown:{revenueGst:12448.62,adGstCredit:8108.81,indianAdSpendInr:45048.96,indianAdAccounts:[]}};
+ const day={topUpCharge:143287,topUpGstCredit:762694,topUps:[]};
+ const next=applyTopUpDay(row,day,true);
+ assert.equal(next.gst,-3287.13);assert.equal(next.topUpGstCredit,7626.94);assert.equal(next.netRevenue,25964.30);
+ assert.equal(next.gstBreakdown.topUpGstCredit,7626.94);assert.equal(next.revenue,row.revenue);assert.equal(next.adsCostINR,row.adsCostINR);
+ assert.deepEqual(applyTopUpDay(next,day,true),next,'reapplying the overlay must not compound fee or GST');
+ // Platform fee remains a distinct subsequent deduction.
+ assert.equal(Math.round((next.netRevenue-1632.21)*100)/100,24332.09);
+});
+test('US reports disregard all tax and fee deductions while preserving missing data and balances',async()=>{
+ const {usProfitRow}=require('../src/lib/us-profit-reporting');
+ const row={date:'2026-12-11',revenue:10000,adsInr:2500,salesGst:1800,adGst:450,topUpCharge:350,platformFee:236,balance:null,profit:4664};
+ const next=usProfitRow(row);assert.equal(next.profit,7500);assert.equal(next.balance,null);
+ for(const key of ['salesGst','adGst','topUpCharge','topUpGstCredit','platformFee'])assert.equal(next[key],0);
+ assert.deepEqual(usProfitRow(next),next);assert.equal(row.profit,4664);
+ assert.equal(usProfitRow({...row,adsInr:null}).profit,null);assert.equal(usProfitRow({...row,revenue:null}).profit,null);
+ assert.equal(usProfitRow({...row,adsInr:NaN}).profit,null);assert.equal(usProfitRow({...row,stale:true}).profit,null);
+ assert.equal(usProfitRow(row,false).profit,null);
+ for(const funnel of ['us-main','us-soulmate']) {
+  const request=new NextRequest('https://astrorekha.com/api/admin/'+funnel+'/profit?adSource=google');
+  const result=await(await withTopUpCharges(request,Response.json({rows:[row],additionalReports:[{rows:[row],unknownRefundTime:true}]}),funnel)).json();
+  assert.equal(result.rows[0].profit,7500);assert.equal(result.additionalReports[0].rows[0].profit,null);
+ }
+});
+test('consolidated recharge GST follows the owning funnel/source, with no duplicate credit on refresh',async()=>{
+ testDb=fixtureDb();const {filterConsolidatedSource}=require('../src/lib/consolidated-profit');
+ const values=financialValues({received:10000,refund:0,adsUsd:10,adsInr:900,gst:100,orders:1,bundles:1},'INR');
+ const parts=['astrorekha:meta','astrorekha:google','soulmate:meta','soulmate:google'].map(key=>({key,label:key,values}));
+ const rows=[combineRow('2026-12-01',parts,[],'INR')];
+ const report={country:'india',currency:'INR',rows,total:totalRows(rows,'INR'),exchangeRate:90};
+ const result=await(await withConsolidatedTopUps(Response.json(report))).json();
+ const again=await(await withConsolidatedTopUps(Response.json(result))).json();
+ assert.equal(result.total.values.gst,again.total.values.gst);assert.equal(result.total.values.profit,again.total.values.profit);
+ const owner=result.rows[0].contributions.find(p=>p.key==='astrorekha:meta');assert.equal(owner.topUpGstCredit,7626.94);
+ assert.equal(result.rows[0].contributions.filter(p=>p.topUpGstCredit>0).length,1);
+ assert.equal(Math.round(result.rows[0].contributions.reduce((sum,p)=>sum+p.values.profit,0)*100)/100,result.rows[0].values.profit);
+ assert.equal(filterConsolidatedSource(result,'google').total.contributions.some(p=>p.topUpGstCredit>0),false);
+ assert.equal(filterConsolidatedSource(result,'all',['soulmate']).total.contributions.some(p=>p.topUpGstCredit>0),false);
+ const us=combineRow('2026-12-01',parts,[],'USD');assert.equal(us.values.gst,0);assert.equal(us.values.topUpCharge,0);assert.equal(us.values.platformFee,0);
+ assert.equal(us.values.profit,us.values.revenue-us.values.adsUsd);
+});
+
+test('US consolidated breakdowns recalculate old cached tax-bearing contributions without changing balances',async()=>{
+ const part={key:'us-main:google',label:'US main',salesTax:18,adTax:2,values:{...financialValues({received:100,refund:5,adsUsd:10,adsInr:900,gst:0,orders:1,bundles:1},'USD'),gst:20,topUpCharge:3,platformFee:2,profit:60}};
+ const balances=[{id:'shared',name:'Shared',value:null,capturedAt:''}];
+ const row={date:'2026-12-11',contributions:[part],balances,values:part.values};
+ const p={country:'us',currency:'USD',exchangeRate:90,rows:[row],total:row};
+ const result=await(await withConsolidatedTopUps(Response.json(p))).json();
+ assert.equal(result.rows[0].values.profit,85);assert.equal(result.rows[0].contributions[0].values.profit,85);
+ assert.equal(result.rows[0].contributions[0].salesTax,0);assert.equal(result.rows[0].contributions[0].values.platformFee,0);
+ assert.deepEqual(result.rows[0].balances,balances);assert.equal(part.values.profit,60);
 });

@@ -23,6 +23,7 @@ export interface IndianAdAccountSpend {
 }
 
 export interface ProfitSheetGstBreakdown {
+  topUpGstCredit?: number | null;
   revenueGst: number;
   indianAdSpendInr: number;
   indianAdAccounts: IndianAdAccountSpend[];

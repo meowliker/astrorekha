@@ -23,17 +23,17 @@ export function agencyTopUpCharge(principalMinor: number) {
 
 export type TopUpBreakdownEntry = {
   id: string; accountName: string; accountId: string; occurredAt: string;
-  currency: ProfitFeeCurrency; rechargeMinor: number; agencyFeeMinor: number;
+  currency: ProfitFeeCurrency; rechargeMinor: number; agencyFeeMinor: number; gstMinor: number;
 };
 
-/** Reconstruct the confirmed agency invoice formula; GST is informational, not another profit deduction. */
+/** Reconstruct the agreed agency recharge formula, retaining GST separately for reporting. */
 export function reconstructAgencyTopUp(creditedMinor: number) {
   const agencyFeeMinor = agencyTopUpCharge(creditedMinor);
   const taxableMinor = creditedMinor + agencyFeeMinor;
   const gstMinor = percentageCharge(taxableMinor, 1800);
   const rechargeMinor = taxableMinor + gstMinor;
   if (!Number.isSafeInteger(rechargeMinor)) throw new Error("Recharge exceeds supported amount");
-  return { rechargeMinor, agencyFeeMinor };
+  return { rechargeMinor, agencyFeeMinor, gstMinor };
 }
 
 export function percentageCharge(principalMinor: number, basisPoints: number) {
