@@ -12,7 +12,8 @@ import {isCustomerAccountPath as isAccount} from '@/lib/customer-account-path';
 import {useCustomerCommerce} from '@/hooks/useCustomerCommerce';
 import { USMainMarketing } from './us-main/Marketing';
 import { isUSMainPath as isUSMain } from '@/lib/us-main/google-ads-funnel';
-const category = (path: string) => isAccount(path)?'account':isUSMain(path) ? 'us_main' : isUS(path) ? 'us_soulmate' : 'normal';
+const isAstroMap = (path: string) => /^\/us\/astro-map(?:\/|$)/.test(path);
+const category = (path: string) => isAstroMap(path)?'us_astro_map': isAccount(path)?'account':isUSMain(path) ? 'us_main' : isUS(path) ? 'us_soulmate' : 'normal';
 const isUS = (path: string) => path === "/us/soulmate" || path.startsWith("/us/soulmate/");
 
 function AccountMarketing(){
@@ -51,6 +52,7 @@ export function MarketingBoundary() {
   useEffect(() => { if (category(pathname) !== initialCategory) window.location.replace(window.location.href); }, [pathname, initialCategory]);
   if (pathname === "/page-previews" || pathname.startsWith("/page-previews/")) return null;
   if (category(pathname) !== initialCategory) return null;
+  if (isAstroMap(pathname)) return null; // Astro Map records only its own first-party events.
   if (isAccount(pathname)) return <AccountMarketing />;
   if (isUSMain(pathname)) return <USMainMarketing />;
   if (!us) return <><GoogleTagManager /><MetaPixel /><GoogleAnalytics /><Clarity /></>;

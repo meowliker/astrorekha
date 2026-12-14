@@ -13,8 +13,9 @@ test('workspace boundaries cannot be escaped by route prefixes',()=>{
  for(const p of ['/api/admin/access','/api/admin/pricing','/api/admin/us-soulmate/orders','/api/admin/soulmate/orders','/api/admin/payment-gateway','/api/admin/us-main-other'])assert.equal(canAccess(a,workspaceForPath(p)),false,p);
  assert.equal(canAccess({...a,isAdministrator:true},'administrator'),true);
 });
-test('all admin API handlers except authentication have the central permission guard',()=>{
- function visit(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())visit(p);else if(e.name==='route.ts'&&!/\/(login|logout|session)\/route.ts$/.test(p)){const code=fs.readFileSync(p,'utf8');assert.ok(!/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)/.test(code),p);for(const match of code.matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\s*=\s*([^;\n]+)/g))assert.ok(match[2].startsWith('withAdminAccess('),p);}}}visit(path.join(__dirname,'../src/app/api/admin'));
+// Dashboard layout uses readAdminAccess for each member’s own layout; its dedicated API tests cover authorization.
+test('workspace admin API handlers have the central permission guard',()=>{
+ function visit(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())visit(p);else if(e.name==='route.ts'&&!/\/(login|logout|session|dashboard-layout)\/route.ts$/.test(p)){const code=fs.readFileSync(p,'utf8');assert.ok(!/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)/.test(code),p);for(const match of code.matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\s*=\s*([^;\n]+)/g))assert.ok(match[2].startsWith('withAdminAccess('),p);}}}visit(path.join(__dirname,'../src/app/api/admin'));
 });
 test('API authorization denies expired/revoked sessions and cross-workspace writes before handlers',async t=>{
  const sup=require('../src/lib/supabase-admin'),{NextRequest,NextResponse}=require('next/server');let member={admin_id:'Staff',active:true,is_administrator:false,workspaces:['us-main']},expired=false;

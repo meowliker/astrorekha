@@ -7,11 +7,11 @@ const ATTRIBUTION_COOKIE_AGE = 30 * 24 * 60 * 60;
 
 function withAttribution(request: NextRequest, response: NextResponse): NextResponse {
   const pathname = request.nextUrl.pathname;
-  const prefix = /^\/us\/soulmate(?:\/|$)/.test(pathname) ? "ar_us_soulmate_utm" : /^\/soulmate(?:\/|$)/.test(pathname) ? "ar_soulmate_utm" : /^\/us(?:\/|$)/.test(pathname) ? "ar_us_main_utm" : "ar_utm";
+  const prefix = /^\/us\/astro-map(?:\/|$)/.test(pathname) ? "ar_us_astro_map_utm" : /^\/us\/soulmate(?:\/|$)/.test(pathname) ? "ar_us_soulmate_utm" : /^\/soulmate(?:\/|$)/.test(pathname) ? "ar_soulmate_utm" : /^\/us(?:\/|$)/.test(pathname) ? "ar_us_main_utm" : "ar_utm";
   const params = request.nextUrl.searchParams;
   // A touch is a tagged landing, not every later navigation without campaign parameters.
   const tagged = hasAttributionQuery(params);
-  const entry = ["/", "/discover", "/soulmate", "/soulmate/discover", "/us", "/us/discover", "/us/soulmate", "/us/soulmate/discover"].includes(pathname.replace(/\/+$/, "") || "/");
+  const entry = ["/us/astro-map", "/us/astro-map/welcome", "/", "/discover", "/soulmate", "/soulmate/discover", "/us", "/us/discover", "/us/soulmate", "/us/soulmate/discover"].includes(pathname.replace(/\/+$/, "") || "/");
   if (!tagged) {
     if (!entry) return response;
     // Reloading the same landing preserves its tags. A different entry starts a new touch.

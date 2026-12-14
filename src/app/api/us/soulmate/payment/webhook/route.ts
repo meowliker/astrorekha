@@ -1,3 +1,4 @@
+import { handleAstroMapWebhook } from '@/lib/astro-map/payments';
 import { NextRequest, NextResponse } from "next/server";
 import { getSoulmateOrder, reconcileSoulmateOrder, verifyStripeSignature } from "@/lib/us-soulmate-stripe";
 export const maxDuration = 60;
@@ -9,6 +10,7 @@ export async function POST(request: NextRequest) {
     const event = JSON.parse(raw);
     if (!["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "checkout.session.expired"].includes(event.type)) return NextResponse.json({ received: true });
     const session = event.data?.object;
+    if (await handleAstroMapWebhook(session)) return NextResponse.json({ received: true });
     if (session?.metadata?.funnel !== "us_soulmate_standalone") return NextResponse.json({ received: true });
     const order = await getSoulmateOrder(session.metadata.order_id);
     if (!order || order.stripe_session_id !== session.id) throw new Error("Order/session not ready");

@@ -138,6 +138,14 @@
     {
       "path": "/api/cron/superprofile-followups?lane=reports",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/reconcile-us-astro-map-payments",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/fulfill-us-astro-map-orders",
+      "schedule": "* * * * *"
     }
   ]
 }
