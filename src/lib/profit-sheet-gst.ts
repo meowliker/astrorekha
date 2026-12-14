@@ -32,8 +32,26 @@ export function roundInr(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-export function calculateProfitSheetGst(revenue: number, revenueGstRate: number, indianAdSpendInr: number) {
-  const revenueGst = roundInr(revenue * revenueGstRate);
+/** Recorded GST is already part of the receipt. Keep amounts in paise until display.
+ * For partial refunds use the original order's tax ratio, rounded once per event.
+ * Unitemized inclusive prices use the tax fraction. Untagged legacy rows retain
+ * their existing reporting estimate when no order tax is available. */
+export function orderSalesGstPaise(order: {amount?:unknown; gst_amount?:unknown; tax_mode?:unknown; gst_rate?:unknown},
+  amountPaise: number, date: string): number {
+  if (!Number.isSafeInteger(amountPaise) || amountPaise < 0) throw new Error('Invalid order amount');
+  if (order.gst_amount != null) {
+    const tax = Math.abs(Number(order.gst_amount)), gross = Math.abs(Number(order.amount));
+    if (!Number.isSafeInteger(tax) || !Number.isSafeInteger(gross) || tax > gross) throw new Error('Invalid recorded order GST');
+    if (amountPaise === gross || tax === 0) return tax;
+    return Math.round(amountPaise * tax / gross);
+  }
+  const rate = Number(order.gst_rate ?? (indianAdGstApplies(date) ? 18 : 5));
+  if (!Number.isFinite(rate) || rate < 0) throw new Error('Invalid GST rate');
+  return Math.round(amountPaise * rate / (order.tax_mode === 'inclusive' ? 100 + rate : 100));
+}
+
+export function calculateProfitSheetGst(revenue: number, revenueGstRate: number, indianAdSpendInr: number, salesGstPaise?: number | null) {
+  const revenueGst = salesGstPaise == null ? roundInr(revenue * revenueGstRate) : salesGstPaise / 100;
   const adGstCredit = roundInr(indianAdSpendInr * INDIAN_AD_GST_RATE);
   return { revenueGst, adGstCredit, gst: roundInr(revenueGst - adGstCredit) };
 }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const SUPERPROFILE_REPORTING_NOTE = "Cosmofeed sales use the first verified-payment observation time. The provider does not supply an exact payment time.";
-export const SUPERPROFILE_FINANCE_FIELDS = "id,amount,currency,type,gateway,payment_status,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,fulfilled_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
+export const SUPERPROFILE_FINANCE_FIELDS = "id,amount,gst_amount,gst_rate,tax_mode,currency,type,gateway,payment_status,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,fulfilled_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
 
 // Owner-requested reporting exclusion: the 9 December production checkout
 // acceptance test was a real ₹659.62 payment, not a customer sale. Keep its
@@ -31,7 +31,7 @@ export function superProfileFinanceTime(row: Record<string, unknown>): string | 
 }
 
 export async function readSuperProfileFinance(db: SupabaseClient, from: string, to: string) {
-  const rows: {id:string; amount:number; type:string; occurredAt:string}[] = [];
+  const rows: {id:string; amount:number; gst_amount?:number|null; gst_rate?:number|null; tax_mode?:string|null; type:string; occurredAt:string}[] = [];
   const seen = new Set<string>();
   for (let offset = 0; ; offset += 1000) {
     if (offset >= 100000) throw new Error("Choose fewer dates for Cosmofeed reporting.");
@@ -44,7 +44,7 @@ export async function readSuperProfileFinance(db: SupabaseClient, from: string, 
       const at = superProfileFinanceTime(row);
       if (!at || seen.has(row.id)) continue;
       seen.add(row.id);
-      rows.push({id:row.id, amount:row.amount, type:row.type, occurredAt:at});
+      rows.push({id:row.id, amount:row.amount, gst_amount:row.gst_amount, gst_rate:row.gst_rate, tax_mode:row.tax_mode, type:row.type, occurredAt:at});
     }
     if (result.data.length < 1000) break;
   }

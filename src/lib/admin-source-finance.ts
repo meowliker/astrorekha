@@ -1,3 +1,4 @@
+import { orderSalesGstPaise } from "./profit-sheet-gst";
 import { isStandaloneSoulmatePayment } from "./admin-order-funnel";
 import { superProfileFinanceTime } from "./superprofile-finance";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -7,7 +8,7 @@ import { googleAccountDate, googleAccountDayWindow } from './google-ads-reportin
 type GatewayTotals = { received: number; refunds: number; salesCount: number; refundCount: number };
 export type SourceFinanceDay = { date: string; received: number; refund: number; orders: number; refunds: number; bundleReceived: number; bundleRefund: number; bundleOrders: number; salesTax: number; gateways: Record<string, GatewayTotals>; superProfileObservedOrders?: number };
 const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
-const fields = "id,payu_txn_id,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
+const fields = "id,payu_txn_id,gst_amount,gst_rate,tax_mode,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
 /** Rebuild a read-only source view. Never write filtered values into the shared profit ledger. Amounts are minor units. */
 export type FinanceScope = {reportingMode?: "calendar_ist" | "business_1130_ist";timezone:string;include:(row:Attribution, occurredAt:string)=>boolean;unknownRefundTime:()=>void};
 export async function readAdSourceFinance(db: SupabaseClient, funnel: AcquisitionFunnel, source: AdSource, start: string, end: string, mode = "business_1130_ist", scope?:FinanceScope, onPurchase?: (row: Attribution, date: string, occurredAt: string, amount: number) => void, includeRefundedPurchases = false) {
@@ -60,7 +61,8 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
           total.received += amount; total.salesCount++;
         }
         if (["bundle", "bundle_payment"].includes(String(row.type))) { target.bundleReceived += amount; target.bundleOrders++; }
-        if (!main) target.salesTax += Number(row.gst_amount || 0);
+        if (main) target.salesTax += orderSalesGstPaise(row, amount, target.date);
+        else if (!us && !usMain) target.salesTax += Number(row.gst_amount || 0);
       }
       if (result.data.length < 1000) break;
     }
@@ -105,7 +107,8 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
         total.refunds += amount; total.refundCount++;
       }
       if (["bundle", "bundle_payment"].includes(String(parent.type))) target.bundleRefund += amount;
-      if (!main) target.salesTax -= Number(row.gst_paise || 0);
+      if (main) target.salesTax -= orderSalesGstPaise(row.gst_amount != null ? row : parent, amount, target.date);
+      else if (!us && !usMain) target.salesTax -= Number(row.gst_paise || 0);
     }
     if (rows.length < 1000) break;
   }

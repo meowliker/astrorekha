@@ -21,7 +21,7 @@ import { parentPaymentId, purchaseMetadata } from "@/lib/payu-purchase-metadata"
 import type { SavedPurchaseMetadata } from "@/lib/payu-purchase-metadata";
 import { getMetaAccountCredentialsForRange, getMetaAccountCredentialsFromSettings, getMetaAccountWindowForRequest, normalizeMetaAdAccountsSettings } from "@/lib/meta-ad-accounts";
 import type { AccountBalanceSummary, AccountSpendBreakdown, IndianAdAccountSpend, ProfitSheetGstBreakdown } from "@/lib/profit-sheet-types";
-import { calculateProfitSheetGst, directIndianSpend, indianAdGstApplies } from "@/lib/profit-sheet-gst";
+import { calculateProfitSheetGst, orderSalesGstPaise, directIndianSpend, indianAdGstApplies } from "@/lib/profit-sheet-gst";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -46,6 +46,7 @@ interface ProfitSheetRow {
   grossRevenue?: number;
   refundAmount?: number;
   gst: number;
+  salesGstPaise?: number;
   gstBreakdown?: ProfitSheetGstBreakdown;
   adsCostUSD: number;
   adsCostINR: number;
@@ -153,7 +154,7 @@ async function loadSavedPurchases(supabase: SupabaseClient, transactions: PayUTr
   const saved = new Map<string, SavedPurchaseMetadata>();
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase.from("payments")
-      .select("id,type,bundle_id,feature,coins,customer_email")
+      .select("id,type,bundle_id,feature,coins,customer_email,amount,gst_amount,gst_rate,tax_mode")
       .in("id", ids.slice(i, i + 200));
     if (error) throw new Error(`Unable to read saved purchase types: ${error.message}`);
     for (const row of (data || []) as SavedPurchaseMetadata[]) saved.set(row.id, row);
@@ -653,6 +654,7 @@ type FinancialRow = {
   kind: "sale" | "refund";
   amount: number;
   signedAmount: number;
+  salesGstPaise: number;
   type: string;
   gateway: "payu" | "paytm" | "pinelabs" | "airpay" | "shiprocket" | "superprofile";
 };
@@ -677,6 +679,7 @@ export async function loadProfitFinancialRows(supabase: SupabaseClient, startDat
         kind: financial.kind,
         amount: financial.amount,
         signedAmount: financial.signedAmount,
+        salesGstPaise: orderSalesGstPaise(savedPurchases.get(parentPaymentId(txn) || "") || {}, Math.round(financial.amount * 100), dayKey),
         type: purchaseMetadata(txn, savedPurchases.get(parentPaymentId(txn) || "")).type,
       } as FinancialRow;
     })
@@ -685,7 +688,7 @@ export async function loadProfitFinancialRows(supabase: SupabaseClient, startDat
   // Backup gateway sales are verified into the same ledger by callback/status/reconciliation.
   // Never query PayU for these orders or synthesize PayU identifiers.
   for (let offset = 0; ; offset += 1000) {
-    const backupRows = await supabase.from("payments").select("id,amount,type,paid_at,created_at,gateway")
+    const backupRows = await supabase.from("payments").select("id,amount,type,paid_at,created_at,gateway,gst_amount,gst_rate,tax_mode")
       .in("gateway", ["paytm", "pinelabs", "airpay", "shiprocket"]).eq("payment_mode", "live").in("payment_status", ["paid", "refunded"])
       .gte("paid_at", `${addDaysToIsoDate(startDate, -1)}T00:00:00Z`).lt("paid_at", `${addDaysToIsoDate(endDate, 2)}T00:00:00Z`)
       .order("id").range(offset, offset + 999);
@@ -694,7 +697,7 @@ export async function loadProfitFinancialRows(supabase: SupabaseClient, startDat
       const createdAt = new Date(payment.paid_at || payment.created_at);
       const dayKey = getCostaRicaBusinessDayKeyFromDate(createdAt, dayMode);
       if (dayKey < startDate || dayKey > endDate) continue;
-      financialRows.push({ gateway: payment.gateway as FinancialRow["gateway"], createdAt, dayKey, kind: payment.amount < 0 ? "refund" : "sale", amount: Math.abs(payment.amount) / 100, signedAmount: payment.amount / 100, type: payment.type });
+      financialRows.push({ gateway: payment.gateway as FinancialRow["gateway"], createdAt, dayKey, kind: payment.amount < 0 ? "refund" : "sale", amount: Math.abs(payment.amount) / 100, signedAmount: payment.amount / 100, salesGstPaise: orderSalesGstPaise(payment, Math.abs(payment.amount), dayKey), type: payment.type });
     }
     if (backupRows.data.length < 1000) break;
   }
@@ -706,7 +709,7 @@ export async function loadProfitFinancialRows(supabase: SupabaseClient, startDat
     const dayKey = getCostaRicaBusinessDayKeyFromDate(createdAt, dayMode);
     if (dayKey < startDate || dayKey > endDate) continue;
     financialRows.push({gateway:"superprofile", createdAt, dayKey, kind:"sale",
-      amount:payment.amount / 100, signedAmount:payment.amount / 100, type:payment.type});
+      amount:payment.amount / 100, signedAmount:payment.amount / 100, salesGstPaise:orderSalesGstPaise(payment, payment.amount, dayKey), type:payment.type});
   }
   return { financialRows, paymentRows };
 }
@@ -748,7 +751,10 @@ async function buildProfitSheetRows(
     const revenue = grossRevenue - refundAmount;
     const dailyMetaSpend = metaSpendMap.get(costaRicaDate) || { usd: 0, inr: 0 };
     const indianAdSpendInr = indianAdGstApplies(costaRicaDate) ? dailyMetaSpend.indianSpendInr || 0 : 0;
-    const { revenueGst, adGstCredit, gst: currentGst } = calculateProfitSheetGst(revenue, getProfitSheetGstRate(costaRicaDate), directIndianSpend(dailyMetaSpend.indianAccounts || []));
+    const salesGstPaise = indianAdGstApplies(costaRicaDate)
+      ? dayTransactions.reduce((sum, event) => sum + (event.kind === "refund" ? -1 : 1) * event.salesGstPaise, 0)
+      : undefined;
+    const { revenueGst, adGstCredit, gst: currentGst } = calculateProfitSheetGst(revenue, getProfitSheetGstRate(costaRicaDate), directIndianSpend(dailyMetaSpend.indianAccounts || []), salesGstPaise);
     const gst = indianAdGstApplies(costaRicaDate) ? currentGst : revenue * LEGACY_GST_RATE;
     const gstBreakdown = indianAdGstApplies(costaRicaDate)
       ? { revenueGst, adGstCredit, indianAdSpendInr, indianAdAccounts: dailyMetaSpend.indianAccounts || [] }
@@ -776,6 +782,7 @@ async function buildProfitSheetRows(
       grossRevenue,
       refundAmount,
       gst,
+      salesGstPaise,
       gstBreakdown,
       adsCostUSD,
       adsCostINR,
@@ -802,6 +809,7 @@ function toDbRow(row: ProfitSheetRow, exchangeRate: number, source: string, obse
     gross_revenue: row.grossRevenue || 0,
     refund_amount: row.refundAmount || 0,
     gst: row.gst,
+    sales_gst_paise: row.salesGstPaise ?? null,
     indian_ad_spend_inr: row.gstBreakdown?.indianAdSpendInr ?? null,
     indian_ad_accounts: row.gstBreakdown?.indianAdAccounts ?? null,
     ads_cost_usd: row.adsCostUSD,
@@ -830,7 +838,8 @@ function fromDbRow(row: Record<string, unknown>, dayMode: ProfitSheetDayMode): P
     row.indian_ad_spend_inr !== null && row.indian_ad_spend_inr !== undefined;
   const indianAdSpendInr = hasIndianAdSpend ? Number(row.indian_ad_spend_inr) : 0;
   const indianAdAccounts = Array.isArray(row.indian_ad_accounts) ? row.indian_ad_accounts as IndianAdAccountSpend[] : [];
-  const calculation = calculateProfitSheetGst(revenue, getProfitSheetGstRate(String(row.date || "")), directIndianSpend(indianAdAccounts));
+  const salesGstPaise = row.sales_gst_paise == null ? undefined : Number(row.sales_gst_paise);
+  const calculation = calculateProfitSheetGst(revenue, getProfitSheetGstRate(String(row.date || "")), directIndianSpend(indianAdAccounts), salesGstPaise);
   const gst = indianAdGstApplies(String(row.date || ""))
     ? hasIndianAdSpend ? calculation.gst : calculation.revenueGst
     : revenue * LEGACY_GST_RATE;
@@ -862,6 +871,7 @@ function fromDbRow(row: Record<string, unknown>, dayMode: ProfitSheetDayMode): P
     date: String(row.date),
     day: String(row.day),
     revenue,
+    salesGstPaise,
     grossRevenue: Number(row.gross_revenue || 0),
     refundAmount: Number(row.refund_amount || 0),
     gst,
@@ -1039,7 +1049,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
         const spendKnown = adSource === "meta" ? !!baseline && !baseline.spendUnavailable : cost !== null;
         const adsCostINR = adSource === "google" ? cost?.total ?? null : spendKnown ? baseline!.adsCostINR : null;
         const indianAdSpendInr = adSource === "google" ? cost?.indian ?? 0 : spendKnown ? baseline!.gstBreakdown?.indianAdSpendInr || 0 : 0;
-        const calc = calculateProfitSheetGst(revenue, getProfitSheetGstRate(day.date), adSource === "google" ? indianAdSpendInr : directIndianSpend(baseline?.gstBreakdown?.indianAdAccounts || []));
+        const calc = calculateProfitSheetGst(revenue, getProfitSheetGstRate(day.date), adSource === "google" ? indianAdSpendInr : directIndianSpend(baseline?.gstBreakdown?.indianAdAccounts || []), day.salesTax);
         const gst = indianAdGstApplies(day.date) ? calc.gst : revenue * LEGACY_GST_RATE;
         const profit = adsCostINR === null ? null : revenue - gst - adsCostINR;
         return { date: day.date, day: getDayOfWeek(day.date), revenue, grossRevenue: day.received / 100, refundAmount: day.refund / 100,
@@ -1049,7 +1059,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
           roas: adsCostINR ? (day.bundleReceived - day.bundleRefund) / 100 / adsCostINR : null,
           bundleRevenue: (day.bundleReceived - day.bundleRefund) / 100, transactionCount: day.orders, salesCount: day.orders, refundCount: day.refunds, bundlePurchases: day.bundleOrders,
           accountBalance: adSource === "meta" && spendKnown ? baseline!.accountBalance : undefined, spendUnavailable: !spendKnown,
-          financialBounds: google && !spendKnown ? profitFinancialBounds(googleSpendBoundsForDay(google, day.date), revenue, getProfitSheetGstRate(day.date), day.date, googleRate) : undefined };
+          financialBounds: google && !spendKnown ? profitFinancialBounds(googleSpendBoundsForDay(google, day.date), revenue, getProfitSheetGstRate(day.date), day.date, googleRate, 0, 0, 0, day.salesTax) : undefined };
       });
       return NextResponse.json({ rows, adSource, dayMode, exchangeRate: googleRate, fetchedAt: new Date().toISOString(),
         source: "source_filtered_payments", dateRange: { start: startDate, end: endDate }, missingRanges: [], syncedRange,
@@ -1092,7 +1102,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       }
       const table = profitSheetTableForMode(dayMode);
       const { data: savedRows, error: savedRowsError } = await supabase.from(table)
-        .select("date,revenue,ads_cost_inr")
+        .select("date,revenue,ads_cost_inr,sales_gst_paise")
         .gte("date", startDate).lte("date", endDate)
         .is("indian_ad_spend_inr", null);
       if (savedRowsError) throw new Error("Unable to read saved Profit Sheet rows.");
@@ -1103,7 +1113,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       for (const savedRow of savedRows) {
         const spend = spendMap.get(savedRow.date);
         const indianAdSpendInr = spend?.indianSpendInr || 0;
-        const { gst } = calculateProfitSheetGst(Number(savedRow.revenue || 0), getProfitSheetGstRate(savedRow.date), directIndianSpend(spend?.indianAccounts || []));
+        const { gst } = calculateProfitSheetGst(Number(savedRow.revenue || 0), getProfitSheetGstRate(savedRow.date), directIndianSpend(spend?.indianAccounts || []), savedRow.sales_gst_paise);
         const netRevenue = Number(savedRow.revenue || 0) - gst - Number(savedRow.ads_cost_inr || 0);
         const profitPercent = Number(savedRow.revenue || 0) > 0 ? (netRevenue / Number(savedRow.revenue)) * 100 : 0;
         const { error: updateError } = await supabase.from(table).update({
@@ -1182,10 +1192,10 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     const combinedRows = rows.map(row => {
       const cost = googleSpendForDay(google, row.date);
       if (!cost || row.spendUnavailable) return { ...row, adsCostINR: null, adsCostUSD: null, gst: null, netRevenue: null, profitPercent: null, roas: null, spendUnavailable: true,
-        financialBounds: row.spendUnavailable ? undefined : profitFinancialBounds(googleSpendBoundsForDay(google, row.date), row.revenue, getProfitSheetGstRate(row.date), row.date, exchangeRate, row.adsCostINR, directIndianSpend(row.gstBreakdown?.indianAdAccounts || []), row.adsCostUSD) };
+        financialBounds: row.spendUnavailable ? undefined : profitFinancialBounds(googleSpendBoundsForDay(google, row.date), row.revenue, getProfitSheetGstRate(row.date), row.date, exchangeRate, row.adsCostINR, directIndianSpend(row.gstBreakdown?.indianAdAccounts || []), row.adsCostUSD, row.salesGstPaise) };
       const adsCostINR = row.adsCostINR + cost.total;
       const indianAdSpendInr = (row.gstBreakdown?.indianAdSpendInr || 0) + cost.indian;
-      const calc = calculateProfitSheetGst(row.revenue, getProfitSheetGstRate(row.date), directIndianSpend(row.gstBreakdown?.indianAdAccounts || []) + cost.indian);
+      const calc = calculateProfitSheetGst(row.revenue, getProfitSheetGstRate(row.date), directIndianSpend(row.gstBreakdown?.indianAdAccounts || []) + cost.indian, row.salesGstPaise);
       const gst = indianAdGstApplies(row.date) ? calc.gst : row.gst;
       const netRevenue = row.revenue - gst - adsCostINR;
       return { ...row, adsCostINR, adsCostUSD: row.adsCostUSD + cost.total / exchangeRate, gst,

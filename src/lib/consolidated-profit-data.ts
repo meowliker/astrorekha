@@ -149,9 +149,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             largest[metric]=roundMoney((largest[metric] || 0)+target-accounts.reduce((sum,a)=>sum+(a[metric] || 0),0));
           }
         }
-        const revenue = (nativeDay.received-nativeDay.refund)/100;
-        const salesTax = country === 'us' ? 0 : funnel === 'soulmate' && source === 'meta'
-          ? nativeDay.salesTax / 100 : calculateProfitSheetGst(revenue,.18,0).revenueGst;
+        const salesTax = country === 'us' ? 0 : nativeDay.salesTax / 100;
         const gst = country === 'us' ? 0 : spend === null || unknownRefund ? null
           : roundMoney(salesTax - calculateProfitSheetGst(0,0,indianSpend || 0).adGstCredit);
         const approximate = source==='meta' && (spend || 0)>0 && dayMeta.some(item => {

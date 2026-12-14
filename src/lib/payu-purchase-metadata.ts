@@ -7,6 +7,10 @@ export type SavedPurchaseMetadata = {
   feature: string | null;
   coins: number | null;
   customer_email: string | null;
+  amount?: number;
+  gst_amount?: number | null;
+  gst_rate?: number | null;
+  tax_mode?: string | null;
 };
 
 export function parentPaymentId(txn: Pick<PayUTransaction, "txnid">): string | null {

@@ -32,11 +32,10 @@ async function handleGET(request: NextRequest) {
     const google = adSource === "meta" ? null : await readGoogleSpend("soulmate", start, end, "business_1130_ist", Number(result.exchangeRate), db, picked);
     const finance = await readAdSourceFinance(db, "soulmate", adSource, start, end);
     if (adSource === "all") {
-      const googleFinance = await readAdSourceFinance(db, "soulmate", "google", start, end);
       const rows = result.rows.map(saved => {
         const cost = google ? googleSpendForDay(google, saved.date) : null;
         const adsInr = cost && saved.adsInr !== null && !saved.stale ? saved.adsInr + Math.round(cost.total * 100) : null;
-        const {salesGst,adGst} = googleCombinedSoulmateTax(saved,googleFinance.find(day=>day.date===saved.date),cost?.indian ?? null);
+        const {salesGst,adGst} = googleCombinedSoulmateTax(saved,cost?.indian ?? null);
         return { ...saved, bundles: finance.find(day => day.date === saved.date)?.bundleOrders, adsInr, adsUsd: cost && saved.adsUsd !== null ? saved.adsUsd + Math.round(cost.total * 100 / Number(result.exchangeRate)) : null, salesGst, adGst,
           profit: adsInr === null || adGst === null || saved.revenue === null ? null : saved.revenue - salesGst - adsInr - adGst,
           roas: adsInr && saved.revenue !== null ? saved.revenue / adsInr : null };

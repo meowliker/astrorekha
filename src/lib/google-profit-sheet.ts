@@ -12,7 +12,7 @@ import { googleProfitRegion } from './google-profit-region';
 import { SUPERPROFILE_REPORTING_NOTE } from './superprofile-finance';
 
 export function googleProfitCacheKey(funnel: string, account: string, start: string, end: string, rate: string | null, picks?:string[]) {
-  return createHash('sha256').update(JSON.stringify(['google-region-profit-v8', funnel, account, start, end, rate || 'auto', ...(picks ? [picks] : [])])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([funnel.startsWith('us-') ? 'google-region-profit-v8' : 'google-region-profit-v9', funnel, account, start, end, rate || 'auto', ...(picks ? [picks] : [])])).digest('hex');
 }
 
 /** India Google reporting uses revenue GST less ad GST; US reporting has no tax. */
@@ -25,9 +25,9 @@ export function googleProfitRow(day: SourceFinanceDay, costMicros: number | null
   if (funnel === 'astrorekha') {
     const revenue = (day.received - day.refund) / 100;
     const indianAdSpendInr = account.currency === 'INR' ? inr || 0 : 0;
-    const calc = calculateProfitSheetGst(revenue, .18, indianAdSpendInr);
+    const calc = calculateProfitSheetGst(revenue, .18, indianAdSpendInr, day.salesTax);
     const known = inr !== null && attributionComplete;
-    const profit = known ? revenue - calc.gst - inr! : null;
+    const profit = known ? Math.round((revenue-inr!-calc.gst)*100)/100 : null;
     return {date:day.date, day:new Date(day.date).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'}),
       revenue,grossRevenue:day.received/100,refundAmount:day.refund/100,adsCostINR:inr,adsCostUSD:dollars,
       gst:known?calc.gst:null,gstBreakdown:{...calc,indianAdSpendInr,indianAdAccounts:account.currency==='INR'?[{accountId:account.id,accountName:account.name,spendInr:indianAdSpendInr}]:[]},
@@ -40,18 +40,18 @@ export function googleProfitRow(day: SourceFinanceDay, costMicros: number | null
   const adsInr = spend===null?null:Math.round(spend*100);
   const adGst = spend===null?null:usd?0:account.currency==='INR'?-Math.round(spend*18):0;
   const revenue = day.received-day.refund;
-  return {date:day.date,orders:day.orders,bundles:day.bundleOrders,received:day.received,refund:day.refund,revenue,salesGst:usd?0:Math.round(revenue*.18),
+  return {date:day.date,orders:day.orders,bundles:day.bundleOrders,received:day.received,refund:day.refund,revenue,salesGst:usd?0:day.salesTax,
     adsInr,adsUsd:dollars===null?null:Math.round(dollars*100),adGst,balance:null,balanceCapturedAt:null,
-    profit:adsInr===null||adGst===null||!attributionComplete?null:revenue-(usd?0:Math.round(revenue*.18))-adsInr-adGst,
+    profit:adsInr===null||adGst===null||!attributionComplete?null:revenue-(usd?0:day.salesTax)-adsInr-adGst,
     roas:adsInr&&attributionComplete?revenue/adsInr:null,accounts:[],stale:false};
 }
 
 
-/** Replace only Google's tax contribution in the legacy all-source Soulmate view. Amounts are paise. */
+/** The ledger already includes order tax for every source. Only apply the Google ad credit. Amounts are paise. */
 export function googleCombinedSoulmateTax(saved: {salesGst:number;adGst:number|null;stale?:boolean},
-  google: Pick<SourceFinanceDay,'received'|'refund'|'salesTax'> | undefined, indianSpend: number | null) {
+  indianSpend: number | null) {
   return {
-    salesGst: google ? saved.salesGst-google.salesTax+Math.round((google.received-google.refund)*.18) : saved.salesGst,
+    salesGst: saved.salesGst,
     adGst: indianSpend===null || saved.adGst===null || saved.stale ? null : saved.adGst-Math.round(indianSpend*18),
   };
 }
@@ -69,7 +69,9 @@ export function normalizeGoogleIndiaProfitReport(report: Record<string, unknown>
     const divisor = main ? 1 : 100;
     const cost = account.rows?.find(day=>day.date===row.date)?.costMicros;
     const taxableSpend = account.currency==='INR' ? cost!=null ? cost/1e6 : spend!=null ? spend/divisor : 0 : 0;
-    const calc = calculateProfitSheetGst(revenue/divisor,.18,taxableSpend);
+    const salesPaise = main ? Math.round(Number((row.gstBreakdown as {revenueGst:number}).revenueGst)*100) : Number(row.salesGst);
+    if (!Number.isSafeInteger(salesPaise)) throw new Error('Missing Google order GST.');
+    const calc = calculateProfitSheetGst(revenue/divisor,.18,taxableSpend,salesPaise);
     const known = spend != null && Number.isFinite(spend) && report.attributionComplete !== false && !report.unknownRefundTime;
     if (main) {
       const profit = known ? Math.round((revenue-spend!-calc.gst)*100)/100 : null;
@@ -87,11 +89,10 @@ export function normalizeGoogleIndiaProfitReport(report: Record<string, unknown>
 export function usGoogleFinanceDay(usd: SourceFinanceDay, inr: SourceFinanceDay, rate: number) {
   if (!Number.isFinite(rate) || rate <= 0) throw new Error('Invalid reporting exchange rate.');
   const convert = (amount:number) => Math.round(amount/rate);
-  const legacyTax = calculateProfitSheetGst((inr.received-inr.refund)/100, inr.date >= '2026-10-01' ? .18 : .05, 0).gst;
   const received = usd.received+convert(inr.received), refund = usd.refund+convert(inr.refund);
   return {...usd,received,refund,orders:usd.orders+inr.orders,refunds:usd.refunds+inr.refunds,
     bundleReceived:usd.bundleReceived+convert(inr.bundleReceived),bundleRefund:usd.bundleRefund+convert(inr.bundleRefund),
-    bundleOrders:usd.bundleOrders+inr.bundleOrders,salesTax:usd.salesTax+convert(Math.round(legacyTax*100)),
+    bundleOrders:usd.bundleOrders+inr.bundleOrders,salesTax:usd.salesTax+convert(inr.salesTax),
     originalInrReceived:inr.received,originalInrRefund:inr.refund,originalInrOrders:inr.orders};
 }
 
@@ -110,6 +111,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
   const picks = params.get('refreshDates')?.split(',');
   const manual = params.get('refresh') === '1';
+  const revision = funnel.startsWith('us-') ? 4 : 5;
   const load = async () => {
     const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end,manual,picks);
     const today = googleAccountDate(Date.now(),account.timezone);
@@ -152,7 +154,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
       }));
       const warnings = [current.error,unknownRefundTime?'Some matched refunds have no exact timestamp. Profit is unavailable for this account window.':null,finance.some(day=>day.superProfileObservedOrders)?SUPERPROFILE_REPORTING_NOTE:null].filter(Boolean);
       return {rows,funnel,unassignedDates:[],unknownRefundTime,adSource:'google',dayMode:'google_account',account:current,exchangeRate:rate,
-        sourceFetchedAt:fetchedAt,fetchedAt,updatedAt:fetchedAt,dateRange:{start,end:end<accountToday?end:accountToday},missingRanges:[],missing:[],revision:4,accountCount:1,
+        sourceFetchedAt:fetchedAt,fetchedAt,updatedAt:fetchedAt,dateRange:{start,end:end<accountToday?end:accountToday},missingRanges:[],missing:[],revision,accountCount:1,
         unassignedOrderCount:0,attributionComplete:!unknownRefundTime,warnings,syncWarning:warnings.join(' ')||null};
     }));
     // Unmatched Google receipts remain visible separately and are never guessed into an account.
@@ -191,7 +193,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
         .some(row=>row.costMicros===null&&row.unavailableReason==='updating'));
     if (pending()) {
       const history = await db.from('admin_profit_report_cache').select('payload').eq('payload->>funnel',funnel)
-        .eq('payload->>revision','4').eq('payload->>dayMode','google_account').eq('payload->account->>id',id).order('fetched_at',{ascending:false}).limit(50);
+        .eq('payload->>revision',String(revision)).eq('payload->>dayMode','google_account').eq('payload->account->>id',id).order('fetched_at',{ascending:false}).limit(50);
       for (const entry of history.data || []) {
         if (!pending()) break;
         merged = merge(merged, entry.payload);

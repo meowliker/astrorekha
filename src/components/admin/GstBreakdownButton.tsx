@@ -10,7 +10,7 @@ const money = (value: number) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(value);
 
-export default function GstBreakdownButton({ date, revenue, breakdown, rate }: {
+export default function GstBreakdownButton({ date, breakdown }: {
   date: string;
   revenue: number;
   breakdown?: ProfitSheetGstBreakdown;
@@ -81,7 +81,7 @@ export default function GstBreakdownButton({ date, revenue, breakdown, rate }: {
               <div className="mt-4 flex justify-between gap-4 font-medium"><span>Total Indian ad spend</span><span>{money(breakdown.indianAdSpendInr)}</span></div>
             </div>
             <div className="space-y-2 border-t border-white/10 pt-4">
-              <div className="flex justify-between gap-4"><span>Revenue GST ({money(revenue)} × {rate}%)</span><span className="shrink-0">{money(breakdown.revenueGst)}</span></div>
+              <div className="flex justify-between gap-4"><span>Sales GST after refunds</span><span className="shrink-0">{money(breakdown.revenueGst)}</span></div>
               <div className="flex justify-between gap-4 text-amber-300">
                 <span>18% of direct ad spend ({money(directIndianSpend(breakdown.indianAdAccounts))})</span><span className="shrink-0">−{money(breakdown.adGstCredit)}</span>
               </div>

@@ -3,7 +3,7 @@ require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJ
 const {filterSourcePayments,filterSourceEvents,parseAdSource}=require('../src/lib/admin-acquisition');
 const {readAdSourceFinance}=require('../src/lib/admin-source-finance');
 const paid=(id,source,at,amount=10000)=>({id,payu_txn_id:id,amount,currency:'INR',payment_status:'paid',type:'bundle_payment',created_at:at,fulfilled_at:at,utm_source:source,utm_medium:'cpc'});
-function db(tables,fail=false){return {from(name){let rows=[...(tables[name]||[])];const q={select(){return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},in(k,vs){rows=rows.filter(r=>vs.includes(r[k]));return q},is(k,v){rows=rows.filter(r=>(r[k]??null)===v);return q},gte(k,v){rows=rows.filter(r=>r[k]>=v);return q},lte(k,v){rows=rows.filter(r=>r[k]<=v);return q},lt(k,v){rows=rows.filter(r=>r[k]<v);return q},like(k,v){rows=rows.filter(r=>String(r[k]).startsWith(v.replace(/%$/,'')));return q},order(){return q},range(a,b){rows=rows.slice(a,b+1);return q},then(ok,no){return Promise.resolve({data:rows,error:fail?{message:'timeout'}:null}).then(ok,no)}};return q}}}
+function db(tables,fail=false){return {from(name){let rows=[...(tables[name]||[])];const q={select(){return q},or(condition){assert.equal(condition,'gateway.is.null,gateway.neq.superprofile');rows=rows.filter(r=>r.gateway!=='superprofile');return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},in(k,vs){rows=rows.filter(r=>vs.includes(r[k]));return q},is(k,v){rows=rows.filter(r=>(r[k]??null)===v);return q},gte(k,v){rows=rows.filter(r=>r[k]>=v);return q},lte(k,v){rows=rows.filter(r=>r[k]<=v);return q},lt(k,v){rows=rows.filter(r=>r[k]<v);return q},like(k,v){rows=rows.filter(r=>String(r[k]).startsWith(v.replace(/%$/,'')));return q},order(){return q},range(a,b){rows=rows.slice(a,b+1);return q},then(ok,no){return Promise.resolve({data:rows,error:fail?{message:'timeout'}:null}).then(ok,no)}};return q}}}
 test('source filtering includes each purchase and its refunds, never a different source or callback tags',()=>{
  const rows=[paid('meta','facebook','2026-11-10T08:00:00Z'),paid('google','google','2026-11-10T08:00:00Z'),paid('direct','','2026-11-10T08:00:00Z'),{id:'pay_refund_1',payu_txn_id:'meta',amount:-500,payment_status:'refund',utm_source:'google',utm_medium:'cpc'}];
  assert.deepEqual(filterSourcePayments(rows,'meta').map(r=>r.id),['meta','direct','pay_refund_1']);assert.deepEqual(filterSourcePayments(rows,'google').map(r=>r.id),['google']);assert.equal(filterSourcePayments(rows,'all'),rows);
@@ -107,4 +107,25 @@ test('consolidated scope filters account ownership without overriding midnight o
  const refund={event_id:'r1',order_id:'sm1',date:'2026-11-20',occurred_at:at,amount_paise:11800,gst_paise:1800};
  const [refunded]=await readAdSourceFinance(db({soulmate_orders:[order],soulmate_refund_events:[refund]}),'soulmate','google','2026-11-21','2026-11-21','calendar_ist',{...scope,reportingMode:'calendar_ist'});
  assert.equal(refunded.refund,11800);assert.equal(refunded.salesTax,-1800);
+});
+
+test('India order GST reconciles across the calendar Profit Sheet without taxing gross receipts again',async()=>{
+ const date='2026-12-13',at='2026-12-13T08:00:00Z';
+ const tables={payments:[{...paid('ship','facebook',at,6077708),gst_amount:927108,tax_mode:'exclusive_gst',gst_rate:18}],
+   soulmate_orders:[{id:'sm1',amount:1567984,gst_amount:239184,paid_at:at,payment_status:'paid',payment_mode:'live',
+   'attribution->>trackingEnvironment':'production',funnel:'soulmate_standalone',attribution:{marketing:{utm_source:'google',utm_medium:'cpc'}}}]};
+ const [main]=await readAdSourceFinance(db(tables),'astrorekha','meta',date,date,'calendar_ist');
+ const [sketch]=await readAdSourceFinance(db(tables),'soulmate','google',date,date,'calendar_ist');
+ assert.equal(main.received+sketch.received,7645692);
+ assert.equal(main.salesTax+sketch.salesTax,1166292);
+ assert.equal(Math.round(main.received*.18)+Math.round(sketch.received*.18)-main.salesTax-sketch.salesTax,209932);
+});
+test('order tax preserves zero, deduplicates, and reverses only the refunded share of earlier tax',async()=>{
+ const date='2026-12-13',at=date+'T08:00:00Z';
+ const sale={...paid('paid','google',at,11800),gst_amount:1800};
+ const orders=[sale,sale,{...paid('zero','google',at,11800),gst_amount:0},
+  {...paid('old','google','2026-12-01T08:00:00Z',11800),gst_amount:1800},
+  {id:'pay_refund_part',payu_txn_id:'old',amount:-5900,payment_status:'refund',created_at:at}];
+ const [day]=await readAdSourceFinance(db({payments:orders}),'astrorekha','google',date,date);
+ assert.equal(day.orders,2);assert.equal(day.refund,5900);assert.equal(day.salesTax,900);
 });

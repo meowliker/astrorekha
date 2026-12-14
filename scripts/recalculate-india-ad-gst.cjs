@@ -33,7 +33,7 @@ function calculate(row, mode) {
   assert.ok(accounts.every(a=>a.accountId && Number.isFinite(a.spendInr)));
   assert.ok(same(row.indian_ad_spend_inr,accounts.reduce((sum,a)=>sum+a.spendInr,0)),row.date);
   assert.ok(Number.isFinite(row.revenue) && Number.isFinite(row.ads_cost_inr));
-  const {gst} = calculateProfitSheetGst(row.revenue,.18,directIndianSpend(accounts));
+  const {gst} = calculateProfitSheetGst(row.revenue,.18,directIndianSpend(accounts),row.sales_gst_paise);
   const net = row.revenue-gst-row.ads_cost_inr;
   if (same(gst,row.gst) && same(net,row.net_revenue)) return {};
   return {gst,net_revenue:net,profit_percent:row.revenue>0 ? net/row.revenue*100 : 0};
