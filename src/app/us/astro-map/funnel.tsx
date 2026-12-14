@@ -574,7 +574,9 @@ export function AstroMapFunnel({
               Continue
             </button>
           </div>
-          <Planet kind="moon" className={styles.reviewPlanet} />
+          <div className={styles.reviewGlobe}>
+            <Globe />
+          </div>
         </main>
       )}
       {page === "quiz" && hydrated && !analyzing && (
@@ -629,10 +631,10 @@ export function AstroMapFunnel({
                       <button
                         key={option}
                         onClick={() => void next(option)}
-                        aria-label={option}
+                        aria-label={`${i + 1} — ${option}`}
                         aria-pressed={value === option}
                       >
-                        <span>{["−−", "−", "○", "+", "++"][i]}</span>
+                        <span>{i + 1}</span>
                       </button>
                     ))}
                   </div>
