@@ -108,7 +108,10 @@ async function check(browser, path) {
     await displayed("321.45").waitFor({timeout:6000});
     assert.equal(await button.isEnabled(),true);
     const manual = calls.filter(c=>c.armed);
-    if(google||consolidated)assert.equal(manual.filter(c=>c.force).length,1);
+    if(normal) {
+      assert.equal(manual.length,1);
+      assert.ok(manual[0].force && !manual[0].sync);
+    } else if(google||consolidated)assert.equal(manual.filter(c=>c.force).length,1);
     else assert.ok(manual.some(c=>c.sync));
     await checkPinnedCells(page);
     assert.deepEqual(errors,[]);

@@ -4,7 +4,7 @@ const source=page.slice(page.indexOf('  const fetchProfitSheet = async'),page.in
 function fixture(responses, sameQuery=true){
  const updates={},calls=[],exports={};
  const context={exports,AbortSignal,console:{error(){}},URL,Date,Error,encodeURIComponent,
- profitInFlight:{current:null},setProfitSyncProgress:v=>updates.progress=v,profitSheetRequestIdRef:{current:0},profitSheetDayMode:'calendar_ist',profitSheetStartDate:'2026-10-01',profitSheetEndDate:'2026-10-14',profitSheetCustomExchangeRate:'93',adSource:'all',sourceRef:{current:'all'},profitGoogleAccount:'all',
+ profitInFlight:{current:null},setProfitSyncProgress:v=>updates.progress=v,profitSheetRequestIdRef:{current:0},profitSheetDayMode:'calendar_ist',profitSheetSelectedDates:[],profitSheetStartDate:'2026-10-01',profitSheetEndDate:'2026-10-14',profitSheetCustomExchangeRate:'93',adSource:'all',sourceRef:{current:'all'},profitGoogleAccount:'all',
  profitLoadedQueryRef:{current:sameQuery?'all:calendar_ist:2026-10-01:2026-10-14:93':''},INDIAN_AD_GST_START_DATE:'2026-10-01',
  localStorage:{getItem:()=> 'test-session',removeItem(){}},router:{push(){}},sourceUrl:x=>x,
  getIstDateTimeParts:()=>({dayKey:'2026-12-04'}),getCurrentBusinessDateIso:()=> '2026-12-04',
@@ -16,26 +16,39 @@ function fixture(responses, sameQuery=true){
 }
 test('a failed manual Meta refresh still loads saved rows and shows its warning',async()=>{
  const rows=[{date:'2026-10-01',revenue:123,spendUnavailable:true}];
- const f=fixture([{status:500,body:{error:'Taskmaster IND: ads_read denied'}},{status:200,body:{rows}}]);
- await f.run();assert.deepEqual(f.updates.Data,rows);assert.match(f.updates.Error,/Taskmaster IND/);assert.equal(f.calls.length,2);assert.ok(!f.calls[1].includes('sync=range'));
+ const f=fixture([{status:200,body:{syncWarning:'Taskmaster IND: ads_read denied',rows}}]);
+ await f.run();assert.deepEqual(f.updates.Data,rows);assert.match(f.updates.Error,/Taskmaster IND/);assert.equal(f.calls.length,1);
 });
-test('successful chunks continue despite missing-day warnings elsewhere in the selected range',async()=>{
- const f=fixture([{status:200,body:{syncedRange:{start:'2026-10-01',end:'2026-10-07'},syncWarning:'Other days missing'}},{status:200,body:{syncedRange:{start:'2026-10-08',end:'2026-10-14'}}},{status:200,body:{rows:[]}}]);
- await f.run();assert.equal(f.calls.length,3);assert.match(f.calls[1],/syncStartDate=2026-10-08/);
+test('one refresh requests the full display range without range sync or automatic historical GST updates',async()=>{
+ const f=fixture([{status:200,body:{rows:[{date:'2026-10-01',revenue:123}]}}]);
+ await f.run();
+ assert.equal(f.calls.length,1);
+ assert.match(f.calls[0],/startDate=2026-10-01&endDate=2026-10-14/);
+ assert.match(f.calls[0],/refresh=1/);
+ assert.doesNotMatch(f.calls[0],/sync=|refreshDates=/);
+ assert.equal(f.updates.Data[0].revenue,123);
+});
+test('manual Meta refresh respects specific dates and background reads do not force a sync',async()=>{
+ const f=fixture([{status:200,body:{rows:[]}},{status:200,body:{rows:[]}}]);
+ f.context.adSource='meta';f.context.sourceRef.current='meta';
+ f.context.profitSheetSelectedDates=['2026-10-01','2026-10-05','2026-10-14'];
+ await f.run();await f.read();
+ assert.equal(new URL(f.calls[0],'https://example.org').searchParams.get('refreshDates'),'2026-10-05,2026-10-14');
+ assert.doesNotMatch(f.calls[1],/refresh=|sync=/);
 });
 test('network failure retains same-query rows but never retains another reporting window',async()=>{
  const same=fixture([Error('Network unavailable')]);await same.run();assert.equal(same.updates.Data,undefined);assert.match(same.updates.Error,/Network/);
  const other=fixture([Error('Network unavailable')],false);await other.run();assert.equal(other.updates.Data.length,0);
 });
 test('manual sync keeps visible rows, excludes overlapping focus/poll and double click, then unlocks both buttons',async()=>{
- const f=fixture([{status:200,body:{syncedRange:{}}},{status:200,body:{syncedRange:{}}},{status:200,body:{rows:[]}}]);
+ const f=fixture([{status:200,body:{rows:[]}}]);
  const pending=f.run();
- assert.equal(f.updates.progress,'Refreshing… 1/2');
+ assert.equal(f.updates.progress,'Refreshing…');
  assert.equal(f.updates.Loading,false);
  const poll=f.read(), duplicate=f.run();
  assert.equal(f.calls.length,1);
  await Promise.all([pending,poll,duplicate]);
- assert.equal(f.calls.length,3);
+ assert.equal(f.calls.length,1);
  assert.equal(f.updates.progress,'');
  assert.equal(f.context.profitInFlight.current,null);
  assert.deepEqual(f.updates.Data,[]);

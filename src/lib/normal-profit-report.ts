@@ -1,7 +1,7 @@
 import { withPlatformFees } from "@/lib/platform-fee-response";
 import { readSuperProfileFinance, SUPERPROFILE_REPORTING_NOTE } from "./superprofile-finance";
 import { withTopUpCharges } from "./profit-topup-response";
-import { dueProfitDates, incompleteProfitSnapshot, profitRefreshBatches } from "./profit-completion";
+import { dueProfitDates, incompleteProfitSnapshot } from "./profit-completion";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
 import { scopeNormalMetaCredentials, normalCampaignFilter } from "@/lib/normal-meta-campaigns";
 import { readGoogleSpend, googleSpendForDay, googleSpendBoundsForDay } from "@/lib/google-ads-reporting";
@@ -400,10 +400,6 @@ export async function fetchMetaAdsDailySpend(
   }
 
   try {
-    // Pull a small safety buffer around requested range so hour-splits near boundaries are captured.
-    const queryStartDate = addDaysToIsoDate(startDate, -2);
-    const queryEndDate = addDaysToIsoDate(endDate, 2);
-    const dateParams = `time_range={"since":"${queryStartDate}","until":"${queryEndDate}"}`;
     const spendMap = new Map<string, DailyMetaSpend>();
 
     for (const credential of credentials) {
@@ -413,24 +409,8 @@ export async function fetchMetaAdsDailySpend(
       if (!accountWindow) continue;
       const accountSpendMap = new Map<string, DailyMetaSpend>();
       const accountUrl = `${META_BASE_URL}/act_${adAccountId}?fields=id,name,currency,timezone_name,timezone_offset_hours_utc&access_token=${accessToken}`;
-      const hourlyUrl =
-        `${META_BASE_URL}/act_${adAccountId}/insights` +
-        `?fields=date_start,date_stop,spend` +
-        `&time_increment=1&breakdowns=hourly_stats_aggregated_by_advertiser_time_zone` +
-        `&${dateParams}${campaignFilter}&limit=5000&access_token=${accessToken}`;
-      const dailyFallbackUrl =
-        `${META_BASE_URL}/act_${adAccountId}/insights` +
-        `?fields=date_start,spend&time_increment=1&${dateParams}${campaignFilter}&limit=500&access_token=${accessToken}`;
-
-      const [accountResponse, hourlyResponse, dailyResponse] = await Promise.all([
-        fetch(accountUrl, { cache: "no-store", signal: AbortSignal.timeout(20000) }),
-        fetch(hourlyUrl, { cache: "no-store", signal: AbortSignal.timeout(20000) }),
-        fetch(dailyFallbackUrl, { cache: "no-store", signal: AbortSignal.timeout(20000) }),
-      ]);
+      const accountResponse = await fetch(accountUrl, { cache: "no-store", signal: AbortSignal.timeout(20000) });
       const accountData = await accountResponse.json().catch(() => null);
-      const hourlyData = await hourlyResponse.json().catch(() => null);
-      const dailyData = await dailyResponse.json().catch(() => null);
-
       if (!accountResponse.ok || accountData?.error) {
         if (accountBreakdown || dayMode === CALENDAR_DAY_MODE) {
           const deniedReadAccess = Number(accountData?.error?.code) === 200 &&
@@ -444,6 +424,36 @@ export async function fetchMetaAdsDailySpend(
         continue;
       }
 
+      const currency = String(accountData?.currency || "USD").toUpperCase();
+      if ((accountBreakdown || dayMode === CALENDAR_DAY_MODE) && currency !== "USD" && currency !== "INR") {
+        throw new Error(`Currency conversion for ${currency} is unavailable for ${credential.label || adAccountId}.`);
+      }
+      const timezoneOffsetHoursUtcRaw = Number(accountData?.timezone_offset_hours_utc);
+      const timezoneOffsetHoursUtc = Number.isFinite(timezoneOffsetHoursUtcRaw) ? timezoneOffsetHoursUtcRaw : -6;
+
+      // Meta expects inclusive advertiser-local dates. Request only dates that
+      // overlap this reporting window, including any split hour at its edges.
+      const localDate = (ms: number) => new Date(ms + timezoneOffsetHoursUtc * 3600000).toISOString().slice(0, 10);
+      const queryStartDate = localDate(accountWindow.startMillis);
+      const queryEndDate = localDate(Math.min(accountWindow.endMillis, nowMillis) - 1);
+      if (queryStartDate > queryEndDate) continue;
+      const dateParams = `time_range={"since":"${queryStartDate}","until":"${queryEndDate}"}`;
+      const hourlyUrl =
+        `${META_BASE_URL}/act_${adAccountId}/insights` +
+        `?fields=date_start,date_stop,spend` +
+        `&time_increment=1&breakdowns=hourly_stats_aggregated_by_advertiser_time_zone` +
+        `&${dateParams}${campaignFilter}&limit=5000&access_token=${accessToken}`;
+      const dailyFallbackUrl =
+        `${META_BASE_URL}/act_${adAccountId}/insights` +
+        `?fields=date_start,spend&time_increment=1&${dateParams}${campaignFilter}&limit=500&access_token=${accessToken}`;
+
+      const [hourlyResponse, dailyResponse] = await Promise.all([
+        fetch(hourlyUrl, { cache: "no-store", signal: AbortSignal.timeout(20000) }),
+        fetch(dailyFallbackUrl, { cache: "no-store", signal: AbortSignal.timeout(20000) }),
+      ]);
+      const hourlyData = await hourlyResponse.json().catch(() => null);
+      const dailyData = await dailyResponse.json().catch(() => null);
+
       // A breakdown must be complete; do not display failed or truncated accounts as zero.
       if ((accountBreakdown || dayMode === CALENDAR_DAY_MODE) && (
         !hourlyResponse.ok || hourlyData?.error || !Array.isArray(hourlyData?.data) ||
@@ -452,13 +462,6 @@ export async function fetchMetaAdsDailySpend(
       )) {
         throw new Error(`Complete spend data is unavailable for ${credential.label || adAccountId}. Please try again.`);
       }
-
-      const currency = String(accountData?.currency || "USD").toUpperCase();
-      if ((accountBreakdown || dayMode === CALENDAR_DAY_MODE) && currency !== "USD" && currency !== "INR") {
-        throw new Error(`Currency conversion for ${currency} is unavailable for ${credential.label || adAccountId}.`);
-      }
-      const timezoneOffsetHoursUtcRaw = Number(accountData?.timezone_offset_hours_utc);
-      const timezoneOffsetHoursUtc = Number.isFinite(timezoneOffsetHoursUtcRaw) ? timezoneOffsetHoursUtcRaw : -6;
 
       const hourlyRows: Array<{
         date_start?: string;
@@ -655,7 +658,7 @@ type FinancialRow = {
 };
 
 export async function loadProfitFinancialRows(supabase: SupabaseClient, startDate: string, endDate: string, dayMode: ProfitSheetDayMode) {
-  const payuFetchEnd = addDaysToIsoDate(endDate, 1);
+  const payuFetchEnd = dayMode === CALENDAR_DAY_MODE ? endDate : addDaysToIsoDate(endDate, 1);
   const payuTransactions = (await getPayUTransactions(startDate, payuFetchEnd)).filter((txn) => !isSoulmateTransaction(txn));
   const savedPurchases = await loadSavedPurchases(supabase, payuTransactions);
   const paymentRows = buildSyncedPaymentRows(payuTransactions, savedPurchases);
@@ -934,6 +937,18 @@ export async function syncProfitSheetRows(
   return result;
 }
 
+// Dashboard requests can display any saved range. Historical gap recovery runs
+// separately, so neither a long selection nor a legacy sync=range can backfill it.
+function dashboardRefreshDates(params: URLSearchParams, start: string, end: string, today: string) {
+  const legacyRange = params.get("sync") === "range";
+  const from = legacyRange ? params.get("syncStartDate") || start : start;
+  const to = legacyRange ? params.get("syncEndDate") || end : end;
+  const picked = params.get("refreshDates")?.split(",");
+  return [addDaysToIsoDate(today, -1), today].filter(date =>
+    date >= start && date <= end && date >= from && date <= to && (!picked || picked.includes(date))
+  );
+}
+
 async function handleGET(request: NextRequest, refreshWarning: string | null = null) {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -986,24 +1001,27 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       return NextResponse.json({ date: sourceBreakdownDate, dayMode, adSource, gateways, received: day.received / 100,
         refunds: day.refund / 100, revenue: (day.received - day.refund) / 100, fetchedAt: new Date().toISOString() }, { headers: { "Cache-Control": "no-store" } });
     }
-    if (adSource !== "all" && !searchParams.has("breakdownDate")) {
-      let syncedRange: {start: string; end: string} | null = null;
-      let syncWarning: string | null = refreshWarning;
-      const sync = searchParams.get("sync");
-      if (adSource === "meta" && (sync === "range" || sync === "last2")) {
-        const from = sync === "range" ? searchParams.get("syncStartDate") || startDate : addDaysToIsoDate(businessToday, -1);
-        const to = minIsoDate(sync === "range" ? searchParams.get("syncEndDate") || endDate : businessToday, businessToday);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to || from < APP_LAUNCH_DATE) return NextResponse.json({error: "Choose a valid refresh range."}, {status: 400});
+    let syncedRange: { start: string; end: string } | null = null;
+    let syncWarning: string | null = refreshWarning;
+    const sync = searchParams.get("sync");
+    const manual = sync === "range" || sync === "last2" || (!sync && searchParams.get("refresh") === "1");
+    let refreshedRate: number | undefined;
+    if (manual && adSource !== "google" && !searchParams.has("breakdownDate") && sourceBreakdownDate === null) {
+      const dates = dashboardRefreshDates(searchParams, requestedStartDate, endDate, businessToday);
+      if (dates.length) {
+        const from = dates[0], to = dates[dates.length - 1];
         try {
-          const rate = Number(searchParams.get("exchangeRate")) || await fetchExchangeRate();
-          await syncProfitSheetRows(supabase, from, to, rate, dayMode);
-          syncedRange = {start: from, end: to};
+          refreshedRate = Number(searchParams.get("exchangeRate")) || await fetchExchangeRate();
+          await syncProfitSheetRows(supabase, from, to, refreshedRate, dayMode);
+          syncedRange = { start: from, end: to };
         } catch (error) {
           syncWarning = `${error instanceof Error ? error.message : "Refresh unavailable."} Showing saved ad spend; missing spend remains unavailable.`;
         }
       }
+    }
+    if (adSource !== "all" && !searchParams.has("breakdownDate")) {
       const [saved, finance] = await Promise.all([readProfitSheetRows(supabase, startDate, endDate, dayMode), readAdSourceFinance(supabase, "astrorekha", adSource, startDate, endDate, dayMode)]);
-      const googleRate = Number(searchParams.get("exchangeRate")) || await fetchExchangeRate();
+      const googleRate = refreshedRate || Number(searchParams.get("exchangeRate")) || await fetchExchangeRate();
       const google = adSource === "google" ? await readGoogleSpend("astrorekha", startDate, endDate, dayMode, googleRate) : null;
       const rows = finance.map((day) => {
         const baseline = saved.find((row) => row.date === day.date);
@@ -1134,33 +1152,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     }
 
     const customExchangeRate = searchParams.get("exchangeRate");
-    const exchangeRate = customExchangeRate ? parseFloat(customExchangeRate) : await fetchExchangeRate();
-    const syncMode = searchParams.get("sync");
-    let syncedRange: { start: string; end: string } | null = null;
-    let syncWarning: string | null = refreshWarning;
-
-    if (syncMode === "range") {
-      const syncStartDate = searchParams.get("syncStartDate") || startDate;
-      const requestedSyncEndDate = searchParams.get("syncEndDate") || endDate;
-      const syncEndDate = minIsoDate(requestedSyncEndDate, businessToday);
-      const effectiveSyncStartDate = syncStartDate > syncEndDate ? syncEndDate : syncStartDate;
-      try {
-        await syncProfitSheetRows(supabase, effectiveSyncStartDate, syncEndDate, exchangeRate, dayMode);
-        syncedRange = { start: effectiveSyncStartDate, end: syncEndDate };
-      } catch (error) {
-        syncWarning = `${error instanceof Error ? error.message : "Refresh unavailable."} Showing saved figures; missing spend remains unavailable.`;
-      }
-    } else if (syncMode === "last2") {
-      const syncStartDate = addDaysToIsoDate(businessToday, -1);
-      try {
-        await syncProfitSheetRows(supabase, syncStartDate, businessToday, exchangeRate, dayMode);
-        syncedRange = { start: syncStartDate, end: businessToday };
-      } catch (syncError) {
-        console.error("Profit Sheet refresh failed; serving saved rows:", syncError);
-        syncWarning = "The latest ad spend or payment data could not be refreshed. Showing the last saved Profit Sheet values.";
-      }
-    }
-
+    const exchangeRate = refreshedRate ?? (customExchangeRate ? parseFloat(customExchangeRate) : await fetchExchangeRate());
     const rows = await readProfitSheetRows(supabase, startDate, endDate, dayMode);
     const missingRanges = getMissingReportingRanges(rows, startDate, endDate);
     // A missing Meta day must not hide verified receipts or erase saved dates.
@@ -1232,7 +1224,18 @@ async function handleCachedGET(request: NextRequest) {
   if (rate && (!Number.isFinite(Number(rate)) || Number(rate) <= 0)) return NextResponse.json({error: "Choose a valid exchange rate."}, {status: 400});
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {auth: {persistSession: false, autoRefreshToken: false}});
   if (params.has("breakdownDate") || params.has("revenueBreakdownDate")) return handleGET(request);
+  if (params.get("sync") === "range") {
+    const from = params.get("syncStartDate") || start;
+    const to = params.get("syncEndDate") || end;
+    if (!validDate(from) || !validDate(to) || from > to || from < APP_LAUNCH_DATE) {
+      return NextResponse.json({error: "Choose a valid refresh range."}, {status: 400});
+    }
+  }
   if (params.has("sync")) {
+    // A historical request from an older tab must not evict other reports.
+    if (params.get("sync") !== "gst" && !dashboardRefreshDates(params, start, end, today).length) {
+      return handleGET(request);
+    }
     // Invalidate first so concurrent refreshes cannot publish an older snapshot afterward.
     await invalidateProfitReports(db);
     const response = await handleGET(request);
@@ -1243,29 +1246,27 @@ async function handleCachedGET(request: NextRequest) {
   normalized.searchParams.set("startDate", start);
   normalized.searchParams.set("endDate", minIsoDate(end, today));
   normalized.searchParams.set("dayMode", mode);
+  const manual = params.get("refresh") === "1";
   const load = async () => {
     let refreshWarning: string | null = null;
-    const source = parseAdSource(params);
-    if (source !== "google") {
+    const recent = dashboardRefreshDates(params, start, end, today);
+    if (!manual && recent.length) {
+      const first = recent[0], last = recent[recent.length - 1];
       const {data, error} = await db.from(profitSheetTableForMode(mode)).select("date,synced_at,source")
-        .gte("date", start).lte("date", minIsoDate(end, today));
+        .gte("date", first).lte("date", last);
       if (error) throw new Error("Unable to read the saved reporting window.");
-      const due = dueProfitDates(data || [],start,minIsoDate(end,today),mode);
+      const due = dueProfitDates(data || [], first, last, mode);
       if (due.length) {
-        const exchangeRate = rate ? Number(rate) : await fetchExchangeRate();
-        for (const {start:first,end:last} of profitRefreshBatches(due).reverse().slice(0, 3)) {
-          // Reporting refreshes only write aggregates, never purchases or fulfillment.
-          try {
-            await syncProfitSheetRows(db, first, last, exchangeRate, mode);
-          } catch (error) {
-            refreshWarning = `${error instanceof Error ? error.message : "Meta refresh unavailable."} Showing saved figures; missing spend remains unavailable.`;
-            // Preserve this window and continue independent dates; never invent zero spend.
-          }
+        try {
+          const exchangeRate = rate ? Number(rate) : await fetchExchangeRate();
+          await syncProfitSheetRows(db, due[0], due[due.length - 1], exchangeRate, mode);
+        } catch (error) {
+          refreshWarning = `${error instanceof Error ? error.message : "Meta refresh unavailable."} Showing saved figures; missing spend remains unavailable.`;
         }
       }
     }
     return handleGET(new NextRequest(normalized, {headers: request.headers}), refreshWarning);
   };
-  return cachedProfitReport(db, profitReportCacheKey(normalized.searchParams), load, after);
+  return cachedProfitReport(db, profitReportCacheKey(normalized.searchParams), load, after, undefined, manual);
 }
 export const GET=withAdminAccess(async request => withPlatformFees(request, await withTopUpCharges(request, await handleCachedGET(request), "astrorekha"), "astrorekha"));

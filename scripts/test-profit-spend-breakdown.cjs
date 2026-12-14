@@ -30,7 +30,7 @@ const defaultAccounts = [
 ];
 
 function fixture(options = {}) {
-  const requests = [];
+  const requests = [], writes = [], payuReads = [];
   const storedRows = options.savedRows ? [...options.savedRows] : [];
   const now = new Date(options.now || '2026-09-07T10:00:00Z').getTime();
   class FixedDate extends Date {
@@ -45,6 +45,7 @@ function fixture(options = {}) {
         gte() { return query; }, lte() { return query; }, lt() { return query; }, order() { return query; },
         range(start, end) { bounds = [start, end]; return query; },
         upsert(rows) {
+          writes.push(...rows.map(row=>row.date));
           assert.notEqual(table,"payments","Profit refresh must not write payments");
           if (table === 'profit_sheet_calendar' || table === 'profit_sheet') for(const row of rows){const at=storedRows.findIndex(x=>x.date===row.date);if(at<0)storedRows.push(row);else storedRows[at]=row;}
           return { error: null };
@@ -100,10 +101,10 @@ function fixture(options = {}) {
     if (name === '@/lib/soulmate-orders') return soulmateOrders;
     if (name === '@/lib/profit-sheet-gst') return profitGst;
     if (name === '@/lib/payu-purchase-metadata') return purchaseMetadata;
-    if (name === '@/lib/payu-api') return { getPayUTransactions: async () => options.payuTransactions || [] };
+    if (name === '@/lib/payu-api') return { getPayUTransactions: async (...range) => {payuReads.push(range);return options.payuTransactions || [];} };
     return require(name);
   }, { cached: options.cached, Date: FixedDate, fetch, console: { ...console, error() {} } });
-  return { requests, storedRows, get: async (query = 'token=test&breakdownDate=2026-09-07') => {
+  return { requests, writes, payuReads, storedRows, get: async (query = 'token=test&breakdownDate=2026-09-07') => {
     const response = await route.GET({ url: `http://localhost/api/admin/profit-sheet?${query}`, headers: new Headers() });
     return { status: response.status, body: await response.json() };
   } };
@@ -399,10 +400,62 @@ for(const dayMode of ['business_1130_ist','calendar_ist'])test('closed partial '
  const r=await f.get(`token=test&adSource=meta&startDate=2026-09-07&endDate=2026-09-07&dayMode=${dayMode}&exchangeRate=100`);
  assert.equal(r.status,200);assert.equal(r.body.rows[0].adsCostINR,null);assert.equal(r.body.rows[0].netRevenue,null);assert.equal(r.body.rows[0].revenue,100);assert.match(r.body.syncWarning,/sync|access|permission/i);assert.deepEqual(f.storedRows,[saved]);
 });
-for(const dayMode of ['business_1130_ist','calendar_ist'])test('automatic refresh repairs existing old partial '+dayMode+' row once without duplicating it or writing payments',async()=>{
+for(const dayMode of ['business_1130_ist','calendar_ist'])test('automatic refresh repairs yesterday’s partial '+dayMode+' row once without duplicating it or writing payments',async()=>{
  const saved={date:'2026-09-07',synced_at:'2026-09-07T06:00:34Z',source:'meta_balance_snapshot',day:'Mon',revenue:0,ads_cost_inr:0,ads_cost_usd:0};
- const f=fixture({savedRows:[saved],now:'2026-09-10T09:00Z',dayMode,cached:true,accounts:defaultAccounts.slice(0,2),payuTransactions:[{txnid:'pay_verified',status:'success',amount:'100',addedon:'2026-09-07 15:00:00',udf2:'bundle'}]});
+ const f=fixture({savedRows:[saved],now:'2026-09-08T09:00Z',dayMode,cached:true,accounts:defaultAccounts.slice(0,2),payuTransactions:[{txnid:'pay_verified',status:'success',amount:'100',addedon:'2026-09-07 15:00:00',udf2:'bundle'}]});
  const q=`token=test&startDate=2026-09-07&endDate=2026-09-07&dayMode=${dayMode}&exchangeRate=100`;
  const first=await f.get(q);assert.equal(first.status,200);assert.ok(first.body.rows[0].adsCostINR>0);assert.equal(first.body.rows[0].revenue,100);assert.equal(f.storedRows.length,1);
  const calls=f.requests.length;const second=await f.get(q);assert.equal(second.status,200);assert.equal(second.body.rows[0].adsCostINR,first.body.rows[0].adsCostINR);assert.equal(f.storedRows.length,1);assert.equal(f.requests.length,calls);
 });
+
+for (const dayMode of ['calendar_ist','business_1130_ist']) {
+  const dates = Array.from({length:14},(_,i)=>'2026-12-'+String(i+1).padStart(2,'0'));
+  const savedRows = dates.map(date=>({date,synced_at:'2026-12-14T08:59:59Z',ads_cost_inr:123,ads_cost_usd:1.23,revenue:500}));
+  const finance = dates.map(date=>({date,received:50000,refund:0,bundleReceived:50000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}));
+  const options = {cached:true,dayMode,now:'2026-12-14T09:00:00Z',accounts:[defaultAccounts[1]],savedRows,finance,zero:true};
+  const query = 'token=test&adSource=meta&dayMode='+dayMode+'&exchangeRate=100&startDate=2026-12-01&endDate=';
+  for (const flag of ['refresh=1','sync=range','sync=last2']) {
+    test(dayMode+' '+flag+' displays 14 saved days but syncs only yesterday and today',async()=>{
+      const f = fixture(options);
+      const {status,body} = await f.get(query+dates[13]+'&'+flag);
+      assert.equal(status,200,JSON.stringify(body));
+      assert.deepEqual(f.writes,dates.slice(-2));
+      assert.deepEqual(body.rows.map(row=>row.date),dates);
+      assert.ok(body.rows.slice(0,12).every(row=>row.adsCostINR===123));
+      assert.deepEqual(f.storedRows.slice(0,12),savedRows.slice(0,12));
+      const insights = f.requests.filter(url=>url.pathname.endsWith('/insights'));
+      assert.equal(insights.length,2);
+      for (const url of insights) assert.deepEqual(JSON.parse(url.searchParams.get('time_range')),{since:dates[12],until:dates[13]});
+      assert.equal(f.payuReads.length,1);
+      assert.equal(f.payuReads[0][0],dates[12]);
+    });
+  }
+  test(dayMode+' saved history, even with gaps, never triggers dashboard sync',async()=>{
+    for (const flag of ['','&refresh=1','&sync=range','&sync=last2']) {
+      const f=fixture({...options,savedRows:savedRows.slice(0,10),finance:finance.slice(0,12)});
+      const {status,body}=await f.get(query+dates[11]+flag);
+      assert.equal(status,200);
+      assert.equal(body.rows[0].adsCostINR,123);
+      assert.equal(body.rows[11].adsCostINR,null);
+      assert.equal(body.syncedRange,null);
+      assert.deepEqual([f.requests,f.writes,f.payuReads],[[],[],[]]);
+    }
+  });
+  test(dayMode+' date picks, older clients and automatic refresh cannot expand the two-day window',async()=>{
+    for (const [flag,expected] of [
+      ['&refresh=1&refreshDates=2026-12-01,2026-12-14',[dates[13]]],
+      ['&sync=range&syncStartDate=2026-12-01&syncEndDate=2026-12-07',[]],
+      ['',dates.slice(-2)]
+    ]) {
+      const f=fixture({...options,savedRows:[]});
+      const {status}=await f.get(query+dates[13]+flag);
+      assert.equal(status,200);
+      assert.deepEqual(f.writes,expected);
+    }
+  });
+  test(dayMode+' refresh just before 11:30 IST uses the active reporting day',async()=>{
+    const f=fixture({...options,now:'2026-12-14T05:59:59Z'});
+    await f.get(query+dates[13]+'&refresh=1');
+    assert.deepEqual(f.writes,dayMode==='calendar_ist'?dates.slice(-2):dates.slice(11,13));
+  });
+}
