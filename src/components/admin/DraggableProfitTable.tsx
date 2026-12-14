@@ -1,5 +1,5 @@
 'use client';
-import {Children,cloneElement,createContext,isValidElement,useContext,useEffect,useRef,useState,type ReactElement,type ReactNode,type TableHTMLAttributes,type HTMLAttributes,type ThHTMLAttributes} from 'react';
+import {Children,cloneElement,createContext,isValidElement,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactElement,type ReactNode,type TableHTMLAttributes,type HTMLAttributes,type ThHTMLAttributes} from 'react';
 import {GripVertical} from 'lucide-react';
 import {useAdminAccess} from './AdminAccessGate';
 
@@ -14,9 +14,45 @@ export function reorderProfitColumns(order:string[],from:string,to:string,before
 type ColumnContext={ids:string[];order:string[];dragging:string|null;over:{id:string;before:boolean}|null;setDragging:(id:string|null)=>void;setOver:(target:{id:string;before:boolean}|null)=>void;reorder:(from:string,to:string,before:boolean)=>void;suppressClick:React.MutableRefObject<number>};
 const Context=createContext<ColumnContext|null>(null);
 const eventName='astro-profit-columns-changed';
+// The horizontal overflow container would trap a CSS sticky top. Move the
+// original header with page scroll so sorting, drag handles and widths stay in sync.
+function usePinnedProfitHeader() {
+  const ref = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const table = ref.current;
+    const head = table?.tHead;
+    if (!table || !head) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const { top, height } = table.getBoundingClientRect();
+      const offset = Math.max(0, Math.min(-top, height - head.offsetHeight));
+      head.style.transform = offset ? `translateY(${offset}px)` : '';
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(table);
+    observer.observe(document.body);
+    observer.observe(head);
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return ref;
+}
+
 export function DraggableProfitTable({columnIds,allColumnIds=columnIds,preferenceKey,children,...props}:TableHTMLAttributes<HTMLTableElement>&{columnIds:string[];allColumnIds?:string[];preferenceKey:string}){
   const access=useAdminAccess(),storageKey=`ar_profit_columns_v1:${access?.id||'anonymous'}:${preferenceKey}`,schema=allColumnIds.join('|');
   const [saved,setSaved]=useState<{key:string;ids:string[]}|null>(null),[dragging,setDragging]=useState<string|null>(null),[over,setOver]=useState<{id:string;before:boolean}|null>(null);
+  const tableRef = usePinnedProfitHeader();
   const suppressClick=useRef(0);
   useEffect(()=>{
     const defaults=schema.split('|');
@@ -31,7 +67,7 @@ export function DraggableProfitTable({columnIds,allColumnIds=columnIds,preferenc
     setSaved({key:storageKey,ids:next});
     try{localStorage.setItem(storageKey,JSON.stringify(next));window.dispatchEvent(new CustomEvent(eventName,{detail:storageKey}));}catch{/* Keep the arrangement for this visit if storage is unavailable. */}
   };
-  return <Context.Provider value={{ids:columnIds,order,dragging,over,setDragging,setOver,reorder,suppressClick}}><table {...props} data-draggable-profit-table={preferenceKey}>{children}</table></Context.Provider>;
+  return <Context.Provider value={{ids:columnIds,order,dragging,over,setDragging,setOver,reorder,suppressClick}}><table {...props} ref={tableRef} data-draggable-profit-table={preferenceKey}>{children}</table></Context.Provider>;
 }
 function orderedCells(children:ReactNode,context:ColumnContext|null){
   const cells=Children.toArray(children).filter(isValidElement) as ReactElement<Record<string,unknown>>[];

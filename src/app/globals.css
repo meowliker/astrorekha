@@ -149,3 +149,60 @@
 .onboarding-shell .onboarding-payment-cta {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 3.5rem);
 }
+
+/* Profit sheets scroll vertically with the page and horizontally within each table. */
+@media screen {
+  [data-draggable-profit-table] > thead {
+    position: relative;
+    z-index: 3;
+    background-color: #252d3f;
+    box-shadow: 0 1px 0 #394153, 0 4px 8px rgb(0 0 0 / 12%);
+  }
+
+  [data-draggable-profit-table] :is(th, td)[data-profit-column="date"] {
+    position: sticky;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    background-color: #252d3f;
+    box-shadow: inset -1px 0 #424b60, 5px 0 6px -3px rgb(0 0 0 / 35%);
+  }
+
+  [data-draggable-profit-table] > thead > tr {
+    background-color: transparent;
+  }
+
+  /* Put the row's own stripe, hover or total tint over an opaque base. */
+  [data-draggable-profit-table] > tfoot > tr,
+  [data-draggable-profit-table] td[data-profit-column="date"] {
+    background-color: inherit;
+  }
+
+  [data-draggable-profit-table] td[data-profit-column="date"]::before,
+  [data-draggable-profit-table] td[data-profit-column="date"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: #1a2235;
+    pointer-events: none;
+  }
+
+  [data-draggable-profit-table] td[data-profit-column="date"]::after {
+    z-index: -1;
+    background-color: inherit;
+    box-shadow: inset -1px 0 #394153;
+  }
+
+  [data-draggable-profit-table] td[data-profit-column="date"] span {
+    white-space: normal;
+    max-width: 8rem;
+  }
+}
+
+
+@media print {
+  [data-draggable-profit-table] > thead {
+    transform: none !important;
+  }
+}
