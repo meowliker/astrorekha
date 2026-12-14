@@ -1,3 +1,4 @@
+import { advertiserDates } from "./profit-window";
 import { campaignInsightFilter, selectedCampaignIds, type SoulmateAdAccount } from "./soulmate-campaigns";
 import { getMetaAccountWindowForRequest } from "./meta-ad-accounts";
 import { DAY_MS, profitDay, shiftProfitDate, type SoulmateAccountSpend } from "./soulmate-profit";
@@ -65,12 +66,14 @@ export async function fetchSoulmateMetaSpend(accounts: SoulmateAdAccount[], star
   // Bounded sequential accounts prevent a burst against Meta's account rate limits.
   for (const account of accounts) {
     const window = getMetaAccountWindowForRequest(account, start, end);
-    if (!window) continue;
+    if (!window || window.startMillis >= now) continue;
     if (!account.accessToken) throw new Error(`Missing Meta access for ${account.label || account.accountId}.`);
     const allowed = new Set(selectedCampaignIds(account));
-    const params = { fields: "campaign_id,date_start,spend", level: "campaign", filtering: campaignInsightFilter(account), time_increment: "1", time_range: JSON.stringify({ since: shiftProfitDate(start, -1), until: shiftProfitDate(end, 1) }) };
-    const [info, dailyResult, hourlyResult] = await Promise.all([
-      metaRead(account, "", { fields: "name,currency,timezone_name,balance,amount_spent,spend_cap" }),
+    const info = await metaRead(account, "", { fields: "name,currency,timezone_name" });
+    if (!info.timezone_name) throw new Error("Missing Meta account timezone.");
+    const range = advertiserDates(window.startMillis,Math.min(now,window.endMillis),info.timezone_name);
+    const params = { fields: "campaign_id,date_start,spend", level: "campaign", filtering: campaignInsightFilter(account), time_increment: "1", time_range: JSON.stringify(range) };
+    const [dailyResult, hourlyResult] = await Promise.all([
       insights(account, params),
       insights(account, { ...params, breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone" }),
     ]);

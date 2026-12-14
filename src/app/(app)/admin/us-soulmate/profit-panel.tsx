@@ -63,6 +63,7 @@ export function SoulmateProfitPanel() {
     let poll: ReturnType<typeof setTimeout> | undefined;
     if (manual) setSyncing(true);
     const params = new URLSearchParams({ start: rangeStart, end: rangeEnd, adSource, googleAccount });
+    if (days.length) params.set("refreshDates", days.slice(-2).join(","));
     if (manual && adSource === "google") params.set("refresh", "1");
     const queryKey = `${rangeStart}:${rangeEnd}:${adSource}:${googleAccount}`;
     const keepSaved = loadedQuery.current === queryKey;
@@ -74,7 +75,8 @@ export function SoulmateProfitPanel() {
       let result = await response.json();
       for (let attempt=0;result.preparing && attempt<20 && !abort.signal.aborted;attempt++) {
         await new Promise(resolve=>setTimeout(resolve,1500));
-        const retry=await fetch(`/api/admin/us-soulmate/profit?${new URLSearchParams({start:rangeStart,end:rangeEnd,adSource,googleAccount})}`,{headers:{Authorization:`Bearer ${localStorage.getItem("admin_session_token")||""}`},signal:abort.signal,cache:"no-store"});
+        params.delete("refresh");
+        const retry=await fetch(`/api/admin/us-soulmate/profit?${params}`,{headers:{Authorization:`Bearer ${localStorage.getItem("admin_session_token")||""}`},signal:abort.signal,cache:"no-store"});
         result=await retry.json(); if(!retry.ok)throw new Error(result.error||"Unable to load profit sheet.");
       }
       if(result.preparing)throw new Error("This reporting window is still being prepared. Please refresh.");
@@ -91,7 +93,7 @@ export function SoulmateProfitPanel() {
     }).catch((cause) => { if (!abort.signal.aborted) {setReportRefreshing(false); if (keepSaved) setNotice("Refresh failed. Showing saved figures from the time below."); else setError(cause.message);} })
       .finally(() => { if (!abort.signal.aborted) { setLoading(false); if (manual) setSyncing(false); } });
     return () => { abort.abort(); if (manual) setSyncing(false); if (poll) clearTimeout(poll); };
-  }, [rangeStart, rangeEnd, refresh, adSource, googleAccount]);
+  }, [rangeStart, rangeEnd, refresh, adSource, googleAccount, days]);
 
   const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("admin_session_token") || ""}`, "Content-Type": "application/json" });
   async function sync(mode: "last2" | "range", first?: string, last?: string) {
@@ -105,9 +107,9 @@ export function SoulmateProfitPanel() {
     }
     setSyncing(true); setNotice("");
     try {
-      const res = await fetch("/api/admin/us-soulmate/profit", { method: "POST", headers: authHeaders(), signal: AbortSignal.timeout(300_000), body: JSON.stringify({ mode, start: first, end: last }) });
+      const res = await fetch("/api/admin/us-soulmate/profit", { method: "POST", headers: authHeaders(), signal: AbortSignal.timeout(300_000), body: JSON.stringify(mode === "last2" ? { mode, start:rangeStart, end:rangeEnd, days:days.length ? days.slice(-2) : undefined } : { mode, start:first, end:last }) });
       const data = await res.json(); if (!res.ok) throw new Error(data.error);
-      setNotice(`Updated ${formatDate(data.syncedRange.start)} – ${formatDate(data.syncedRange.end)}. Other saved dates were kept.`);
+      setNotice(data.syncedRange ? `Updated ${formatDate(data.syncedRange.start)} – ${formatDate(data.syncedRange.end)}. Other saved dates were kept.` : "Showing saved history.");
       manualReload.current = true;
       setRefresh((n) => n + 1);
     } catch (e) {

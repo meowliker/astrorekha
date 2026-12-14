@@ -935,11 +935,9 @@ function AdminRevenuePage() {
       }
 
       // The range describes what to display. Only the server decides which days can sync.
-      if (manual) {
-        url += "&refresh=1";
-        if (adSource !== "google" && profitSheetSelectedDates.length) {
-          url += "&refreshDates=" + encodeURIComponent(profitSheetSelectedDates.slice(-2).join(","));
-        }
+      if (manual) url += "&refresh=1";
+      if (profitSheetSelectedDates.length) {
+        url += "&refreshDates=" + encodeURIComponent(profitSheetSelectedDates.slice(-2).join(","));
       }
       const res = await fetch(sourceUrl(url, adSource), {cache: "no-store", signal: AbortSignal.timeout(300_000)});
       if (requestId !== profitSheetRequestIdRef.current) return;
@@ -1131,7 +1129,7 @@ function AdminRevenuePage() {
     if (activeTab === "profit-sheet") {
       fetchProfitSheet();
     }
-  }, [activeTab, profitSheetStartDate, profitSheetEndDate, profitSheetDayMode, adSource, profitGoogleAccount]);
+  }, [activeTab, profitSheetStartDate, profitSheetEndDate, profitSheetDayMode, adSource, profitGoogleAccount, profitSheetSelectedDates]);
 
   // Re-read receipts and saved spend without triggering provider syncs on focus.
   // A mounted tab must not keep displaying an old snapshot indefinitely.

@@ -1,3 +1,4 @@
+import { recentProfitWindow } from "@/lib/profit-window";
 import { withTopUpCharges } from "@/lib/profit-topup-response";
 import { refreshRegionalProfit } from "@/lib/profit-refresh-jobs";
 import { googleProfitResponse } from "@/lib/google-profit-sheet";
@@ -22,10 +23,12 @@ async function handleGET(request: NextRequest) {
   const end = request.nextUrl.searchParams.get("end") || profitDay(Date.now());
   if (!validProfitDate(start) || !validProfitDate(end) || start < US_SOULMATE_PROFIT_START || end > profitDay(Date.now()) || end < start || Date.parse(end) - Date.parse(start) >= 366 * DAY_MS) return json({ error: "Choose valid dates from 28 October 2026, up to 366 days at a time." }, 400);
   try {
-    const recovery = await refreshRegionalProfit(db,"us-soulmate",start,end,1);
+    const picked = request.nextUrl.searchParams.get("refreshDates")?.split(",");
+    const recent = recentProfitWindow(start,end,profitDay(Date.now()),picked);
+    const recovery = recent ? await refreshRegionalProfit(db,"us-soulmate",recent.start,recent.end,1) : {failed:[]};
     const result = {...await readSoulmateProfitLedger(db, start, end),syncWarning:recovery.failed.map(f=>f.error).join(" ")||null};
     const adSource = parseAdSource(request.nextUrl.searchParams);
-    const google = adSource === "meta" ? null : await readGoogleSpend("us-soulmate", start, end, "business_1130_ist", Number(result.exchangeRate));
+    const google = adSource === "meta" ? null : await readGoogleSpend("us-soulmate", start, end, "business_1130_ist", Number(result.exchangeRate), db, picked);
     const finance = await readAdSourceFinance(db, "us-soulmate", adSource, start, end);
     if (adSource === "all") {
       const rows = result.rows.map(saved => {
@@ -62,7 +65,16 @@ async function handlePOST(request: NextRequest) {
     if (body.mode === "range") {
       if (!validProfitDate(body.start) || !validProfitDate(body.end)) return json({ error: "Choose valid backfill dates." }, 400);
       selected = { start: body.start, end: body.end };
-    } else if (body.mode !== "last2") return json({ error: "Choose a valid refresh mode." }, 400);
+    } else if (body.mode === "last2") {
+      const start = body.start ?? selected.start, end = body.end ?? selected.end;
+      if (!validProfitDate(start) || !validProfitDate(end) || start > end ||
+          (body.days != null && (!Array.isArray(body.days) || !body.days.every(validProfitDate)))) {
+        return json({error:"Choose valid refresh dates."},400);
+      }
+      const recent = recentProfitWindow(start < selected.start ? selected.start : start,end,selected.end,body.days);
+      if (!recent) return json({syncedRange:null});
+      selected = recent;
+    } else return json({ error: "Choose a valid refresh mode." }, 400);
     return json({ syncedRange: await syncSoulmateProfitLedger(db, selected.start, selected.end) });
   } catch (e) { return json({ error: e instanceof Error ? e.message : "Unable to refresh. Saved figures have been kept." }, 503); }
 }

@@ -4,6 +4,10 @@
   "framework": "nextjs",
   "crons": [
     {
+      "path": "/api/cron/sync-profit-history",
+      "schedule": "10 0,6,12,18,20 * * *"
+    },
+    {
       "path": "/api/cron/check-balance-additions",
       "schedule": "*/15 * * * *"
     },

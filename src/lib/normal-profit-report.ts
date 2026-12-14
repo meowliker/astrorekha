@@ -1005,6 +1005,14 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     let syncWarning: string | null = refreshWarning;
     const sync = searchParams.get("sync");
     const manual = sync === "range" || sync === "last2" || (!sync && searchParams.get("refresh") === "1");
+    const reportRate = async () => {
+      if (dashboardRefreshDates(searchParams, requestedStartDate, endDate, businessToday).length) return fetchExchangeRate();
+      const saved = await supabase.from(profitSheetTableForMode(dayMode)).select("exchange_rate")
+        .lte("date", endDate).gt("exchange_rate", 0).order("date", {ascending:false}).limit(1).maybeSingle();
+      const rate = Number(saved.data?.exchange_rate);
+      if (saved.error || !Number.isFinite(rate) || rate <= 0) throw new Error("Saved exchange rate unavailable.");
+      return rate;
+    };
     let refreshedRate: number | undefined;
     if (manual && adSource !== "google" && !searchParams.has("breakdownDate") && sourceBreakdownDate === null) {
       const dates = dashboardRefreshDates(searchParams, requestedStartDate, endDate, businessToday);
@@ -1021,8 +1029,8 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     }
     if (adSource !== "all" && !searchParams.has("breakdownDate")) {
       const [saved, finance] = await Promise.all([readProfitSheetRows(supabase, startDate, endDate, dayMode), readAdSourceFinance(supabase, "astrorekha", adSource, startDate, endDate, dayMode)]);
-      const googleRate = refreshedRate || Number(searchParams.get("exchangeRate")) || await fetchExchangeRate();
-      const google = adSource === "google" ? await readGoogleSpend("astrorekha", startDate, endDate, dayMode, googleRate) : null;
+      const googleRate = refreshedRate || Number(searchParams.get("exchangeRate")) || await reportRate();
+      const google = adSource === "google" ? await readGoogleSpend("astrorekha", startDate, endDate, dayMode, googleRate, supabase, searchParams.get("refreshDates")?.split(",")) : null;
       const rows = finance.map((day) => {
         const baseline = saved.find((row) => row.date === day.date);
         const revenue = (day.received - day.refund) / 100;
@@ -1129,7 +1137,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       const spend = adSource === "google" ? new Map() : await fetchMetaAdsDailySpend(supabase, breakdownDate, breakdownDate, exchangeRate, Date.now(), accounts, dayMode);
       const total = spend.get(breakdownDate) || { usd: 0, inr: 0 };
       if (adSource !== "meta") {
-        const google = await readGoogleSpend("astrorekha", breakdownDate, breakdownDate, dayMode, exchangeRate);
+        const google = await readGoogleSpend("astrorekha", breakdownDate, breakdownDate, dayMode, exchangeRate, supabase);
         if (!google.complete) return NextResponse.json({ error: google.warnings.join(" ") || "Google spend unavailable for this window." }, { status: 503 });
         for (const account of google.accounts) {
           const cost = account.dailySpendInr[breakdownDate]?.total || 0;
@@ -1152,7 +1160,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     }
 
     const customExchangeRate = searchParams.get("exchangeRate");
-    const exchangeRate = refreshedRate ?? (customExchangeRate ? parseFloat(customExchangeRate) : await fetchExchangeRate());
+    const exchangeRate = refreshedRate ?? (customExchangeRate ? parseFloat(customExchangeRate) : await reportRate());
     const rows = await readProfitSheetRows(supabase, startDate, endDate, dayMode);
     const missingRanges = getMissingReportingRanges(rows, startDate, endDate);
     // A missing Meta day must not hide verified receipts or erase saved dates.
@@ -1169,7 +1177,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
     if (missingRanges.length) syncWarning = [syncWarning,
       `Ad spend is unavailable for ${missingRanges.map(range => range.startDate === range.endDate ? range.startDate : `${range.startDate}–${range.endDate}`).join(", ")}. Revenue for those dates uses saved payment records; profit and ROAS remain unavailable.`
     ].filter(Boolean).join(" ");
-    const google = await readGoogleSpend("astrorekha", startDate, endDate, dayMode, exchangeRate);
+    const google = await readGoogleSpend("astrorekha", startDate, endDate, dayMode, exchangeRate, supabase, searchParams.get("refreshDates")?.split(","));
     const combinedRows = rows.map(row => {
       const cost = googleSpendForDay(google, row.date);
       if (!cost || row.spendUnavailable) return { ...row, adsCostINR: null, adsCostUSD: null, gst: null, netRevenue: null, profitPercent: null, roas: null, spendUnavailable: true,

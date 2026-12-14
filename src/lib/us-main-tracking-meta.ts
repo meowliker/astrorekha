@@ -1,3 +1,5 @@
+import { advertiserDates } from "./profit-window";
+import { googleAccountDayWindow } from "./google-ads-reporting";
 import { metaSpendForCalendarDays } from './consolidated-meta-calendar';
 import { metaReportingFetch } from "./meta-reporting-fetch";
 // Soulmate-only Meta reader. Normal tracking keeps its original account-wide reader.
@@ -144,13 +146,18 @@ export async function fetchMetaTrackingAccount(
       limit: "200",
     });
     const buffered = bufferedMetaRange(dates.start, dates.end);
+    const calendar = calendarTimezone;
+    const spendRange = calendar && metadata.timezone_name
+      ? advertiserDates(googleAccountDayWindow(dates.start,calendar).start,
+        Math.min(googleAccountDayWindow(dates.end,calendar).end,Date.now()),metadata.timezone_name)
+      : buffered;
     const hourlyParams = new URLSearchParams({
       access_token: credential.accessToken,
       fields: "campaign_id,date_start,spend,inline_link_clicks",
       level: "campaign",
       time_increment: "1",
       breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone",
-      time_range: JSON.stringify(buffered),
+      time_range: JSON.stringify(spendRange),
       limit: "5000",
     });
     const dailyParams = new URLSearchParams({
@@ -158,14 +165,14 @@ export async function fetchMetaTrackingAccount(
       fields: "campaign_id,date_start,spend",
       level: "campaign",
       time_increment: "1",
-      time_range: JSON.stringify(buffered),
+      time_range: JSON.stringify(spendRange),
       limit: "5000",
     });
     for (const params of [insightParams, hourlyParams, dailyParams]) params.set("filtering", campaignInsightFilter(credential));
     campaignParams.set("filtering", JSON.stringify([{ field: "id", operator: "IN", value: [...allowed] }]));
     const [insights, metadataRows, hourlySpend, dailySpend] = await Promise.all([
-      collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20, { refresh }),
-      collectPages<MetaCampaign>(`${accountUrl}/campaigns?${campaignParams}`, 20),
+      calendarTimezone ? {rows:[] as MetaInsight[],truncated:false} : collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20, { refresh }),
+      calendarTimezone ? {rows:[] as MetaCampaign[],truncated:false} : collectPages<MetaCampaign>(`${accountUrl}/campaigns?${campaignParams}`, 20),
       collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20, { refresh }),
       collectPages<CampaignSpendRow>(`${accountUrl}/insights?${dailyParams}`, 20, { refresh }),
     ]);

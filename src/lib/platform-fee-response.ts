@@ -1,5 +1,6 @@
+import {googleProfitRegion} from './google-profit-region';
 import type { NextRequest } from 'next/server';
-import { googleOrderAccount, readGoogleProfitContext, readConsolidatedGoogleContext } from './google-ads-reporting';
+import { googleOrderAccount, savedGoogleCampaigns } from './google-ads-reporting';
 import { getSupabaseAdmin } from './supabase-admin';
 import { parseAdSource, type AcquisitionFunnel } from './admin-acquisition';
 import { applyPlatformFeeDay, readPlatformFeeDays, unavailablePlatformFeeDays } from './platform-fee-report';
@@ -14,12 +15,12 @@ export async function withPlatformFees(request:NextRequest,response:Response,fun
   // Regional Meta sheets use their fixed 11:30 window; Google is scoped below.
   const mode=report.dayMode==='calendar_ist'?'calendar_ist':report.dayMode==='business_1130_ist' || funnel==='soulmate'?'business_1130_ist':requestedMode;
   const dates = report.rows.map((r:{date:string})=>r.date) as string[];
-  const sorted=[...dates].sort();
+
   let days;
   try {
   const context=source==='google' && report.dayMode==='google_account' && dates.length
-    ? await readGoogleProfitContext(report.account.id,funnel,sorted[0],sorted.at(-1)!) : null;
-  const scope=context ? {timezone:context.account.timezone, include:(row:import('./admin-acquisition').Attribution)=>googleOrderAccount(row,context.campaigns)===report.account.id,unknownRefundTime:()=>{}} : undefined;
+    ? await savedGoogleCampaigns(getSupabaseAdmin({fresh:true})) : null;
+  const scope=context ? {timezone:report.account.timezone, include:(row:import('./admin-acquisition').Attribution)=>googleOrderAccount(row,context)===report.account.id,unknownRefundTime:()=>{}} : undefined;
   days=await readPlatformFeeDays(()=>getSupabaseAdmin({fresh:true}),dates,funnel,source,mode,scope);
   } catch { days=unavailablePlatformFeeDays(dates,'Platform fee attribution could not be verified.'); }
   const rows=report.rows.map((r:Parameters<typeof applyPlatformFeeDay>[0])=>applyPlatformFeeDay(r,days.get(r.date)!,funnel==='astrorekha'));
@@ -40,13 +41,13 @@ export async function withConsolidatedPlatformFees(response:Response) {
  if(!Array.isArray(report.rows) || report.country!=="india")return response;
  const dates=report.rows.map(r=>r.date);
  const keys=[...new Set(report.rows.flatMap(r=>r.contributions.map(p=>p.key)))];
- const sorted=[...dates].sort();
+
  const googleContext=dates.length && keys.some(key=>key.endsWith(':google'))
-  ? await readConsolidatedGoogleContext('india',sorted[0],sorted.at(-1)!,'calendar_ist',report.exchangeRate).catch(()=>null) : null;
+  ? await savedGoogleCampaigns(getSupabaseAdmin({fresh:true})).catch(()=>null) : null;
  const bySource=new Map(await Promise.all(keys.map(async key=>{
   const [funnel,source]=key.split(':');
   if(source==='google' && !googleContext) return [key,unavailablePlatformFeeDays(dates,'Platform fee attribution could not be verified.')] as const;
-  const scope=googleContext && source==='google'?{timezone:'Asia/Kolkata',include:(row:import('./admin-acquisition').Attribution)=>googleOrderAccount(row,googleContext.campaigns)===googleContext.accountId,unknownRefundTime:()=>{}}:undefined;
+  const scope=googleContext && source==='google'?{timezone:'Asia/Kolkata',include:(row:import('./admin-acquisition').Attribution)=>googleOrderAccount(row,googleContext)===googleProfitRegion("astrorekha").id,unknownRefundTime:()=>{}}:undefined;
   return [key,await readPlatformFeeDays(()=>getSupabaseAdmin({fresh:true}),dates,funnel as AcquisitionFunnel,source as 'meta'|'google','calendar_ist',scope)] as const;
  })));
  const rows=report.rows.map(row=>{

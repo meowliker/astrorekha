@@ -1,3 +1,4 @@
+import { recentProfitWindow } from './profit-window';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { after } from 'next/server';
@@ -10,8 +11,8 @@ import { retainVerifiedGoogleProfit } from './google-profit-retention';
 import { googleProfitRegion } from './google-profit-region';
 import { SUPERPROFILE_REPORTING_NOTE } from './superprofile-finance';
 
-export function googleProfitCacheKey(funnel: string, account: string, start: string, end: string, rate: string | null) {
-  return createHash('sha256').update(JSON.stringify(['google-region-profit-v8', funnel, account, start, end, rate || 'auto'])).digest('hex');
+export function googleProfitCacheKey(funnel: string, account: string, start: string, end: string, rate: string | null, picks?:string[]) {
+  return createHash('sha256').update(JSON.stringify(['google-region-profit-v8', funnel, account, start, end, rate || 'auto', ...(picks ? [picks] : [])])).digest('hex');
 }
 
 /** India Google reporting uses revenue GST less ad GST; US reporting has no tax. */
@@ -107,12 +108,19 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
     if (suppliedRate && (!Number.isFinite(Number(suppliedRate)) || Number(suppliedRate)<=0)) throw new Error('Choose a valid exchange rate.');
   } catch (error) { return Response.json({error:(error as Error).message},{status:400}); }
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const picks = params.get('refreshDates')?.split(',');
   const manual = params.get('refresh') === '1';
   const load = async () => {
-    const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end,manual);
+    const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end,manual,picks);
     const today = googleAccountDate(Date.now(),account.timezone);
     if (start>today) return Response.json({error:'The selected dates have not started in this account timezone.'},{status:400});
     let rate = Number(suppliedRate);
+    if (!rate && !recentProfitWindow(start,end,today,picks)) {
+      const saved = await db.from('profit_sheet_calendar').select('exchange_rate').lte('date',end)
+        .gt('exchange_rate',0).order('date',{ascending:false}).limit(1).maybeSingle();
+      rate = Number(saved.data?.exchange_rate);
+      if (saved.error || !Number.isFinite(rate) || rate<=0) throw new Error('Saved exchange rate unavailable.');
+    }
     if (!rate) {
       const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD',{signal:AbortSignal.timeout(10000)});
       if (!response.ok) throw new Error('Exchange rate unavailable.');
@@ -169,7 +177,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
       rows:unmatched.filter(day=>day.orders||day.refunds),unknownRefundTime:unmatchedRefundTime,
     }});
   };
-  try { const response = await cachedProfitReport(db,googleProfitCacheKey(funnel,id,start,end,suppliedRate),load,after,async(fresh,previous) => {
+  try { const response = await cachedProfitReport(db,googleProfitCacheKey(funnel,id,start,end,suppliedRate,picks),load,after,async(fresh,previous) => {
     const merge = (next: Record<string,unknown>, before: Record<string,unknown> | null): Record<string,unknown> & {additionalReports:Record<string,unknown>[]} => {
       const main = retainVerifiedGoogleProfit(next, before);
       const extras = (next.additionalReports || []) as Record<string,unknown>[];

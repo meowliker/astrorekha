@@ -1,3 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from './supabase-admin';
+import { recentProfitWindow } from './profit-window';
+import { shiftReportDate, reportingToday } from './profit-completion';
+import { readProfitDays, reportDates, saveProfitDays } from './profit-day-store';
 import { google } from 'googleapis';
 import { GOOGLE_SPLIT_HOUR_NOTICE } from './google-ads-reporting-notices';
 import { campaignNameKey, campaignNameMatches, trackingDayStartUtc, nextTrackingDayStartUtc, type TrackingCampaign, type TrackingDayMode } from './tracking-dashboard';
@@ -307,22 +312,135 @@ export function googleWorkspaceFunnels(accountId: string, funnel: AcquisitionFun
 export function aggregateGoogleWorkspaceDays(raw: Snapshot, funnel: AcquisitionFunnel, start:string, end:string, now=Date.now()) {
   return aggregateGoogleAccountDays(raw,funnel,start,end,now,googleWorkspaceFunnels(raw.customer.id,funnel));
 }
-export async function readGoogleProfitContext(accountId:string, funnel:AcquisitionFunnel,start:string,end:string,manual=false) {
+// The reporting store holds account-local spend evidence only, never access tokens,
+// buyer data or landing URLs. Keep the hourly evidence for legacy mixed windows.
+type SavedGoogleDay = {
+  customer: Snapshot['customer']; fetchedAt:string;
+  landing:Array<[string,AcquisitionFunnel|null,string]>;
+  hours:Array<[string,number,string]>;
+  destinations:Array<[string,AcquisitionFunnel|null]>;
+};
+const landingPaths = {astrorekha:'/',soulmate:'/soulmate','us-main':'/us','us-soulmate':'/us/soulmate'};
+const destinationUrl = (f:AcquisitionFunnel|null)=> f ? 'https://astrorekha.com'+landingPaths[f] : '';
+const googleScope = (id:string)=>'google:'+id;
+const googleZone = (id:string)=>id==='4870113996'?'America/New_York':'Asia/Kolkata';
+const catalogKey='profit-catalog:google:v1';
+
+export async function savedGoogleCampaigns(db:SupabaseClient):Promise<GoogleCampaignAccount[]> {
+  const {data,error}=await db.from('admin_profit_report_cache').select('payload').eq('cache_key',catalogKey).maybeSingle();
+  if(error || !Array.isArray(data?.payload)) throw new Error('Saved Google campaign attribution unavailable.');
+  return data.payload;
+}
+
+async function collectGoogleDays(db:SupabaseClient,id:string,start:string,end:string,manual:boolean,repair=false) {
+  const other=GOOGLE_ADS_CUSTOMERS.find(value=>value!==id)!;
+  const [raw,otherRows]=await Promise.all([snapshot(id,start,end,manual),
+    search(other,"SELECT campaign.id, campaign.name FROM campaign WHERE campaign.status IN ('ENABLED','PAUSED','REMOVED')")]);
+  if(raw.customer.id!==id || new Intl.DateTimeFormat('en-US',{timeZone:raw.customer.timeZone}).resolvedOptions().timeZone!==
+    new Intl.DateTimeFormat('en-US',{timeZone:googleZone(id)}).resolvedOptions().timeZone) throw new Error('Google account or reporting timezone changed.');
+  const campaigns=[...raw.campaigns.map(r=>({id:r.campaign!.id,name:r.campaign!.name,accountId:id})),
+    ...otherRows.map(r=>({id:r.campaign!.id,name:r.campaign!.name,accountId:other}))];
+  const days=new Map<string,SavedGoogleDay>();
+  for(const date of reportDates(start,end)) {
+    const landing=raw.landing.filter(r=>r.segments!.date===date);
+    const hours=raw.hours.filter(r=>r.segments!.date===date);
+    const ids=new Set(hours.map(row=>row.campaign!.id));
+    const destinations:SavedGoogleDay['destinations']=[];
+    for(const row of raw.destinations) if(ids.has(row.campaign!.id)) {
+      for(const url of row.adGroupAd?.ad.finalUrls||[]) destinations.push([row.campaign!.id,googleDestination(url)]);
+    }
+    days.set(date,{customer:raw.customer,fetchedAt:raw.fetchedAt,destinations,
+      landing:landing.map(r=>[r.campaign!.id,googleDestination(r.landingPageView!.unexpandedFinalUrl),String(metric(r.metrics?.costMicros))]),
+      hours:hours.map(r=>[r.campaign!.id,r.segments!.hour!,String(metric(r.metrics?.costMicros))])});
+  }
+  const {error}=await db.from('admin_profit_report_cache').upsert({cache_key:catalogKey,payload:campaigns,fetched_at:raw.fetchedAt},{onConflict:'cache_key'});
+  if(error) throw new Error('Unable to save Google attribution.');
+  // A partial current day must never become a final historical zero on rollover.
+  const observed=googleAccountDate(raw.fetchedAt,raw.customer.timeZone);
+  const verified=new Map([...days].filter(([date])=>date<observed && !googleSpendReportsDisagree(
+    raw.landing.filter(r=>r.segments!.date===date),raw.hours.filter(r=>r.segments!.date===date))));
+  await saveProfitDays(db,googleScope(id),verified,repair);
+  return {days,campaigns};
+}
+
+export async function recoverGoogleProfitDays(db:SupabaseClient,id:string,start:string,end:string,maxBatches=1) {
+  validateGoogleRange(start,end);
+  if(!(GOOGLE_ADS_CUSTOMERS as readonly string[]).includes(id)) throw new Error('Invalid account.');
+  const last=shift(googleAccountDate(Date.now(),googleZone(id)),-1);
+  const saved=await readProfitDays<SavedGoogleDay>(db,googleScope(id),start,end);
+  const missing=reportDates(start,end).filter(d=>d<=last && !saved.has(d));
+  // A single Google date query covers a contiguous gap. Never span saved dates.
+  for(let batch=0,index=missing.length-1;batch<maxBatches && index>=0;batch++) {
+    const to=missing[index];
+    while(index>0 && missing[index-1]===shiftReportDate(missing[index],-1) && missing[index-1]>=shiftReportDate(to,-30)) index--;
+    await collectGoogleDays(db,id,missing[index--],to,true,true);
+  }
+  return missing.length;
+}
+
+async function profitSnapshot(db:SupabaseClient,id:string,start:string,end:string,manual=false,picks?:string[],onlySaved=false) {
+  const today=googleAccountDate(Date.now(),googleZone(id));
+  const window=recentProfitWindow(start,end,today,picks);
+  const saved=await readProfitDays<SavedGoogleDay>(db,googleScope(id),start,end);
+  const live=!onlySaved && window ? await collectGoogleDays(db,id,window.start,window.end,manual) : null;
+  const campaigns=live?.campaigns || await savedGoogleCampaigns(db);
+  const missing:string[]=[];
+  const raw:Snapshot={customer:{id,timeZone:googleZone(id),currencyCode:id==='4870113996'?'USD':'INR',descriptiveName:id==='4870113996'?'Astro USA':'Astro India'},
+    campaigns:campaigns.filter(c=>c.accountId===id).map(c=>({campaign:{id:c.id,name:c.name}})),
+    destinations:[],hours:[],landing:[],fetchedAt:''};
+  for(const date of reportDates(start,end)) {
+    if(date>today)continue;
+    const day=live?.days.get(date) || saved.get(date);
+    if(!day || day.customer.id!==id) {missing.push(date);continue;}
+    raw.customer=day.customer;
+    if(day.fetchedAt>raw.fetchedAt) raw.fetchedAt=day.fetchedAt;
+    const campaign=(cid:string)=>({id:cid,name:''});
+    for(const [cid,destination] of day.destinations)raw.destinations.push({campaign:campaign(cid),adGroupAd:{ad:{finalUrls:[destinationUrl(destination)]}}});
+    for(const [cid,destination,costMicros] of day.landing)raw.landing.push({campaign:campaign(cid),segments:{date},landingPageView:{unexpandedFinalUrl:destinationUrl(destination)},metrics:{costMicros}});
+    for(const [cid,hour,costMicros] of day.hours)raw.hours.push({campaign:campaign(cid),segments:{date,hour},metrics:{costMicros}});
+  }
+  return {raw,campaigns,missing};
+}
+
+function markGoogleGaps(report:GoogleAccountReport,missing:string[]) {
+  if(missing.length){
+    report.unavailableDates=[...new Set([...(report.unavailableDates||[]),...missing])];
+    report.account.error='Some Google spend is awaiting historical recovery.';
+    report.warnings.push(report.account.error);
+  }
+  return report;
+}
+
+export async function readGoogleProfitContext(accountId:string,funnel:AcquisitionFunnel,start:string,end:string,manual=false,picks?:string[]) {
   if (!(GOOGLE_ADS_CUSTOMERS as readonly string[]).includes(accountId)) throw new Error('Choose a configured Google account.');
   validateGoogleRange(start,end);
-  // Both campaign catalogs are needed to reject ambiguous cross-account names.
-  const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id=>snapshot(id,start,end,manual)));
-  const raw = snapshots.find(item=>item.customer.id===accountId)!;
-  const campaigns = snapshots.flatMap(item=>item.campaigns.map(row=>({id:row.campaign!.id,name:row.campaign!.name,accountId:item.customer.id})));
-  const primary = aggregateGoogleWorkspaceDays(raw,funnel,start,end);
-  return {account:primary,
-    accounts:snapshots.map(item=>aggregateGoogleAccountDays(item,funnel,start,end)),
-    campaigns,fetchedAt:snapshots.map(item=>item.fetchedAt).sort()[0]};
+  const {raw,campaigns,missing}=await profitSnapshot(getSupabaseAdmin({fresh:true}),accountId,start,end,manual,picks);
+  const account=aggregateGoogleWorkspaceDays(raw,funnel,start,end);
+  if(missing.length){
+    account.error='Some Google spend is awaiting historical recovery.';
+    for(const row of account.rows)if(missing.includes(row.date)){row.costMicros=null;row.status='unavailable';}
+  }
+  return {account,campaigns,fetchedAt:raw.fetchedAt};
 }
-export async function readGoogleSpend(funnel: AcquisitionFunnel, start: string, end: string, mode: TrackingDayMode, rate: number): Promise<GoogleSpendReport> {
+export async function readGoogleSpend(funnel: AcquisitionFunnel, start: string, end: string, mode: TrackingDayMode, rate: number, db?:SupabaseClient, picks?:string[]): Promise<GoogleSpendReport> {
   validateGoogleRange(start, end);
   const results = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(async id => {
-    try { const raw = await snapshot(id, shift(start, -1), shift(end, 2)); return { report: aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate), fetchedAt: raw.fetchedAt }; }
+    try {
+      if(db) {
+        const zone=googleZone(id);
+        const first=googleAccountDate(trackingDayStartUtc(start,mode),zone);
+        const last=googleAccountDate(Date.parse(nextTrackingDayStartUtc(end,mode))-1,zone);
+        const recent=recentProfitWindow(start,end,reportingToday(mode),picks);
+        const overlap=recent ? reportDates(googleAccountDate(trackingDayStartUtc(recent.start,mode),zone),
+          googleAccountDate(Date.parse(nextTrackingDayStartUtc(recent.end,mode))-1,zone)) : [];
+        const {raw,missing}=await profitSnapshot(db,id,first,last,false,overlap,!recent);
+        const gaps=reportDates(start,end).filter(d=>missing.some(m=>{
+          const span=googleAccountDayWindow(m,zone);
+          return span.start<Date.parse(nextTrackingDayStartUtc(d,mode)) && span.end>Date.parse(trackingDayStartUtc(d,mode));
+        }));
+        return {report:markGoogleGaps(aggregateGoogleSnapshot(raw,funnel,start,end,mode,rate),gaps),fetchedAt:raw.fetchedAt};
+      }
+      const raw = await snapshot(id, shift(start, -1), shift(end, 2)); return { report: aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate), fetchedAt: raw.fetchedAt }; }
     catch (error) { return { report: { account: { id: `google:${id}`, name: `Google · ${id}`, currency: '', timezone: '', error: error instanceof Error ? error.message : 'Google Ads unavailable' }, campaigns: [], dailySpendInr: {}, hourlySpendInr: {}, warnings: [error instanceof Error ? error.message : 'Google Ads unavailable'] } satisfies GoogleAccountReport, fetchedAt: new Date().toISOString() }; }
   }));
   return googleSpendReport(results);
@@ -381,11 +499,11 @@ export function googleHourlySpendForDay(report: GoogleSpendReport | null, day: s
  * Legacy INR /discover campaigns in Astro USA remain exclusively in USA reporting. */
 export async function readConsolidatedGoogleContext(country: 'india' | 'us', start: string, end: string, mode: TrackingDayMode, rate: number, manual=false) {
   validateGoogleRange(start, end);
-  const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id => snapshot(id, shift(start, -1), shift(end, 2), manual)));
-  const raw = snapshots.find(item => item.customer.id === (country === 'india' ? '6752275511' : '4870113996'))!;
+  const id=country==='india'?'6752275511':'4870113996';
+  const {raw,campaigns,missing}=await profitSnapshot(getSupabaseAdmin({fresh:true}),id,start,end,manual);
   const funnels: AcquisitionFunnel[] = country === 'india' ? ['astrorekha', 'soulmate'] : ['us-main', 'us-soulmate'];
   return { accountId: raw.customer.id,
-    campaigns: snapshots.flatMap(item => item.campaigns.map(row => ({id: row.campaign!.id, name: row.campaign!.name, accountId: item.customer.id}))),
-    reports: Object.fromEntries(funnels.map(funnel => [funnel, aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate, true, googleWorkspaceFunnels(raw.customer.id,funnel))])),
+    campaigns,
+    reports: Object.fromEntries(funnels.map(funnel => [funnel, markGoogleGaps(aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate, true, googleWorkspaceFunnels(raw.customer.id,funnel)),missing)])),
     fetchedAt: raw.fetchedAt };
 }

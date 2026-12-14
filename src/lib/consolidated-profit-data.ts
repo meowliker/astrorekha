@@ -1,3 +1,6 @@
+import { recentProfitWindow } from './profit-window';
+import { readProfitDays, saveProfitDays, reportDates } from './profit-day-store';
+import { profitRefreshBatches } from './profit-completion';
 import { claimCampaignScope } from "./meta-ad-scope";
 import { createHash } from 'node:crypto';
 import type { BalanceReading } from './account-balances-types';
@@ -15,7 +18,7 @@ import { fetchMetaTrackingAccount as usMeta } from './us-main-tracking-meta';
 import { trackingDayStartUtc, nextTrackingDayStartUtc } from './tracking-dashboard';
 import { calculateProfitSheetGst } from './profit-sheet-gst';
 import { usGoogleFinanceDay } from './google-profit-sheet';
-import { countryMode, countryTimezone, countryWindow, financialValues, combineRow, totalRows, roundMoney, type AccountSpend, type Country, type Contribution, type Balance, type ConsolidatedReport } from './consolidated-profit';
+import { countryDate, countryMode, countryTimezone, countryWindow, financialValues, combineRow, totalRows, roundMoney, type AccountSpend, type Country, type Contribution, type Balance, type ConsolidatedReport } from './consolidated-profit';
 
 const shift = (date: string, n: number) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 const labels: Record<AcquisitionFunnel, string> = { astrorekha: 'AstroRekha', soulmate: 'Soulmate', 'us-main': 'US AstroRekha', 'us-soulmate': 'US Soulmate' };
@@ -23,7 +26,17 @@ const emptyDay = (date: string): SourceFinanceDay => ({date, received:0, refund:
 const credentialsFor = { astrorekha: normalMetaCredentials, soulmate: indiaSoulCredentials, 'us-main': usMainCredentials, 'us-soulmate': usSoulCredentials };
 const googleDay = (report: GoogleAccountReport, date: string) => googleSpendForDay({accounts:[report], complete:!report.account.error, warnings:report.warnings, fetchedAt:''}, date);
 
-export async function loadConsolidatedProfit(db: SupabaseClient, country: Country, start: string, end: string, manual = false): Promise<ConsolidatedReport> {
+type DailyMeta = {
+  scopeKey:string; fetchedAt:string; covered:boolean;
+  accounts:{account:Awaited<ReturnType<typeof indiaMeta>>['account'];total:number;indian:number}[];
+};
+const historyScope = (country:Country,funnel:AcquisitionFunnel) => 'calendar-meta:'+country+':'+funnel;
+
+export async function loadConsolidatedProfit(db: SupabaseClient, country: Country, start: string, end: string, manual = false,
+  operation: 'dashboard'|'repair' = 'dashboard'): Promise<ConsolidatedReport> {
+  const observedAt=new Date();
+  const today=countryDate(observedAt,country);
+  const live=operation==='dashboard'?recentProfitWindow(start,end,today):{start,end};
   const mode = countryMode(country), currency = country === 'india' ? 'INR' as const : 'USD' as const;
   const funnels: AcquisitionFunnel[] = country === 'india' ? ['astrorekha', 'soulmate'] : ['us-main', 'us-soulmate'];
   const dates: string[] = []; for (let date = start; date <= end; date = shift(date, 1)) dates.push(date);
@@ -32,25 +45,28 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
   if (savedRate.error || !Number.isFinite(Number(savedRate.data?.exchange_rate)) || Number(savedRate.data?.exchange_rate) <= 0) throw new Error('A saved USD to INR reporting rate is required.');
   const rate = Number(savedRate.data!.exchange_rate);
   const timezone=countryTimezone(country);
-  const range = {startMillis:googleAccountDayWindow(start,timezone).start,endMillis:googleAccountDayWindow(end,timezone).end};
+  const range = live ? {startMillis:googleAccountDayWindow(live.start,timezone).start,endMillis:googleAccountDayWindow(live.end,timezone).end} : null;
   const parts = new Map(dates.map(date => [date, [] as Contribution[]]));
   const accountCredentials = new Map<string, MetaAccountCredential[]>();
   const assignedCampaigns = new Map<string, Set<string> | null>();
   const balanceSources = new Map<string, {key:string; credential:MetaAccountCredential}[]>();
-  const google = await readConsolidatedGoogleContext(country,start,end,mode,rate,manual);
+  // Recovery only rebuilds missing Meta spend, without reading orders or contacting Google.
+  const repair = operation==='repair';
+  const google = repair ? null : await readConsolidatedGoogleContext(country,start,end,mode,rate,manual);
   let unassignedOrders = 0;
   const unassignedOrdersByFunnel: Record<string,number> = {};
   for (const funnel of funnels) {
     for (const source of ['meta','google'] as const) {
+      if (repair && source==='google') continue;
       let unknownRefund = false;
       const scope = {timezone,
-        include:(row:Attribution) => source !== 'google' || googleOrderAccount(row,google.campaigns) === google.accountId,
+        include:(row:Attribution) => source !== 'google' || googleOrderAccount(row,google!.campaigns) === google!.accountId,
         unknownRefundTime:() => {unknownRefund=true;}};
-      const finance = await readAdSourceFinance(db,funnel,source,start,end,mode,scope);
+      const finance = repair ? dates.map(emptyDay) : await readAdSourceFinance(db,funnel,source,start,end,mode,scope);
       let legacy: SourceFinanceDay[] | undefined;
       if (funnel === 'us-main' && source === 'google') legacy = await readAdSourceFinance(db,'astrorekha','google',start,end,mode,scope);
       if (source === 'google') {
-        const unmatched = await readAdSourceFinance(db,funnel,source,start,end,mode,{...scope,include:row=>googleOrderAccount(row,google.campaigns)===null});
+        const unmatched = await readAdSourceFinance(db,funnel,source,start,end,mode,{...scope,include:row=>googleOrderAccount(row,google!.campaigns)===null});
         unassignedOrdersByFunnel[funnel] = unmatched.reduce((sum,row)=>sum+row.orders,0);
         unassignedOrders += unassignedOrdersByFunnel[funnel];
       }
@@ -59,7 +75,9 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
       let scopeKey = '';
       let selectionValid = false;
       const scopedCredentials: MetaAccountCredential[] = [];
-      if (source === 'meta') {
+      const history=source==='meta' ? await readProfitDays<DailyMeta>(db,historyScope(country,funnel),start,end) : new Map<string,DailyMeta>();
+      const closed=new Map<string,DailyMeta>();
+      if (source === 'meta' && live && range) {
         try {
           const unavailable: MetaAccountCredential[] = [];
           const credentials = funnel === 'astrorekha'
@@ -74,7 +92,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             selectionValid = false;
             claimCampaignScope(assignedCampaigns, credential);
             selectionValid = true;
-            meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode,manual,true) : usMeta(credential,{start,end},1,mode,timezone,manual)));
+            meta.push(await (country === 'india' ? indiaMeta(credential,live,rate,mode,manual,true) : usMeta(credential,live,1,mode,timezone,manual)));
           }
           if (meta.some(item=>item.account.error)) {
             console.warn('[consolidated-profit] Incomplete Meta spend', {funnel, start, end, unavailable:unavailable.length,
@@ -94,15 +112,24 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
           const window = getMetaAccountWindowForRequest(credential,shift(day.date,-1),shift(day.date,1),'calendar_ist');
           return window && window.startMillis < dayWindow.end && window.endMillis > dayWindow.start;
         });
-        const covered = country !== 'us' || dayCredentials.length > 0;
+        const historical=source==='meta' && (!live || day.date<live.start || day.date>live.end);
+        const saved=historical ? history.get(day.date) : undefined;
+        const covered = historical ? !!saved?.covered : country !== 'us' || dayCredentials.length > 0;
         const dayAccounts = new Set(dayCredentials.map(credential=>credential.accountId));
-        const dayMeta = meta.filter(item=>dayAccounts.has(item.account.id));
-        const dayMetaError = metaError || dayMeta.some(item=>Boolean(item.account.error) || !(country==='us' ? ['USD'] : ['USD','INR']).includes(item.account.currency));
+        const dayMeta = historical ? (saved?.accounts||[]).map(item=>({account:item.account,
+          dailySpendInr:{[day.date]:{total:item.total,indian:item.indian}}})) : meta.filter(item=>dayAccounts.has(item.account.id));
+        const dayMetaError = (historical ? !saved : metaError) || dayMeta.some(item=>Boolean(item.account.error) || !(country==='us' ? ['USD'] : ['USD','INR']).includes(item.account.currency));
+        if (source==='meta' && !historical && !dayMetaError && day.date<today &&
+            dayMeta.every(item=>Number.isFinite(item.dailySpendInr[day.date]?.total) && Number.isFinite(item.dailySpendInr[day.date]?.indian))) {
+          closed.set(day.date,{covered,scopeKey,fetchedAt:observedAt.toISOString(),accounts:dayMeta.map(item=>({
+            account:item.account,total:item.dailySpendInr[day.date].total,indian:item.dailySpendInr[day.date].indian
+          }))});
+        }
         if (source === 'meta' && !dayMetaError && covered) {
           spend = dayMeta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.total || 0),0);
           indianSpend = dayMeta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.indian || 0),0);
         } else if (source === 'google') {
-          const current = googleDay(google.reports[funnel],day.date);
+          const current = googleDay(google!.reports[funnel],day.date);
           spend = current?.total ?? null; indianSpend=current?.indian ?? null;
         }
         const accountAmounts = (amount:number|null) => ({
@@ -110,7 +137,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
           adsInr:amount===null?null:roundMoney(currency==='INR'?amount:amount*rate),
         });
         const accounts: AccountSpend[] = source==='google'
-          ? [{id:google.accountId,name:country==='india'?'Astro India':'Astro USA',...accountAmounts(spend)}]
+          ? [{id:google!.accountId,name:country==='india'?'Astro India':'Astro USA',...accountAmounts(spend)}]
           : !covered ? [] : dayMeta.map(item=>({id:item.account.id,name:item.account.name,...accountAmounts(item.account.error || !(country==='us'?['USD']:['USD','INR']).includes(item.account.currency)?null:item.dailySpendInr[day.date]?.total || 0)}));
         // Allocate only rounding pennies so the displayed account amounts reconcile to the source total.
         for(const metric of ['adsUsd','adsInr'] as const) {
@@ -126,16 +153,16 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
         const gst = country==='us' ? 0 : spend===null || unknownRefund ? null : subtractAdGst
           ? calculateProfitSheetGst(revenue,source==='google'||day.date>='2026-10-01'?.18:.05,source==='google'||day.date>='2026-10-01'?indianSpend || 0:0).gst
           : nativeDay.salesTax/100+(currency==='INR'?(indianSpend || 0)*.18:0);
-        const approximate = source==='meta' && (spend || 0)>0 && meta.some(item => {
+        const approximate = source==='meta' && (spend || 0)>0 && dayMeta.some(item => {
           if (!item.account.timezone) return true;
           const minute = new Intl.DateTimeFormat('en-GB',{timeZone:item.account.timezone,minute:'2-digit'}).format(new Date(googleAccountDayWindow(day.date,timezone).start));
           return minute!=='00';
         });
         parts.get(day.date)!.push({key:`${funnel}:${source}`,label:`${labels[funnel]} · ${source==='meta'?'Meta / other sources':'Google Ads'}`,
-          accounts:metaError ? [] : accounts,
-          scopeKey:source==='meta'? (dayCredentials.every(c=>'campaignIds' in c) ? scopeKey : undefined) :`${google.accountId}:${funnel}`,
-          retainAllowed:source==='meta'?selectionValid&&covered:google.reports[funnel].unavailableReasons?.[day.date]==='updating',
-          fetchedAt:source==='google'?google.fetchedAt:new Date().toISOString(),approximate,
+          accounts:!historical && metaError ? [] : accounts,
+          scopeKey:historical?saved?.scopeKey:source==='meta'? (dayCredentials.every(c=>'campaignIds' in c) ? scopeKey : undefined) :`${google!.accountId}:${funnel}`,
+          retainAllowed:historical?false:source==='meta'?selectionValid&&covered:google!.reports[funnel].unavailableReasons?.[day.date]==='updating',
+          fetchedAt:source==='google'?google!.fetchedAt:saved?.fetchedAt || observedAt.toISOString(),approximate,
           salesTax,
           adTax:country==='us'?0:gst===null?null:roundMoney(gst-salesTax),
           note: source==='meta' ? (covered ? 'Includes direct and organic sales assigned to this workspace. Spend uses its selected Meta campaigns.' : 'Sales are included; no configured Meta ad account covers this reporting day. Spend and profit are unavailable.') : `${country==='india'?'Astro India':'Astro USA'} only.${legacy?' Includes historical INR /discover purchases, converted to USD.':''}`,
@@ -143,7 +170,13 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             orders:nativeDay.orders,bundles:nativeDay.bundleOrders,adsUsd:spend===null?null:currency==='USD'?roundMoney(spend):roundMoney(spend/rate),
             adsInr:spend===null?null:currency==='INR'?roundMoney(spend):roundMoney(spend*rate),gst:gst===null?null:roundMoney(gst)},currency)});
       }
+      if(closed.size) await saveProfitDays(db,historyScope(country,funnel),closed,operation==='repair');
     }
+  }
+  if (repair) {
+    const rows=dates.map(date=>combineRow(date,parts.get(date)!,[],currency));
+    return {country,currency,dayMode:country==='us'?'calendar_new_york':mode,window:countryWindow(country),rows,
+      total:totalRows(rows,currency),exchangeRate:rate,fetchedAt:observedAt.toISOString(),unassignedOrders:0,complete:false};
   }
   const snapshots = await db.from('admin_balance_snapshots').select('payload').gte('captured_at',trackingDayStartUtc(start,'calendar_ist')).lt('captured_at',nextTrackingDayStartUtc(end,'calendar_ist')).order('captured_at');
   if(snapshots.error) throw new Error('Unable to read scheduled account snapshots.');
@@ -152,6 +185,11 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
   if (balances.error) throw new Error('Unable to read balance snapshots.');
   const rows = dates.map(date=>{
     const accountIds = new Set([...accountCredentials].filter(([,credentials])=>credentials.some(c=>{const window=getMetaAccountWindowForRequest(c,shift(date,-1),shift(date,1),'calendar_ist');const day=googleAccountDayWindow(date,timezone);return window && window.startMillis<day.end && window.endMillis>day.start;})).map(([id])=>id));
+    const historicParts=(!live || date<live.start || date>live.end) ? parts.get(date)!.filter(p=>p.key.endsWith(':meta')) : [];
+    if(historicParts.length) {
+      accountIds.clear();
+      for(const part of historicParts)for(const a of part.accounts||[])accountIds.add(a.id);
+    }
     const saved = balances.data.find(row=>row.date===date);
     const items: Balance[] = saved?.account_balance_captured_at && Array.isArray(saved.account_balance_breakdown)
       ? saved.account_balance_breakdown.filter((a:{accountId:string})=>accountIds.has(a.accountId)).map((a:{accountId:string;accountName:string;currency:string;balance:number;balanceMode:string})=>({
@@ -169,7 +207,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
     }
     // Keep missing snapshots visible in the breakdown while summing available balances.
     for (const id of accountIds) if (!items.some(a=>a.id===id)) items.push({id,name:id,value:null,capturedAt:'',note:'No snapshot saved for this reporting boundary.'});
-    return combineRow(date,parts.get(date)!,items.map(item=>({...item,sources:[...new Set((balanceSources.get(item.id)||[]).filter(({credential})=>{
+    return combineRow(date,parts.get(date)!,items.map(item=>({...item,sources:historicParts.length?historicParts.filter(p=>p.accounts?.some(a=>a.id===item.id)).map(p=>p.key):[...new Set((balanceSources.get(item.id)||[]).filter(({credential})=>{
       const window=getMetaAccountWindowForRequest(credential,shift(date,-1),shift(date,1),'calendar_ist');
       const day=googleAccountDayWindow(date,timezone);
       return window && window.startMillis<day.end && window.endMillis>day.start;
@@ -177,4 +215,16 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
   });
   return {country,currency,dayMode:country==='us'?'calendar_new_york':mode,window:countryWindow(country),rows,total:totalRows(rows,currency),exchangeRate:rate,
     fetchedAt:new Date().toISOString(),unassignedOrders,unassignedOrdersByFunnel,complete:rows.every(row=>row.values.profit!==null)};
+}
+
+// Called only from the isolated recovery job. Dashboard inputs cannot enable repair.
+export async function recoverCalendarMetaDays(db:SupabaseClient,country:Country,start:string,end:string,maxBatches=1) {
+  const today=countryDate(new Date(),country);
+  const funnels:AcquisitionFunnel[]=country==='india'?['astrorekha','soulmate']:['us-main','us-soulmate'];
+  const saved=await Promise.all(funnels.map(f=>readProfitDays<DailyMeta>(db,historyScope(country,f),start,end)));
+  const missing=reportDates(start,end).filter(date=>date<today && saved.some(days=>!days.has(date)));
+  for(const range of profitRefreshBatches(missing).reverse().slice(0,maxBatches)) {
+    await loadConsolidatedProfit(db,country,range.start,range.end,true,'repair');
+  }
+  return missing.length;
 }
