@@ -3,6 +3,7 @@ import { identifier, requireText, SupportError } from "./policy";
 import { customerMarket } from "@/lib/customer-market";
 import { isStandaloneSoulmatePayment } from "@/lib/admin-order-funnel";
 import {
+  type BirthDetailsInput,
   getBirthDateIso,
   getBirthTime24,
   normalizeBirthDetailsSnapshot,
@@ -50,10 +51,16 @@ async function evidence(customerId: string, paymentId: string) {
       .eq("user_id", id)
       .maybeSingle()
       .then(checked),
-  ])) as [
-    Record<string, any>,
-    Record<string, any> | null,
-    Record<string, any> | null,
+  ])) as unknown as [
+    Record<string, unknown> & { email: string; unlocked_features: Record<string, boolean> | null },
+    (Record<string, unknown> & { email: string | null }) | null,
+    (Record<string, unknown> & {
+      id: string;
+      customer_email: string | null;
+      payment_status: string;
+      birth_details?: BirthDetailsInput | null;
+      birth_details_snapshot?: BirthDetailsInput | null;
+    }) | null,
   ];
   const email = String(user?.email || "")
     .trim()
