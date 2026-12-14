@@ -12,7 +12,7 @@ const invalid=/Online now|only one slot|Only 2 slots|session is held|Verified Bu
   for(const us of (process.env.QA_ONLY_LEGACY ? [] : [false,true])){
    const entry=(us?'/us':'')+'/soulmate/discover', prefix=us?'/api/us/soulmate':'/api/soulmate', canonical=(us?'/us':'')+'/soulmate';
    const id=(us?'us_sm_':'sm_')+'e'.repeat(20),receipt=canonical+'/payment?order='+id;
-   const region=us?'us':'india',currency=us?'USD':'INR';let amount=us?4366:117882;
+   const region=us?'us':'india',currency=us?'USD':'INR';let amount=us?3700:117882;
    const records={api:[],gtm:[],external:[],errors:[],events:[],network:[],console:[],hosted:0};let paymentState='paid';
    const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
    await context.exposeBinding("__qaRecordEvents",(_source,rows)=>records.events.push(...rows));
@@ -40,7 +40,7 @@ const invalid=/Online now|only one slot|Only 2 slots|session is held|Verified Bu
      assert.equal(body.plan,'standard');assert.equal(body.answers.name,'Fixture');
      assert.equal(body.tracking.attribution.utm_campaign,'discover-fixture');assert.equal(body.tracking.attribution.click_id,'fixture-google-click');
      assert.ok(body.tracking.attribution.landing_path.startsWith(entry));
-     const extra=body.addOns?.includes('colour')?(us?3700:29900):0, subtotal=(us?3700:99900)+extra;amount=subtotal+Math.round(subtotal*.18);
+     const extra=body.addOns?.includes('colour')?(us?3700:29900):0, subtotal=(us?3700:99900)+extra;amount=us?subtotal:subtotal+Math.round(subtotal*.18);
      return route.fulfill({json:us?{receiptUrl:receipt,clientSecret:'fixture_secret',amount,orderId:id}:{gateway:'pinelabs',action:'https://checkout.pinelabsonline.com',method:'GET',receiptUrl:receipt,orderId:id}});
     }
     if(url.pathname===prefix+'/payment/status')return route.fulfill({json:{status:paymentState,plan:'standard',amount,deliveryHours:48,deliveryDueAt:null,trackingAllowed:paymentState==='paid',adsPurchase:us?{transactionId:id,amountCents:amount,currency,email:'fixture@example.com'}:{transactionId:id,amountPaise:amount,currency,email:'fixture@example.com'}}});
@@ -62,14 +62,14 @@ const invalid=/Online now|only one slot|Only 2 slots|session is held|Verified Bu
    await page.getByRole('button',{name:us?'White':'North Indian',exact:true}).click();
    await page.locator('section[aria-label="Your soulmate sketch packages"]').waitFor();
    assert.ok(!invalid.test(await page.locator('body').innerText()));assert.equal(await page.getByRole('timer').count(),0);
-   const price=us?'$43.66':'₹1,178.82';assert.ok((await page.locator('body').innerText()).includes(price));
+   const price=us?'$37.00':'₹1,178.82';assert.ok((await page.locator('body').innerText()).includes(price));
    await page.screenshot({path:path.join(out,region+'-offer.png'),fullPage:true});
    await page.getByRole('button',{name:'Choose Soulmate Sketch',exact:true}).click();
    await page.waitForURL(origin+entry+'/checkout?plan=standard');
    await page.getByLabel('Email',{exact:false}).first().fill('fixture@example.com');
    if(!us)await page.getByLabel('Phone number',{exact:false}).fill('9999999999');
    const colour=page.locator('input[name=extras][value=colour]');await colour.check();
-   await page.getByRole('button',{name:us?/Pay Now · \$87.32/:/Pay Now · ₹1,531.64/}).waitFor();
+   await page.getByRole('button',{name:us?/Pay Now · \$74/:/Pay Now · ₹1,531.64/}).waitFor();
    assert.ok(!invalid.test(await page.locator('body').innerText()));
    await page.waitForTimeout(500);await page.screenshot({path:path.join(out,region+'-checkout.png'),fullPage:true});
    // Back restores the same completed answers and remains in the discovery presentation.

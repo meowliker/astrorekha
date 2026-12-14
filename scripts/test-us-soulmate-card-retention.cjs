@@ -70,8 +70,8 @@ function fixture({ holdUpdates = false } = {}) {
     const body = JSON.parse(options.body); calls.requests.push(body);
     assert.deepEqual(body.tracking,{gaClientId:'123.456',gaSessionId:'456'});
     if (body.promotionCode === 'INVALID') return { ok: false, json: async () => ({ error: 'Invalid promo code' }) };
-    serverAmount = body.promotionCode ? 304 : currentAmount;
-    return { ok: true, json: async () => ({ amount: serverAmount, clientSecret: 'cs_fixture', receiptUrl: '/us/soulmate/payment?order=us_sm_' + 'a'.repeat(20), quote: body.promotionCode ? { subtotal: 8600, discount: 8342, tax: 46, total: 304, code: body.promotionCode } : undefined }) };
+    serverAmount = body.promotionCode ? 258 : currentAmount;
+    return { ok: true, json: async () => ({ amount: serverAmount, clientSecret: 'cs_fixture', receiptUrl: '/us/soulmate/payment?order=us_sm_' + 'a'.repeat(20), quote: body.promotionCode ? { subtotal: 8600, discount: 8342, tax: 0, total: 258, code: body.promotionCode } : undefined }) };
   };
   return { calls, pending, stripe, elements, enter: () => { entered = true; handlers.change({ complete: true }); }, preserved: () => entered };
 }
@@ -88,25 +88,25 @@ test('real checkout Apply, Remove, invalid promo and add-ons preserve the mounte
   await act(async () => f.enter());
   assert.equal(tree.root.findByProps({ type: 'submit' }).props.disabled, false);
   await apply('Soulmate97');
-  assert.equal(f.calls.updates.at(-1), 304);
+  assert.equal(f.calls.updates.at(-1), 258);
   assert.equal(tree.root.findByProps({ type: 'submit' }).props.disabled, false);
   await act(async () => button('Remove').props.onClick());
-  assert.equal(f.calls.updates.at(-1), 10148);
+  assert.equal(f.calls.updates.at(-1), 8600);
   await apply('INVALID');
   assert.match(JSON.stringify(tree.toJSON()), /Invalid promo code/);
-  assert.equal(f.calls.updates.at(-1), 10148);
+  assert.equal(f.calls.updates.at(-1), 8600);
   const extras = tree.root.findByType(require('../src/app/us/soulmate/checkout-extras').CheckoutExtras);
   await act(async () => extras.props.onChange([]));
-  assert.equal(f.calls.updates.at(-1), 7906);
+  assert.equal(f.calls.updates.at(-1), 6700);
   await act(async () => extras.props.onChange(['timeline']));
   await apply('Soulmate97');
   assert.equal(f.preserved(), true);
   assert.equal(f.calls.mounts, 1); assert.equal(f.calls.creates, 1); assert.equal(f.calls.destroys, 0);
   assert.equal(trackingEvents.filter(([event]) => event === 'payment_submit').length, 0);
   await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault() {} }));
-  assert.deepEqual(trackingEvents.find(([event]) => event === 'payment_submit')[1], { plan: 'express', value: 3.04, itemIds: ['us_soulmate_express', 'timeline'], once: 'us_sm_' + 'a'.repeat(20) });
+  assert.deepEqual(trackingEvents.find(([event]) => event === 'payment_submit')[1], { plan: 'express', value: 2.58, itemIds: ['us_soulmate_express', 'timeline'], once: 'us_sm_' + 'a'.repeat(20) });
   assert.equal(f.calls.requests.at(-1).promotionCode, 'Soulmate97');
-  assert.deepEqual(f.calls.confirms, [{ amount: 304, options: { redirect: 'if_required', paymentMethod: 'pm_fixture' } }]);
+  assert.deepEqual(f.calls.confirms, [{ amount: 258, options: { redirect: 'if_required', paymentMethod: 'pm_fixture' } }]);
   assert.match(f.calls.receipt, /^\/us\/soulmate\/payment/);
 });
 
@@ -114,19 +114,19 @@ test('rapid amount changes wait for Stripe, reject stale handlers and finish on 
   const f = fixture({ holdUpdates: true }); let payment;
   const onPayment = value => { payment = value; };
   const props = (signature, amount) => ({ signature: JSON.stringify({ planId: 'express', revision: signature }), amount, enabled: true, onPayment });
-  await mount(React.createElement(StripePaymentFields, props('original', 10148)));
+  await mount(React.createElement(StripePaymentFields, props('original', 8600)));
   await act(async () => f.enter()); const original = payment;
-  await act(async () => tree.update(React.createElement(StripePaymentFields, props('promo', 304))));
+  await act(async () => tree.update(React.createElement(StripePaymentFields, props('promo', 258))));
   assert.equal(payment.canPay, false);
   await assert.rejects(original.confirm('fixture@example.com'), /Checkout changed/);
-  await act(async () => tree.update(React.createElement(StripePaymentFields, props('removed', 10148))));
-  assert.deepEqual(f.calls.updates, [304]);
+  await act(async () => tree.update(React.createElement(StripePaymentFields, props('removed', 8600))));
+  assert.deepEqual(f.calls.updates, [258]);
   await act(async () => f.pending[0].resolve());
-  assert.deepEqual(f.calls.updates, [304, 10148]); assert.equal(payment.canPay, false);
+  assert.deepEqual(f.calls.updates, [258, 8600]); assert.equal(payment.canPay, false);
   await act(async () => f.pending[1].resolve());
   assert.equal(payment.canPay, true); assert.equal(f.preserved(), true);
   await act(async () => payment.confirm('fixture@example.com'));
-  assert.equal(f.calls.confirms[0].amount, 10148);
+  assert.equal(f.calls.confirms[0].amount, 8600);
   assert.equal(f.calls.requests.at(-1).revision, 'removed');
   assert.equal(f.calls.mounts, 1); assert.equal(f.calls.destroys, 0);
 });
@@ -134,13 +134,13 @@ test('rapid amount changes wait for Stripe, reject stale handlers and finish on 
 test('a cart change during async card collection cannot confirm the old order', async () => {
   const f = fixture(); let payment;
   const onPayment = value => { payment = value; };
-  const props = { signature: JSON.stringify({ planId: 'express' }), amount: 7906, enabled: true, onPayment };
+  const props = { signature: JSON.stringify({ planId: 'express' }), amount: 6700, enabled: true, onPayment };
   await mount(React.createElement(StripePaymentFields, props));
   await act(async () => f.enter());
   const wait = deferred(); f.stripe.createPaymentMethod = () => wait.promise;
   const attempt = payment.confirm('fixture@example.com');
   const rejection = assert.rejects(attempt, /Checkout changed/);
-  await act(async () => tree.update(React.createElement(StripePaymentFields, { ...props, signature: JSON.stringify({ planId: 'express', promotionCode: 'SALE' }), amount: 304 })));
+  await act(async () => tree.update(React.createElement(StripePaymentFields, { ...props, signature: JSON.stringify({ planId: 'express', promotionCode: 'SALE' }), amount: 258 })));
   await act(async () => wait.resolve({ paymentMethod: { id: 'pm_fixture' } }));
   await rejection;
   assert.equal(f.calls.requests.length, 0); assert.equal(f.calls.confirms.length, 0);
@@ -150,10 +150,10 @@ test('a cart change during async card collection cannot confirm the old order', 
 test('an amount update failure blocks payment and never silently clears card details', async () => {
   const f = fixture({ holdUpdates: true }); let payment;
   const onPayment = value => { payment = value; };
-  const props = { signature: '{}', amount: 7906, enabled: true, onPayment };
+  const props = { signature: '{}', amount: 6700, enabled: true, onPayment };
   await mount(React.createElement(StripePaymentFields, props));
   await act(async () => f.enter());
-  await act(async () => tree.update(React.createElement(StripePaymentFields, { ...props, signature: '{"promotionCode":"SALE"}', amount: 304 })));
+  await act(async () => tree.update(React.createElement(StripePaymentFields, { ...props, signature: '{"promotionCode":"SALE"}', amount: 258 })));
   await act(async () => f.pending[0].reject(new Error('Stripe update failed')));
   assert.equal(payment, null); assert.match(JSON.stringify(tree.toJSON()), /Stripe update failed/);
   assert.equal(f.calls.confirms.length, 0); assert.equal(f.calls.destroys, 0); assert.equal(f.preserved(), true);
@@ -161,7 +161,7 @@ test('an amount update failure blocks payment and never silently clears card det
 
  test('invalid card details never emit AddPaymentInfo or submit a payment', async () => {
   const f = fixture(); let payment;
-  await mount(React.createElement(StripePaymentFields, { signature: JSON.stringify({planId:'standard', addOns:[]}), amount:4366, enabled:true, onPayment:value=>{payment=value;} }));
+  await mount(React.createElement(StripePaymentFields, { signature: JSON.stringify({planId:'standard', addOns:[]}), amount:3700, enabled:true, onPayment:value=>{payment=value;} }));
   await act(async () => f.enter());
   f.stripe.createPaymentMethod = async () => ({error:{message:'Invalid card'}});
   await assert.rejects(payment.confirm('fixture@example.com'), /Invalid card/);

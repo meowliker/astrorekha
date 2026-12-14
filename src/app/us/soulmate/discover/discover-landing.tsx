@@ -43,7 +43,7 @@ function ReadingButton({ position, onStart }: { position: "hero" | "footer"; onS
       </button>
       {showActionNote ? (
         <p id={`reading-notice-${position}`} className={styles.actionNote} role="status">
-          <LockKeyhole size={12} aria-hidden="true" /> Private · Automated AI chat · Packages from {discoverMoney(discoverTotal(deliveryPlans[0].price, "us"), "us")}, tax included
+          <LockKeyhole size={12} aria-hidden="true" /> Private · Automated AI chat · Packages from {discoverMoney(discoverTotal(deliveryPlans[0].price, "us"), "us")}
         </p>
       ) : null}
     </div>

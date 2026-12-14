@@ -18,7 +18,7 @@ function PlanCards({ onSelect }: { onSelect: (plan: DeliveryId) => void }) {
       <p className={styles.price}>{formatRupees(plan.price)}</p>
       <ul>{plan.features.map((feature) => <li key={feature}><Check size={16} aria-hidden="true" />{feature}</li>)}</ul>
       <button type="button" className={plan.id === "express" ? styles.primary : styles.secondary} onClick={() => onSelect(plan.id)}>{plan.cta} <ArrowRight size={16} /></button>
-      <p className={styles.taxNote}>One-time payment · Tax included</p>
+      <p className={styles.taxNote}>One-time payment</p>
 
     </article>)}
   </div>;
@@ -80,7 +80,7 @@ export function SketchOffer({ onSelect }: { onSelect: (plan: DeliveryId) => void
       ["What can I expect from Astro Rekha?", "You can explore examples of the sketch style above before deciding. Your order is for a personalized digital portrait, and you can contact us with questions about the process or your order."],
       ["What’s included in my order?", "Soulmate Sketch includes your personalized black-and-white portrait. Complete Soulmate Vision includes a color sketch, a full written soulmate reading and description, and express priority delivery."],
       ["How soon will I receive my sketch?", "Soulmate Sketch is delivered by email within 48 hours. Complete Soulmate Vision includes express priority delivery within 12 hours."],
-      ["How are the two packages different?", `Soulmate Sketch is ${formatRupees(deliveryPlans[0].price)} and includes a black-and-white sketch within 48 hours. Complete Soulmate Vision is ${formatRupees(deliveryPlans[1].price)} and includes a color sketch, written reading and description, and delivery within 12 hours. Prices include tax.`],
+      ["How are the two packages different?", `Soulmate Sketch is ${formatRupees(deliveryPlans[0].price)} and includes a black-and-white sketch within 48 hours. Complete Soulmate Vision is ${formatRupees(deliveryPlans[1].price)} and includes a color sketch, written reading and description, and delivery within 12 hours.`],
       ["Will I recognize my soulmate from the sketch?", "The sketch is imaginative AI artwork. It cannot identify your real future partner, predict a meeting or guarantee a relationship. Any resemblance is not proof of a prediction."],
     ].map(([question, answer]) => <details key={question} open={openFaq === question}><summary onClick={(event) => { event.preventDefault(); setOpenFaq((current) => current === question ? null : question); }}>{question}<ChevronDown size={17} /></summary><p>{answer}</p></details>)}</section>
     <section className={styles.finalCta} aria-label="Choose your soulmate package">

@@ -122,9 +122,9 @@ test('legacy account-wide profit and outdated selections are hidden until recalc
  global.fetch=async()=>{throw new Error('Cached ledger reads must not call external services')};
  const {readSoulmateProfitLedger}=require('../src/lib/us-soulmate-profit-ledger');
  for(const [revision,adScope,stale] of [[3,undefined,true],[2,'selected_campaigns_v1',true],[3,'selected_campaigns_v1',false]]){
-  state.rows=[{date:day,config_revision:revision,synced_at:'2026-10-29T00:00:00Z',data:{date:day,received:4366,adsInr:100,profit:3600,roas:43.66,balance:999,adScope}}];
+  state.rows=[{date:day,config_revision:revision,synced_at:'2026-10-29T06:00:00Z',data:{date:day,received:4366,revenue:4366,salesGst:666,adsInr:100,profit:3600,roas:43.66,balance:999,adScope}}];
   const result=await readSoulmateProfitLedger(db,day,day);
   assert.equal(result.rows[0].stale,stale);assert.equal(result.rows[0].received,4366);
-  assert.equal(result.rows[0].adsInr,stale?null:100);assert.equal(result.rows[0].profit,stale?null:3600);assert.equal(result.rows[0].balance,null);
+  assert.equal(result.rows[0].adsInr,stale?null:100);assert.equal(result.rows[0].profit,stale?null:4266);assert.equal(result.rows[0].balance,null);
  }
 });

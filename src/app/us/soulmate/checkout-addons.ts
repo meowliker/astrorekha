@@ -1,5 +1,4 @@
 import { usPrice } from "@/lib/us-soulmate-prices";
-import { usTaxCents } from "@/lib/us-soulmate-tax";
 import { type DeliveryId } from "./chat-data";
 
 export type AddOnId = "description" | "colour" | "priority" | "timeline";
@@ -24,7 +23,6 @@ export function sanitizeAddOnIds(value: unknown, planId?: DeliveryId): AddOnId[]
 export function checkoutTotals(base: number, selected: readonly AddOnId[], catalog: readonly CheckoutAddOn[] = checkoutAddOns) {
   const items = catalog.filter((item) => selected.includes(item.id));
   if (!Number.isFinite(base) || items.some((item) => item.price === null || !Number.isFinite(item.price)) || selected.some((id) => !catalog.some((item) => item.id === id))) return null;
-  const subtotalPaise = Math.round(base * 100) + items.reduce((sum, item) => sum + Math.round(item.price! * 100), 0);
-  const taxCents = usTaxCents(subtotalPaise);
-  return { subtotal: subtotalPaise / 100, tax: taxCents / 100, total: (subtotalPaise + taxCents) / 100 };
+  const subtotalCents = Math.round(base * 100) + items.reduce((sum, item) => sum + Math.round(item.price! * 100), 0);
+  return { subtotal: subtotalCents / 100, total: subtotalCents / 100 };
 }

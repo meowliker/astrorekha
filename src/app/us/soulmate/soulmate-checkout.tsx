@@ -7,7 +7,7 @@ import { trackSoulmateEmail } from "@/lib/us-soulmate-ads-events";
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Download, LockKeyhole, Mail, ShieldCheck, HandCoins } from "lucide-react";
-import { Answers, DeliveryId, deliveryPlans, formatRupees, priceWithTax, steps } from "./chat-data";
+import { Answers, DeliveryId, deliveryPlans, formatRupees, steps } from "./chat-data";
 import { readCheckoutDetails, saveCheckoutDetails } from "./checkout-state";
 import { SoulmateImage } from "./soulmate-image";
 import { CheckoutExtras, CheckoutReviews, CheckoutStory } from "./checkout-extras";
@@ -33,7 +33,6 @@ export function SoulmateCheckout({ planId }: { planId: DeliveryId }) {
   const [promotion, setPromotion] = useState<{ context: string; quote: PromotionQuote; input: string } | null>(null);
   const [error, setError] = useState("");
   const plan = deliveryPlans.find((item) => item.id === planId)!;
-  const price = priceWithTax(plan.price);
   const catalog = addOnsForPlan(planId);
   const selectedAddOns = sanitizeAddOnIds(addOns, planId);
   const totals = checkoutTotals(plan.price, selectedAddOns, catalog);
@@ -76,7 +75,7 @@ export function SoulmateCheckout({ planId }: { planId: DeliveryId }) {
       const input = promoInput.trim();
       const { data } = await prepareCheckout(JSON.stringify({ ...cartDetails, promotionCode: input }), email.trim().toLowerCase());
       const value = data.quote as PromotionQuote | undefined;
-      if (!value || !value.code || ![value.subtotal, value.discount, value.tax, value.total].every(Number.isSafeInteger) || value.discount <= 0 || value.total < 50 || value.total !== value.subtotal - value.discount + value.tax) throw new Error("Unable to apply this promo code. Please try again.");
+      if (!value || !value.code || ![value.subtotal, value.discount, value.tax, value.total].every(Number.isSafeInteger) || value.discount <= 0 || value.total < 50 || value.tax !== 0 || value.total !== value.subtotal - value.discount) throw new Error("Unable to apply this promo code. Please try again.");
       setPromotion({ context: promoContext, quote: value, input }); setError("");
     } catch (cause) { setPromoError(cause instanceof Error ? cause.message : "Unable to apply this code."); }
     finally { submitting.current = false; setPromoBusy(false); }
@@ -149,11 +148,10 @@ export function SoulmateCheckout({ planId }: { planId: DeliveryId }) {
             <h3>{discover ? plan.name : plan.checkoutTitle}</h3>
             <p className={styles.digital}><Download size={15} aria-hidden="true" /> Digital product</p>
             <dl aria-live="polite" aria-atomic="true">
-              <div><dt>{plan.name}</dt><dd>{formatRupees(price.base)}</dd></div>
+              <div><dt>{plan.name}</dt><dd>{formatRupees(plan.price)}</dd></div>
               {catalog.filter((item) => selectedAddOns.includes(item.id)).map((item) => <div key={item.id}><dt>{discover ? discoverAddOnName(item.id) : item.title}</dt><dd>{item.price === null ? "To be confirmed" : formatRupees(item.price)}</dd></div>)}
               <div className={styles.subtotal}><dt>Subtotal</dt><dd>{totals ? formatRupees(totals.subtotal) : "To be confirmed"}</dd></div>
               {quote && <div className={styles.discount}><dt>Discount ({quote.code})</dt><dd>−{formatRupees(quote.discount / 100)}</dd></div>}
-              <div><dt>Tax</dt><dd>{totals ? formatRupees(quote ? quote.tax / 100 : totals.tax) : "To be confirmed"}</dd></div>
               <div className={styles.total}><dt>Total</dt><dd>{totals ? formatRupees(displayTotal!) : "To be confirmed"}</dd></div>
             </dl>
             <div className={styles.promo}>

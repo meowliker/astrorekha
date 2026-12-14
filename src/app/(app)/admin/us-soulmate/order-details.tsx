@@ -76,7 +76,14 @@ export function SoulmateOrderDetails({ order, refresh }: { order: SoulmateOrderV
     <div className="mt-5 border-t border-white/10 pt-4">
       <h4 className="text-sm font-medium text-white/80">Price breakdown</h4>
       <ul className="mt-2 divide-y divide-white/[0.07] text-sm text-white/65">{order.line_items?.length ? order.line_items.map((item) => <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-3"><span>{soulmateItemName(item)}{item.includes.length > 1 && <span className="mt-1 block text-xs text-white/40">Includes {item.includes.join(", ").replaceAll("_", " ")}</span>}</span><span className="text-white/85">{money(item.amount_paise)}</span></li>) : <li className="py-3">{order.product_info} — legacy order; detailed extras were not recorded</li>}</ul>
-      <p className="mt-3 text-right text-white/50">Subtotal {money(order.base_amount)} = <strong className="text-white/85">{money(order.amount)}</strong></p>
+      <div className="mt-3 text-right text-white/50">
+        {(order.discount_amount > 0 || order.gst_amount > 0) && <p>
+          Subtotal {money(order.base_amount)}
+          {order.discount_amount > 0 && <> − Discount {money(order.discount_amount)}</>}
+          {order.gst_amount > 0 && <> + Tax {money(order.gst_amount)}</>}
+        </p>}
+        <strong className="text-white/85">Total {money(order.amount)}</strong>
+      </div>
     </div>
   </div>;
 

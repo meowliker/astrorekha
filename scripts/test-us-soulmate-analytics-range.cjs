@@ -37,12 +37,12 @@ test('one calendar commits a range only on Apply and disables dates before launc
 });
 function stub(file,exports){const id=require.resolve(file);require.cache[id]={id,filename:id,loaded:true,exports};}
 const queries=[];
-stub('../src/lib/supabase-admin',{getSupabaseAdmin:()=>({from(table){const query={table,filters:[]};queries.push(query);const q={select(){return q},eq(k,v){query.filters.push(['eq',k,v]);return q},gte(k,v){query.filters.push(['gte',k,v]);return q},lt(k,v){query.filters.push(['lt',k,v]);return q},order(){return q},range(){return Promise.resolve({data:[],error:null})},maybeSingle(){return Promise.resolve({data:{expires_at:'2099-01-01T00:00:00Z'},error:null})}};return q}})});
+stub('../src/lib/supabase-admin',{getSupabaseAdmin:()=>({from(table){const query={table,filters:[]};queries.push(query);const q={select(){return q},eq(k,v){query.filters.push(['eq',k,v]);return q},gte(k,v){query.filters.push(['gte',k,v]);return q},lt(k,v){query.filters.push(['lt',k,v]);return q},order(){return q},range(){return Promise.resolve({data:[],error:null})},maybeSingle(){return Promise.resolve({data:table==='admin_workspace_members'?{admin_id:'fixture',active:true,workspaces:['us-soulmate'],is_administrator:false}:{admin_id:'fixture',expires_at:'2099-01-01T00:00:00Z'},error:null})}};return q}})});
 const {GET}=require('../src/app/api/admin/us-soulmate/analytics/route');
 const {NextRequest}=require('next/server');
 test('API applies identical launch cutoff to events and paid orders with GA full-day reporting separately labelled',async()=>{
   queries.length=0;
-  const response=await GET(new NextRequest('https://example.com/api/admin/us-soulmate/analytics?start=2026-10-28&end=2026-10-28',{headers:{authorization:'Bearer fixture'}}));
+  const response=await GET(new NextRequest('https://example.com/api/admin/us-soulmate/analytics?start=2026-10-28&end=2026-10-28',{headers:{authorization:'Bearer '+'a'.repeat(64)}}));
   assert.equal(response.status,200);
   const body=await response.json();assert.equal(body.startAt,'2026-10-28T06:00:00.000Z');assert.equal(body.bounce.value,null);assert.equal(body.bounce.scope,'full_days');
   for(const [table,field] of [['us_soulmate_marketing_events','created_at'],['us_soulmate_orders','paid_at']]) {

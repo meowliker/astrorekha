@@ -33,13 +33,12 @@ test('US pages load only dedicated tracking properties', () => {
     assert.match(html, /trackSingle/); assert.match(html, /G-USFIXTURE/); assert.match(html, /cookie_prefix:'us_soulmate'/);
   }
 });
-test('both checkout packages render with valid original artwork and approved USD prices and tax', () => {
+test('both checkout packages render with valid original artwork and final USD prices', () => {
   const { SoulmateCheckout } = require('../src/app/us/soulmate/soulmate-checkout');
   for (const planId of ['standard','express']) {
     const html = render(React.createElement(SoulmateCheckout,{planId}));
-    assert.match(html, planId === 'standard' ? /Pay Now · \$43.66/ : /Pay Now · \$79.06/);
-    assert.match(html, /<dt>Tax<\/dt>/);
-    assert.match(html, planId === 'standard' ? /\$6.66/ : /\$12.06/);
+    assert.match(html, planId === 'standard' ? /Pay Now · \$37</ : /Pay Now · \$67</);
+    assert.doesNotMatch(html, /<dt>Tax|\$43\.66|\$79\.06/i);
     assert.match(html, /Payments are securely processed by Stripe/);
     assert.doesNotMatch(html, /₹|PayU|NaN|GST|18%|sketch-phone|name="phone"|type="tel"|secure window/);
     assert.match(html, /Secure card payments will be available soon/);
@@ -90,5 +89,33 @@ test('shared Reports, report detail and Elysia use account market tracking', t =
     current={ready:true,isUS:true};assert.equal(render(React.createElement(MarketingBoundary)),'<span>US-main-account</span>');
     current={ready:true,isUS:false};assert.match(render(React.createElement(MarketingBoundary)),/existing-MetaPixel/);
     current={ready:false,isUS:false};assert.equal(render(React.createElement(MarketingBoundary)),'');
+  }
+});
+
+test('US Discover and Meta charge the same final prices, India retains GST',()=>{
+  const {discoverTotal}=require('../src/components/soulmate-discover/pricing');
+  const {SoulmateDiscoverProvider}=require('../src/components/soulmate-discover/Experience');
+  const {SoulmateCheckout}=require('../src/app/us/soulmate/soulmate-checkout');
+  const {SketchOffer}=require('../src/app/us/soulmate/discover/discover-offer');
+  const offer=render(React.createElement(SketchOffer,{onSelect:()=>{}}));
+  assert.doesNotMatch(offer,/\btax\b/i);
+  for(const [planId,price] of [['standard',37],['express',67]]){
+    assert.equal(discoverTotal(price,'us'),price);
+    assert.ok(offer.includes('$'+price+'.00'));
+    const html=render(React.createElement(SoulmateDiscoverProvider,{region:'us'},React.createElement(SoulmateCheckout,{planId})));
+    assert.ok(html.includes('Pay Now · $'+price));
+    assert.doesNotMatch(html,/\btax\b|GST/i);
+  }
+  assert.equal(discoverTotal(999,'india'),1178.82);
+});
+
+test('admin price breakdown keeps discounts and legacy tax separate from the amount paid',()=>{
+  const {SoulmateOrderDetails}=require('../src/app/(app)/admin/us-soulmate/order-details');
+  for(const [base_amount,discount_amount,gst_amount,amount] of [[3700,0,0,3700],[6700,0,0,6700],[3700,370,0,3330],[3700,0,666,4366]]){
+    const order={id:'us_sm_fixture',created_at:'2026-12-01T00:00:00Z',answers:{},assets:[],line_items:[],base_amount,discount_amount,gst_amount,amount};
+    const html=render(React.createElement(SoulmateOrderDetails,{order,refresh:()=>{}}));
+    assert.ok(html.includes('Total $'+(amount/100).toFixed(2)));
+    assert.equal(html.includes('+ Tax'),gst_amount>0);
+    assert.equal(html.includes('− Discount'),discount_amount>0);
   }
 });

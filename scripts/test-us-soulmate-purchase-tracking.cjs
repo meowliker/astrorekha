@@ -84,3 +84,17 @@ test('a failed GA send is retryable and never duplicates the already-sent Meta p
   assert.equal(requests.filter(r=>r.url.includes('google-analytics')).length,2);
   assert.ok(rows.get(input.id).ga_purchase_sent_at);
 });
+
+test('new carts send actual USD totals and zero tax while previous orders retain their values',()=>{
+  const {buildSoulmateCart}=require('../src/lib/us-soulmate-cart');
+  for(const [plan,expected] of [['standard',37],['express',67]]){
+    const c=buildSoulmateCart(plan);
+    const payload=soulmatePurchasePayloads({...order(),plan,amount:c.amount,gst_amount:c.gstAmount,line_items:c.lineItems});
+    assert.equal(payload.ga.events[0].params.tax,0);
+    assert.equal(payload.ga.events[0].params.value,expected);
+    assert.equal(payload.meta.custom_data.value,expected);
+  }
+  const old=soulmatePurchasePayloads({...order(),gst_amount:666});
+  assert.equal(old.ga.events[0].params.tax,6.66);
+  assert.equal(old.meta.custom_data.value,43.66);
+});

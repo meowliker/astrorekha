@@ -8,7 +8,7 @@ const {buildSoulmateCart}=require('../src/lib/us-soulmate-cart');
 const {generateSoulmateInvoicePdf,soulmateConfirmationEmail}=require('../src/lib/us-soulmate-invoice-template');
 const {prepareSoulmateInvoice,sendSoulmateConfirmation,invoicePdf}=require('../src/lib/us-soulmate-invoice');
 beforeEach(()=>{const cart=buildSoulmateCart('express',['timeline']);row={id:crypto.randomUUID(),invoice_number:'ARUS-26-0000042',issued_at:'2026-10-15T12:00:00Z',order_id:'us_sm_aaaaaaaaaaaaaaaaaaaa',source:'purchase',status:'pending',storage_path:null,pdf_sha256:null,snapshot:{customerName:'Anay',customerEmail:'recipient@example.invalid',orderId:'us_sm_aaaaaaaaaaaaaaaaaaaa',items:cart.lineItems,entitlements:cart.entitlements,subtotal:cart.baseAmount,gst:cart.gstAmount,total:cart.amount,paidAt:'2026-10-15T12:00:00Z',deliveryDueAt:null}};files={};calls=[];uncertain=false;process.env.BREVO_API_KEY='fixture';global.fetch=async(url,options)=>{assert.equal(url,'https://api.brevo.com/v3/smtp/email');assert.equal(options.headers['api-key'],'fixture');calls.push(JSON.parse(options.body));if(uncertain)throw new Error('Timeout');return{ok:true,json:async()=>({messageId:'fixture-message'})};};});
-test('email includes exact cart/tax, delivery and invoice; escapes customer text',()=>{row.snapshot.customerName='<script>alert(1)</script>';const email=soulmateConfirmationEmail(row);assert.match(email.html,/101.48/);assert.match(email.html,/15.48/);assert.match(email.html,/within 12 hours/);assert.match(email.html,/Soulmate Connection Timeline/);assert.match(email.html,/ARUS-26-0000042/);assert.doesNotMatch(email.html,/<script>/);assert.match(email.html,/&lt;script&gt;/);});
+test('email includes exact cart total, delivery and invoice; escapes customer text',()=>{row.snapshot.customerName='<script>alert(1)</script>';const email=soulmateConfirmationEmail(row);assert.match(email.html,/86\.00/);assert.doesNotMatch(email.html,/\bTax\b/);assert.match(email.html,/within 12 hours/);assert.match(email.html,/Soulmate Connection Timeline/);assert.match(email.html,/ARUS-26-0000042/);assert.doesNotMatch(email.html,/<script>/);assert.match(email.html,/&lt;script&gt;/);});
 test('PDF bytes and invoice number are stable on retries',async()=>{const first=await prepareSoulmateInvoice(row.id);const bytes=await invoicePdf(first);assert.equal(bytes.subarray(0,5).toString(),'%PDF-');assert.deepEqual(bytes,generateSoulmateInvoicePdf(first));const second=await prepareSoulmateInvoice(row.id);assert.equal(first.invoice_number,second.invoice_number);assert.equal(Object.keys(files).length,1);});
 test('concurrent confirmations send once and attach the same private PDF',async()=>{await prepareSoulmateInvoice(row.id);await Promise.all([sendSoulmateConfirmation(row.id),sendSoulmateConfirmation(row.id)]);await sendSoulmateConfirmation(row.id);assert.equal(calls.length,1);assert.equal(row.status,'sent');assert.equal(calls[0].attachment[0].name,`${row.invoice_number}.pdf`);assert.deepEqual(Buffer.from(calls[0].attachment[0].content,'base64'),files[row.storage_path]);assert.equal(calls[0].headers.idempotencyKey,row.id);});
 test('uncertain send is flagged and never automatically repeated',async()=>{uncertain=true;await assert.rejects(sendSoulmateConfirmation(row.id));assert.equal(row.status,'needs_review');uncertain=false;await sendSoulmateConfirmation(row.id);assert.equal(calls.length,1);});
@@ -46,7 +46,7 @@ test('confirmation with invoice remains independent of the production automation
  assert.match(calls[0].attachment[0].name,/^ARUS-.*\.pdf$/);assert.equal(row.status,'sent');
 });
 
-test('US confirmation and delivery use USD, Tax, American copy and US links', () => {
+test('US confirmation and delivery use USD, American copy and US links', () => {
   row.issued_at='2027-01-01T01:00:00Z';
   const {soulmateDeliveryTemplate}=require('../src/lib/us-soulmate-delivery-template');
   const email=soulmateConfirmationEmail(row);
@@ -57,6 +57,30 @@ test('US confirmation and delivery use USD, Tax, American copy and US links', ()
   assert.match(email.html,/Dec 31, 2026/);
   assert.match(email.html,/https:\/\/astrorekha.com\/us\/soulmate/);
   assert.match(email.text,/USD/);
-  assert.match(email.text,/Tax/);
+  assert.doesNotMatch(email.text,/Tax/);
   assert.match(delivery.textContent,/color soulmate sketch/);
+});
+
+test('email and compressed PDF reflect the saved total and show tax only on older taxed orders',()=>{
+  for(const [plan,discount,gst,total] of [
+    ['standard',0,0,3700], ['express',0,0,6700], ['standard',370,0,3330],
+    ['standard',0,666,4366], ['express',0,1206,7906],
+  ]){
+    const cart=buildSoulmateCart(plan);
+    const invoice={...row,snapshot:{...row.snapshot,items:cart.lineItems,entitlements:cart.entitlements,subtotal:cart.baseAmount,discount,gst,total}};
+    const email=soulmateConfirmationEmail(invoice);
+    const pdf=generateSoulmateInvoicePdf(invoice).toString('latin1');
+    const page=pdf.match(/\/FlateDecode[\s\S]*?stream\r?\n([\s\S]*?)\r?\nendstream/);
+    assert.ok(page);
+    const content=require('node:zlib').inflateSync(Buffer.from(page[1],'latin1')).toString('latin1');
+    const paid=(total/100).toFixed(2);
+    assert.ok(content.includes('(TOTAL PAID)') && content.includes('('+paid+')'));
+    assert.ok(email.text.includes('Total paid: USD '+paid));
+    assert.ok(email.html.includes(paid));
+    for(const output of [email.html,email.text,content]){
+      assert.equal(/\bTax\b/.test(output),gst>0);
+      assert.equal(/\bDiscount\b/.test(output),discount>0);
+      if(gst) assert.ok(output.includes((gst/100).toFixed(2)));
+    }
+  }
 });

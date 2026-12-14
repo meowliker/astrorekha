@@ -119,8 +119,7 @@ export async function createStripeCheckout(order: SoulmateOrder, origin: string,
   });
   if (promotion) params.set("discounts[0][promotion_code]", promotion.id);
   if (!order.line_items?.length || order.line_items.reduce((sum, item) => sum + item.amount_paise, 0) !== order.base_amount || order.base_amount + order.gst_amount !== order.amount || !Number.isSafeInteger(order.gst_amount) || order.gst_amount < 0) throw new Error("Invalid US basket");
-  // Explicit tax amount preserves the exact local total and displays no percentage.
-  // This is a separate charge line, not Stripe automatic-tax calculation/reporting.
+  // Only legacy snapshots can include a tax line. Never reprice an existing order.
   const checkoutItems = [...order.line_items, ...(order.gst_amount ? [{ name: "Tax", amount_paise: order.gst_amount }] : [])];
   params.set("locale", "en");
   params.set("metadata[tax_amount_cents]", String(order.gst_amount));

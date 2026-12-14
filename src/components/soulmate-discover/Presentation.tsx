@@ -66,7 +66,7 @@ export function DiscoverCheckoutExtras({ catalog, selected, onChange, disabled }
         </label>;
       })}
     </div>
-    <p className={styles.smallPrint}>Optional extras. Prices include tax; your order summary shows the final total. Written content explores symbolic themes and does not predict when or where you will meet a partner.</p>
+    <p className={styles.smallPrint}>Optional extras. {region === "us" ? "Your order summary shows the final total." : "Prices include tax; your order summary shows the final total."} Written content explores symbolic themes and does not predict when or where you will meet a partner.</p>
   </section>;
 }
 

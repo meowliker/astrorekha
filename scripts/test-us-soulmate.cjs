@@ -44,21 +44,21 @@ function signedEvent(payload,secret='whsec_fixture',at=Math.floor(Date.now()/100
 beforeEach(()=>{orders.clear();calls=[];failInsert=false;failSave=false;session=null;confirmations=0;conversions=0;process.env.US_SOULMATE_STRIPE_SECRET_KEY='sk_live_fixture';process.env.NEXT_PUBLIC_US_SOULMATE_STRIPE_PUBLISHABLE_KEY='pk_live_fixture';global.fetch=async(url,init)=>{calls.push({url,init});assert.ok(String(url).startsWith('https://api.stripe.com/v1/'));assert.equal(init.headers.Authorization,'Bearer sk_live_fixture');const order=[...orders.values()].at(-1);const open={id:'cs_test_fixture',status:'open',ui_mode:'elements',mode:'payment',client_secret:'cs_test_fixture_secret',client_reference_id:order?.id,metadata:{order_id:order?.id,funnel:'us_soulmate_standalone'},currency:'usd',amount_total:order?.amount,livemode:true};return{ok:true,json:async()=>init.method==='POST'?open:session||open};};});
 test('checkout is enabled without a feature flag and creates live orders',async()=>{delete process.env.US_SOULMATE_CHECKOUT_ENABLED;delete process.env.US_SOULMATE_STRIPE_MODE;const {order}=await create();assert.equal(order.payment_mode,'live')});
 test('retired checkout and mode settings cannot disable checkout or select test payments',async()=>{process.env.US_SOULMATE_CHECKOUT_ENABLED='false';process.env.US_SOULMATE_STRIPE_MODE='test';const {order}=await create();assert.equal(order.payment_mode,'live');delete process.env.US_SOULMATE_CHECKOUT_ENABLED;delete process.env.US_SOULMATE_STRIPE_MODE});
-test('all ten baskets calculate approved USD prices plus tax rounded to cents',()=>{
+test('all ten baskets calculate approved USD prices without tax',()=>{
   for(let mask=0;mask<8;mask++){
     const ids=['description','colour','priority'].filter((_,i)=>mask&(1<<i));
     const c=cart.buildSoulmateCart('standard',ids);
     const subtotal=3700+ids.reduce((s,id)=>s+({description:6700,colour:3700,priority:2995}[id]),0);
-    assert.equal(c.baseAmount,subtotal);assert.equal(c.gstAmount,Math.round(subtotal*18/100));
+    assert.equal(c.baseAmount,subtotal);assert.equal(c.gstAmount,0);
     assert.equal(c.amount,subtotal+c.gstAmount);assert.equal(c.baseAmount,c.lineItems.reduce((s,i)=>s+i.amount_paise,0));
   }
-  assert.equal(cart.buildSoulmateCart('standard').amount,4366);
-  assert.equal(cart.buildSoulmateCart('express').amount,7906);
-  assert.equal(cart.buildSoulmateCart('express',['timeline']).amount,10148);
-  assert.equal(cart.buildSoulmateCart('standard',['description','colour','priority']).amount,20172);
+  assert.equal(cart.buildSoulmateCart('standard').amount,3700);
+  assert.equal(cart.buildSoulmateCart('express').amount,6700);
+  assert.equal(cart.buildSoulmateCart('express',['timeline']).amount,8600);
+  assert.equal(cart.buildSoulmateCart('standard',['description','colour','priority']).amount,17095);
   assert.throws(()=>cart.buildSoulmateCart('express',['colour']));
 });
-test('checkout saves isolated answer snapshot, USD order and receipt before inline card confirmation',async()=>{const{response,data,order}=await create();assert.match(order.id,/^us_sm_/);assert.deepEqual(order.answers,answers);assert.equal(order.amount,4366);assert.equal(order.currency,'USD');assert.equal(order.customer_phone,null);assert.equal(order.stripe_session_id,'cs_test_fixture');assert.match(response.headers.get('set-cookie'),/Path=\/api\/us\/soulmate\/payment/);assert.match(data.receiptUrl,/^\/us\/soulmate\/payment/);const p=calls[0].init.body;assert.equal(p.get('line_items[0][price_data][currency]'),'usd');assert.equal(p.get('line_items[0][price_data][unit_amount]'),'3700');assert.equal(p.get('metadata[funnel]'),'us_soulmate_standalone');assert.match(calls[0].init.headers['Idempotency-Key'],/^us-soulmate-elements-/)});
+test('checkout saves isolated answer snapshot, USD order and receipt before inline card confirmation',async()=>{const{response,data,order}=await create();assert.match(order.id,/^us_sm_/);assert.deepEqual(order.answers,answers);assert.equal(order.amount,3700);assert.equal(order.currency,'USD');assert.equal(order.customer_phone,null);assert.equal(order.stripe_session_id,'cs_test_fixture');assert.match(response.headers.get('set-cookie'),/Path=\/api\/us\/soulmate\/payment/);assert.match(data.receiptUrl,/^\/us\/soulmate\/payment/);const p=calls[0].init.body;assert.equal(p.get('line_items[0][price_data][currency]'),'usd');assert.equal(p.get('line_items[0][price_data][unit_amount]'),'3700');assert.equal(p.get('metadata[funnel]'),'us_soulmate_standalone');assert.match(calls[0].init.headers['Idempotency-Key'],/^us-soulmate-elements-/)});
 test('duplicate checkout reuses order and Stripe session',async()=>{const b=body();await create(b);await create(b);assert.equal(orders.size,1);assert.equal(calls.filter(c=>c.init.method==='POST').length,1)});
 test('changed basket cannot reuse a checkout key',async()=>{const b=body();await create(b);assert.equal((await checkout.POST(req({...b,addOns:['description']}))).status,409)});
 test('database failure never initiates a Stripe payment',async()=>{failInsert=true;assert.equal((await checkout.POST(req(body()))).status,503);assert.equal(calls.length,0)});
@@ -76,27 +76,28 @@ test('webhook ignores other funnels and verifies matching event using Stripe API
 test('webhook failure requests retry without marking order paid',async()=>{const{order}=await create();session=paid(order);failSave=true;assert.equal((await webhook.POST(signedEvent({type:'checkout.session.completed',data:{object:session}}))).status,503);assert.equal(order.payment_status,'created')});
 test('new module dependency graph has no old payment, mail or marketing writers',()=>{for(const name of fs.readdirSync(path.join(__dirname,'../src/lib')).filter(n=>n.startsWith('us-soulmate-'))){const s=fs.readFileSync(path.join(__dirname,'../src/lib',name),'utf8');assert.doesNotMatch(s,/from ["'](?:\.\/|@\/lib\/)(?:soulmate-|payu-|brevo-send-monitoring|pixel-events|marketing-events["'])/,name);assert.doesNotMatch(s,/\.from\(["'](?:payments|marketing_events|soulmate_orders|soulmate_sessions|monitoring_incidents)["']\)/,name);}});
 
-test('Stripe checkout displays a Tax amount and charges the exact total for every basket',async()=>{
+test('Stripe checkout sends only the selected items and charges their exact total',async()=>{
  const baskets=[...Array.from({length:8},(_,mask)=>['standard',['description','colour','priority'].filter((_,i)=>mask&(1<<i))]),['express',[]],['express',['timeline']]];
  for(const [plan,addOns] of baskets){const {order}=await create(body({plan,addOns}));const p=calls.at(-1).init.body;
-   const taxIndex=order.line_items.length;
-   assert.equal(p.get(`line_items[${taxIndex}][price_data][product_data][name]`),'Tax');
-   assert.equal(Number(p.get(`line_items[${taxIndex}][price_data][unit_amount]`)),order.gst_amount);
-   let total=0;for(let i=0;i<=taxIndex;i++)total+=Number(p.get(`line_items[${i}][price_data][unit_amount]`));
+   const count=order.line_items.length;
+   assert.equal(order.gst_amount,0);
+   assert.equal(p.has(`line_items[${count}][price_data][unit_amount]`),false);
+   assert.equal(p.has('automatic_tax[enabled]'),false);
+   let total=0;for(let i=0;i<count;i++)total+=Number(p.get(`line_items[${i}][price_data][unit_amount]`));
    assert.equal(total,order.amount);assert.doesNotMatch(p.toString(),/GST|18%25|18%/i);
  }
 });
-test('confirmation breakdown uses Tax with no GST or percentage wording',()=>{
+test('new confirmations omit the tax line and show the charged amount',()=>{
  const {soulmateConfirmationEmail}=require('../src/lib/us-soulmate-invoice-template');
  const c=cart.buildSoulmateCart('standard');
  const email=soulmateConfirmationEmail({invoice_number:'ARUS-26-TEST',issued_at:'2026-10-17T00:00:00Z',snapshot:{customerName:'Fixture',customerEmail:'fixture@example.com',orderId:null,items:c.lineItems,entitlements:c.entitlements,subtotal:c.baseAmount,gst:c.gstAmount,total:c.amount,paidAt:'2026-10-17T00:00:00Z',deliveryDueAt:null}});
- assert.match(email.text,/Subtotal: USD 37.00\nTax: USD 6.66\nTotal paid: USD 43.66/);
- assert.doesNotMatch(email.text,/GST|18%/i);assert.doesNotMatch(email.html,/GST|18%/i);
+ assert.match(email.text,/Subtotal: USD 37.00\nTotal paid: USD 37.00/);
+ assert.doesNotMatch(email.text,/Tax|GST|18%/i);assert.doesNotMatch(email.html,/Tax|GST|18%/i);
 });
 
  test('inline checkout returns a client secret, pins the API and never returns a hosted URL',async()=>{
   const {data}=await create();const params=calls[0].init.body;
-  assert.equal(data.clientSecret,'cs_test_fixture_secret');assert.equal(data.amount,4366);assert.equal(data.url,undefined);
+  assert.equal(data.clientSecret,'cs_test_fixture_secret');assert.equal(data.amount,3700);assert.equal(data.url,undefined);
   assert.equal(calls[0].init.headers['Stripe-Version'],'2026-03-25.dahlia');
   assert.equal(params.get('ui_mode'),'elements');assert.equal(params.has('submit_type'),false);assert.equal(params.get('payment_method_types[0]'),'card');
   assert.equal(params.get('phone_number_collection[enabled]'),'false');assert.equal(params.has('success_url'),false);assert.equal(params.has('cancel_url'),false);
@@ -123,10 +124,9 @@ function promoFixtures() {
    if(String(url).includes('/promotion_codes?')) return {ok:true,json:async()=>({data:[{id:'promo_fixture',code:'SAVE10',active:true}]})};
    if(String(url).includes('/line_items?')) return {ok:true,json:async()=>({has_more:false,data:[
      {description:cart.buildSoulmateCart('standard').lineItems[0].name,currency:'usd',quantity:1,amount_subtotal:3700,amount_discount:370,amount_tax:0,amount_total:3330},
-     {description:'Tax',currency:'usd',quantity:1,amount_subtotal:666,amount_discount:67,amount_tax:0,amount_total:599},
    ]})};
    const result=await originalFetch(url,init); const value=await result.json();
-   if(init.method==='POST') {assert.equal(init.body.get('discounts[0][promotion_code]'),'promo_fixture');Object.assign(value,{amount_subtotal:4366,amount_total:3929,total_details:{amount_discount:437}});}
+   if(init.method==='POST') {assert.equal(init.body.get('discounts[0][promotion_code]'),'promo_fixture');Object.assign(value,{amount_subtotal:3700,amount_total:3330,total_details:{amount_discount:370}});}
    return {...result,json:async()=>value};
  };
 }
@@ -140,15 +140,15 @@ test('invalid or customer-restricted promo creates no order and never submits a 
 test('Stripe promotion amounts are frozen before returning a client secret and paid reconciliation uses the discount',async()=>{
  promoFixtures();const b=body({promotionCode:'save10',amount:1,discount:9999});
  const {data,order}=await create(b);
- assert.deepEqual(data.quote,{subtotal:3700,discount:370,tax:599,total:3929,code:'SAVE10'});
- assert.equal(order.base_amount,3700);assert.equal(order.line_items[0].amount_paise,3700);assert.equal(order.amount,3929);
- assert.equal(order.stripe_session_id,'cs_test_fixture');assert.equal(order.promotion_snapshot.discountTotal,437);
+ assert.deepEqual(data.quote,{subtotal:3700,discount:370,tax:0,total:3330,code:'SAVE10'});
+ assert.equal(order.base_amount,3700);assert.equal(order.line_items[0].amount_paise,3700);assert.equal(order.amount,3330);
+ assert.equal(order.stripe_session_id,'cs_test_fixture');assert.equal(order.promotion_snapshot.discountTotal,370);
  await create(b);assert.equal(orders.size,1);assert.equal(calls.filter(c=>c.init.method==='POST').length,1);
  assert.equal((await checkout.POST(req({...b,promotionCode:''}))).status,409);
  assert.equal(stripe.verifiedStripeUpdate(order,paid(order)).payment_status,'paid');
- assert.throws(()=>stripe.verifiedStripeUpdate(order,paid(order,{amount_total:4366})));
+ assert.throws(()=>stripe.verifiedStripeUpdate(order,paid(order,{amount_total:3700})));
 });
-test('promotion quote rejects changed basket, tax, currency, identity, totals and free orders',()=>{
+test('legacy promotion quote rejects changed basket, tax, currency, identity, totals and free orders',()=>{
  const c=cart.buildSoulmateCart('standard');const o={id:'us_sm_'+'a'.repeat(20),line_items:c.lineItems,base_amount:3700,gst_amount:666,payment_mode:'live'};
  const s={mode:'payment',ui_mode:'elements',client_reference_id:o.id,metadata:{order_id:o.id,funnel:'us_soulmate_standalone'},currency:'usd',livemode:true,amount_subtotal:4366,amount_total:3929,total_details:{amount_discount:437}};
  const l={has_more:false,data:[{description:c.lineItems[0].name,currency:'usd',quantity:1,amount_subtotal:3700,amount_discount:370,amount_tax:0,amount_total:3330},{description:'Tax',currency:'usd',quantity:1,amount_subtotal:666,amount_discount:67,amount_tax:0,amount_total:599}]};
