@@ -33,7 +33,11 @@ const invalid=/Online now|only one slot|Only 2 slots|session is held|Verified Bu
     if(url.origin==='https://checkout.pinelabsonline.com'){records.hosted++;return route.fulfill({contentType:'text/html',body:'<script>location.replace('+JSON.stringify(origin+receipt)+')</script>'})}
     if(url.origin!==origin){records.external.push(url.href);return route.abort()}
     if(!url.pathname.startsWith('/api/')){
-     const response=await route.fetch({url:base+url.pathname+url.search});return route.fulfill({response});
+     const response=await route.fetch({url:base+url.pathname+url.search});
+     // Navigation may cancel a slow asset before the staged response arrives.
+     try { return await route.fulfill({response}); }
+     catch (error) { if(!/Route is already handled/.test(error.message) || !['image','font'].includes(req.resourceType())) throw error; }
+     return;
     }
     const body=req.method()==='POST'?req.postDataJSON():null;records.api.push({path:url.pathname,body});
     if(url.pathname===prefix+'/checkout'){
@@ -101,7 +105,7 @@ const invalid=/Online now|only one slot|Only 2 slots|session is held|Verified Bu
    await page.getByRole('link',{name:'Return to checkout'}).click();await page.locator('section[aria-label="Your soulmate sketch packages"]').waitFor();
    assert.ok(!invalid.test(await page.locator('body').innerText()));
    console.log('PASS '+region+' discovery: landing -> all questions -> full-price offer -> add-on checkout -> back -> one mocked payment -> shared confirmation -> reload dedupe -> failed retry');
-   await context.unrouteAll({behavior:"wait"});await context.close();
+   await page.waitForLoadState("networkidle");await context.unrouteAll({behavior:"wait"});await context.close();
   }
   for(const us of [false,true]){
    const canonical=(us?'/us':'')+'/soulmate', prefix=(us?'/api/us':'/api')+'/soulmate';
@@ -115,7 +119,7 @@ const invalid=/Online now|only one slot|Only 2 slots|session is held|Verified Bu
    assert.match(await page.locator('body').innerText(),/best\s+price\s+guaranteed/i);
    await page.goto(base+canonical+'/payment?order='+(us?'us_sm_':'sm_')+'f'.repeat(20));
    const retry=page.getByRole('link',{name:'Return to checkout'});await retry.waitFor();assert.equal(await retry.getAttribute('href'),canonical+'?checkout=retry');
-   await context.unrouteAll({behavior:"wait"});await context.close();console.log('PASS original '+(us?'US':'India')+' offer, canonical checkout and failed-order retry remain unchanged');
+   await page.waitForLoadState("networkidle");await context.unrouteAll({behavior:"wait"});await context.close();console.log('PASS original '+(us?'US':'India')+' offer, canonical checkout and failed-order retry remain unchanged');
   }
  }catch(error){if(lastPage&&!lastPage.isClosed()){fs.writeFileSync(path.join(out,'failure.json'),JSON.stringify({url:lastPage.url(),body:await lastPage.locator('body').innerText(),records:lastRecords},null,2));await lastPage.screenshot({path:path.join(out,'failure.png'),fullPage:true})}throw error;}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
