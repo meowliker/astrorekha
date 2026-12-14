@@ -21,7 +21,7 @@ export const GET = withAdminAccess(async (request: NextRequest) => {
     if (start<'2026-10-01' || end>countryDate(new Date(),country)) throw new Error('Choose dates from 1 October 2026 through the current reporting day.');
   } catch (error) { return Response.json({error:(error as Error).message},{status:400}); }
   const db = getSupabaseAdmin({fresh:true});
-  const key = createHash('sha256').update(JSON.stringify(['consolidated-profit-v6',country,start,end,countryTimezone(country)])).digest('hex');
+  const key = createHash('sha256').update(JSON.stringify([country==='india'?'consolidated-profit-v7':'consolidated-profit-v6',country,start,end,countryTimezone(country)])).digest('hex');
   const manual = params.get('refresh') === '1';
   const response = await cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end,manual)),after,
     (fresh,previous)=>recoverConsolidatedMeta(db, retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null)), manual);

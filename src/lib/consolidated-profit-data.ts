@@ -16,7 +16,7 @@ import { soulmateTrackingCredentials as usSoulCredentials } from './us-soulmate-
 import { fetchMetaTrackingAccount as indiaMeta } from './soulmate-tracking-meta';
 import { fetchMetaTrackingAccount as usMeta } from './us-main-tracking-meta';
 import { trackingDayStartUtc, nextTrackingDayStartUtc } from './tracking-dashboard';
-import { calculateProfitSheetGst } from './profit-sheet-gst';
+import { calculateProfitSheetGst, directIndianSpend } from './profit-sheet-gst';
 import { usGoogleFinanceDay } from './google-profit-sheet';
 import { countryDate, countryMode, countryTimezone, countryWindow, financialValues, combineRow, totalRows, roundMoney, type AccountSpend, type Country, type Contribution, type Balance, type ConsolidatedReport } from './consolidated-profit';
 
@@ -127,7 +127,9 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
         }
         if (source === 'meta' && !dayMetaError && covered) {
           spend = dayMeta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.total || 0),0);
-          indianSpend = dayMeta.reduce((sum,item)=>sum+(item.dailySpendInr[day.date]?.indian || 0),0);
+          indianSpend = directIndianSpend(dayMeta.map(item=>({
+            accountId:item.account.id, spendInr:item.dailySpendInr[day.date]?.indian || 0
+          })));
         } else if (source === 'google') {
           const current = googleDay(google!.reports[funnel],day.date);
           spend = current?.total ?? null; indianSpend=current?.indian ?? null;
@@ -148,11 +150,10 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
           }
         }
         const revenue = (nativeDay.received-nativeDay.refund)/100;
-        const subtractAdGst = funnel==='astrorekha' || source==='google';
-        const salesTax = country==='us'?0:subtractAdGst?calculateProfitSheetGst(revenue,source==='google'||day.date>='2026-10-01'?.18:.05,0).revenueGst:nativeDay.salesTax/100;
-        const gst = country==='us' ? 0 : spend===null || unknownRefund ? null : subtractAdGst
-          ? calculateProfitSheetGst(revenue,source==='google'||day.date>='2026-10-01'?.18:.05,source==='google'||day.date>='2026-10-01'?indianSpend || 0:0).gst
-          : nativeDay.salesTax/100+(currency==='INR'?(indianSpend || 0)*.18:0);
+        const salesTax = country === 'us' ? 0 : funnel === 'soulmate' && source === 'meta'
+          ? nativeDay.salesTax / 100 : calculateProfitSheetGst(revenue,.18,0).revenueGst;
+        const gst = country === 'us' ? 0 : spend === null || unknownRefund ? null
+          : roundMoney(salesTax - calculateProfitSheetGst(0,0,indianSpend || 0).adGstCredit);
         const approximate = source==='meta' && (spend || 0)>0 && dayMeta.some(item => {
           if (!item.account.timezone) return true;
           const minute = new Intl.DateTimeFormat('en-GB',{timeZone:item.account.timezone,minute:'2-digit'}).format(new Date(googleAccountDayWindow(day.date,timezone).start));

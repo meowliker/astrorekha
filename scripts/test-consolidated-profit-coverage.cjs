@@ -82,6 +82,13 @@ test('saved normal India spend replaces a failed day once and uses fresh revenue
  assert.equal(r.values.roas,1000/300); assert.deepEqual(r.accounts.map(a=>a.adsInr),[100,200]);
  assert.equal(Math.round(r.accounts.reduce((sum,a)=>sum+a.adsUsd,0)*100),Math.round(r.values.adsUsd*100));
  assert.equal(run(r),r);
+ const agency='1824756195370935';
+ const mixed=run({...part,accounts:[{id:'1'},{id:agency}]},{...saved,
+   indian_ad_accounts:[{accountId:'1',spendInr:100},{accountId:agency,spendInr:200}]});
+ assert.equal(mixed.values.adsInr,300);
+ assert.equal(mixed.adTax,-18);
+ assert.equal(mixed.values.gst,162);
+ assert.equal(mixed.values.profit,538);
  for(const bad of [{source:'meta_balance_snapshot'},{synced_at:'2026-12-01T11:00:00Z'},
     {ads_cost_inr:500},{indian_ad_spend_inr:null},{indian_ad_accounts:[{accountId:'1',spendInr:300}]},
     {indian_ad_accounts:[{accountId:'1',spendInr:100},{accountId:'1',spendInr:200}]}]){

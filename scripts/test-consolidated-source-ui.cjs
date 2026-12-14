@@ -50,7 +50,7 @@ test('funnel buttons switch directly, retain region choices and show concise fee
  global.fetch=async url=>{
   calls.push(url);const country=new URL(url,'http://localhost').searchParams.get('country'),currency=country==='india'?'INR':'USD';
   const ids=country==='india'?['astrorekha','soulmate']:['us-main','us-soulmate'];
-  const parts=ids.flatMap((id,f)=>['meta','google'].map((source,s)=>({key:id+':'+source,label:id+' '+source,note:'Includes direct and organic sales assigned to this workspace. Spend uses its selected Meta campaigns.',approximate:true,platformFeeNote:'Fastrr: commission evidence.',salesTax:f===0?18:3,adTax:f===0?-13:2,values:financialValues({received:(f*2+s+1)*100,refund:0,adsInr:10,adsUsd:1,gst:5,topUpCharge:f===0&&s===0?7:0,platformFee:2,orders:1,bundles:1},currency)})));
+  const parts=ids.flatMap((id,f)=>['meta','google'].map((source,s)=>({key:id+':'+source,label:id+' '+source,note:'Includes direct and organic sales assigned to this workspace. Spend uses its selected Meta campaigns.',approximate:true,platformFeeNote:'Fastrr: commission evidence.',salesTax:f===0?18:7,adTax:f===0?-13:-2,values:financialValues({received:(f*2+s+1)*100,refund:0,adsInr:10,adsUsd:1,gst:5,topUpCharge:f===0&&s===0?7:0,platformFee:2,orders:1,bundles:1},currency)})));
   const row=combineRow('2026-12-01',parts,[],currency);
   return {ok:true,json:async()=>({country,currency,rows:[row],total:totalRows([row],currency),fetchedAt:'2026-12-12T08:00:00Z',exchangeRate:90,complete:true,unassignedOrders:0})};
  };
@@ -63,7 +63,7 @@ test('funnel buttons switch directly, retain region choices and show concise fee
   assert.ok(total().includes('₹1,000.00'));
   await act(async()=>button('Soulmate').props.onClick());assert.ok(total().includes('₹700.00'));assert.equal(button('Soulmate').props['aria-pressed'],true);
   await act(async()=>button('Meta').props.onClick());assert.ok(total().includes('₹300.00'));assert.equal(calls.length,1);
-  await act(async()=>button('Total GST breakdown').props.onClick());assert.ok(!text(view.toJSON()).includes('Fastrr:'));assert.match(text(view.toJSON()),/Recorded sales GST \+ 18% of eligible India ad spend/);assert.match(text(view.toJSON()),/₹3.00 \+ ₹2.00 = ₹5.00/);assert.ok(!text(view.toJSON()).includes('Includes direct and organic'));assert.ok(!text(view.toJSON()).includes('Meta hourly spend'));
+  await act(async()=>button('Total GST breakdown').props.onClick());assert.ok(!text(view.toJSON()).includes('Fastrr:'));assert.match(text(view.toJSON()),/Recorded sales GST − 18% of direct Meta spend/);assert.match(text(view.toJSON()),/₹7.00 − ₹2.00 = ₹5.00/);assert.ok(!text(view.toJSON()).includes('Includes direct and organic'));assert.ok(!text(view.toJSON()).includes('Meta hourly spend'));
   await act(async()=>button('Close breakdown').props.onClick());
   await act(async()=>button('Total Platform fee breakdown').props.onClick());assert.match(text(view.toJSON()),/2% fee \+ 18% GST on the fee = 2.36% total/);assert.ok(!text(view.toJSON()).includes('Includes direct and organic'));
   await act(async()=>button('All funnels').props.onClick());assert.ok(!text(view.toJSON()).includes('2.36% total'),'changing scope closes old breakdown');assert.ok(total().includes('₹400.00'));assert.equal(calls.length,1);

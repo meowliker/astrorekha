@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { combineRow, financialValues, roundMoney, totalRows, type ConsolidatedReport, type Contribution } from './consolidated-profit';
 import { readOtherWorkspaceAssignments } from './normal-meta-campaigns';
 import { incompleteProfitSnapshot } from './profit-completion';
-import { calculateProfitSheetGst } from './profit-sheet-gst';
+import { calculateProfitSheetGst, directIndianSpend } from './profit-sheet-gst';
 
 type CalendarSpend = {
   date: string; synced_at: string; source: string; ads_cost_inr: number;
@@ -37,7 +37,7 @@ export function recoverCalendarSpend(part: Contribution, saved: CalendarSpend, r
     const target = key === 'adsInr' ? adsInr : adsUsd;
     largest[key] = roundMoney(largest[key]+target-accounts.reduce((sum,a)=>sum+a[key],0));
   }
-  const adTax = -calculateProfitSheetGst(0,0,amount).adGstCredit;
+  const adTax = -calculateProfitSheetGst(0,0,directIndianSpend(items)).adGstCredit;
   const gst = part.values.refund === null || part.salesTax == null ? null : roundMoney(part.salesTax + adTax);
   return {...part, accounts, retainedAt:saved.synced_at, adTax,
     values:financialValues({...part.values, adsInr, adsUsd, gst}, 'INR')};

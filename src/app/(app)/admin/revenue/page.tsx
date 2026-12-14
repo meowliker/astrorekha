@@ -79,7 +79,7 @@ interface ProfitSheetRow {
   revenue: number;        // Net revenue after refunds for that Costa Rica day
   grossRevenue?: number;  // Gross received amount before refunds
   refundAmount?: number;  // Refund amount for that day
-  gst: number;            // Revenue GST less 18% of INR ad account spend
+  gst: number;            // Revenue GST less direct ad GST and estimated Shiprocket top-up GST
   gstBreakdown?: ProfitSheetGstBreakdown;
   adsCostUSD: number;     // Meta Ads spend in USD
   adsCostINR: number;     // Meta Ads spend converted to INR

@@ -48,7 +48,7 @@ async function handleGET(request: NextRequest) {
       const cost = google ? googleSpendForDay(google, day.date) : null;
       const known = adSource === "meta" ? !!saved && !saved.stale : cost !== null;
       const adsInr = adSource === "google" ? cost ? Math.round(cost.total * 100) : null : known ? saved!.adsInr : null;
-      const adGst = adSource === "google" ? cost ? Math.round(cost.indian * 18) : null : known ? saved!.adGst : null;
+      const adGst = adSource === "google" ? cost ? -Math.round(cost.indian * 18) : null : known ? saved!.adGst : null;
       const revenue = day.received - day.refund;
       return { ...saved, date: day.date, orders: day.orders, bundles: day.bundleOrders, received: day.received, refund: day.refund, revenue,
         salesGst: day.salesTax, adsUsd: adSource === "google" ? cost ? Math.round(cost.total * 100 / Number(result.exchangeRate)) : null : known ? saved!.adsUsd : null, adsInr, adGst, balance: null, balanceCapturedAt: null,

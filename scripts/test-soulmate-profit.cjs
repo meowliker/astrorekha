@@ -99,3 +99,14 @@ test('routes reject unauthorized access and pre-launch dates, default to launch'
  const res=await GET(new NextRequest('http://localhost/api/admin/soulmate/profit?start=2026-10-01&end=2026-10-16',{headers:{authorization:'Bearer fixture'}}));assert.equal(res.status,400);
  const cached=await GET(new NextRequest('http://localhost/api/admin/soulmate/profit',{headers:{authorization:'Bearer fixture'}}));assert.equal(cached.status,200);
 });
+
+test('old Soulmate costs become signed credits, exclude agency and USD and remain stable',()=>{
+ const {applySoulmateAdCredit}=require('../src/lib/soulmate-profit-ledger');
+ const saved={salesGst:18000,adGst:7200,adsInr:50000,revenue:100000,profit:24800,
+  accounts:[{currency:'INR',accountId:'1824756195370935',adsInr:10000},
+   {currency:'INR',accountId:'12345',adsInr:30000},{currency:'USD',accountId:'23456',adsInr:10000}]};
+ const next=applySoulmateAdCredit(saved);
+ assert.equal(next.adGst,-5400);assert.equal(next.profit,37400);
+ assert.deepEqual(applySoulmateAdCredit(next),next);assert.equal(saved.adGst,7200);
+ assert.equal(applySoulmateAdCredit({...saved,accounts:[]}).profit,null);
+});

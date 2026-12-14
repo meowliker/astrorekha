@@ -459,3 +459,24 @@ for (const dayMode of ['calendar_ist','business_1130_ist']) {
     assert.deepEqual(f.writes,dayMode==='calendar_ist'?dates.slice(-2):dates.slice(11,13));
   });
 }
+
+for(const dayMode of ['business_1130_ist','calendar_ist']){
+ for(const [type,accounts,credit] of [
+  ['agency only',[['1824756195370935',100],['1123080110423751',300]],0],
+  ['direct only',[['12345',120],['67890',280]],72],
+  ['mixed',[['act_1824756195370935',100],['12345',300]],54],
+ ]){
+  test(dayMode+' saved '+type+' GST excludes Shiprocket spend without losing actual spend',async()=>{
+   const date='2026-12-06';
+   const savedRows=[{date,revenue:1000,gst:108,ads_cost_inr:400,ads_cost_usd:4,indian_ad_spend_inr:400,
+    indian_ad_accounts:accounts.map(([accountId,spendInr])=>({accountId,spendInr,accountName:'Renamed'})),synced_at:'2026-12-08T10:00:00Z'}];
+   const f=fixture({dayMode,now:'2026-12-14T08:00:00Z',cached:true,savedRows,
+    finance:[{date,received:100000,refund:0,bundleReceived:100000,orders:1,bundleOrders:1}]});
+   const {body,status}=await f.get('token=test&adSource=meta&dayMode='+dayMode+'&exchangeRate=100&startDate='+date+'&endDate='+date);
+   assert.equal(status,200);const row=body.rows[0];
+   assert.equal(row.gstBreakdown.adGstCredit,credit);assert.equal(row.gst,180-credit);
+   assert.equal(row.adsCostINR,400);assert.equal(row.gstBreakdown.indianAdSpendInr,400);
+   assert.equal(row.netRevenue,420+credit);assert.equal(f.requests.length,0);assert.equal(f.writes.length,0);
+  });
+ }
+}

@@ -1,3 +1,4 @@
+import { usesTopUpGst, INDIAN_AD_GST_PERCENT } from "./profit-sheet-gst";
 import { incompleteProfitSnapshot } from "./profit-completion";
 import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -9,6 +10,18 @@ import { selectedCampaignIds } from "./soulmate-campaigns";
 import { DAY_MS, SOULMATE_PROFIT_START, profitDay, shiftProfitDate, soulmateProfitRows, type SoulmateProfitRow } from "./soulmate-profit";
 
 type Refund = { event_id: string; order_id: string; date: string; amount_paise: number; gst_paise: number; occurred_at?: string };
+// Account-level facts remain positive. The sheet stores a signed adjustment in paise.
+// Rebuild from spend on every read so historical rows and repeated reads behave identically.
+export function applySoulmateAdCredit<T extends SoulmateProfitRow>(row: T): T {
+  if (row.adsInr === null || row.stale || row.revenue === null) return {...row, adGst:null, profit:null};
+  const accounts = row.accounts || [];
+  if (accounts.reduce((sum, a) => sum + a.adsInr, 0) !== row.adsInr) return {...row, adGst:null, profit:null};
+  const direct = accounts.reduce((sum, a) =>
+    a.currency === "INR" && a.accountId && !usesTopUpGst(a.accountId) ? sum + a.adsInr : sum, 0);
+  const credit = Math.round(direct * INDIAN_AD_GST_PERCENT / 100);
+  return {...row, adGst:credit ? -credit : 0, profit:row.revenue - row.salesGst - row.adsInr + credit};
+}
+
 export async function readSoulmateProfitLedger(db: SupabaseClient, start: string, end: string) {
   const [settings, saved] = await Promise.all([
     loadSoulmateProfitSettings(db),
@@ -18,8 +31,8 @@ export async function readSoulmateProfitLedger(db: SupabaseClient, start: string
   const rows: SoulmateProfitRow[] = (saved.data || []).map((row) => {
     const stale = incompleteProfitSnapshot({date:row.date,synced_at:row.data.observedAt || row.synced_at},"business_1130_ist") || row.config_revision !== settings.revision || row.data.adScope !== "selected_campaigns_v1";
     // Old account-wide numbers must not appear as campaign-only costs/profit.
-    return { ...row.data, ...(stale ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
-      balance: null, balanceCapturedAt: null, syncedAt: row.data.observedAt || row.synced_at, stale };
+    return applySoulmateAdCredit({ ...row.data, ...(stale ? { adsUsd: null, adsInr: null, adGst: null, profit: null, roas: null, accounts: [] } : {}),
+      balance: null, balanceCapturedAt: null, syncedAt: row.data.observedAt || row.synced_at, stale });
   });
   const dates = new Set(rows.map((row) => row.date));
   const missing: string[] = [];
@@ -97,11 +110,9 @@ export async function syncSoulmateProfitLedger(db: SupabaseClient, start: string
       const revenue = row.received - refund;
       const adsUsd = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsUsd, 0) : null;
       const adsInr = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsInr, 0) : null;
-      const adGst = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adGst, 0) : null;
-      return { ...row, refund, salesGst, revenue, adsUsd, adsInr, adGst, balance: null, accounts, exchangeRate: rate,
+      return applySoulmateAdCredit({ ...row, refund, salesGst, revenue, adsUsd, adsInr, balance: null, accounts, exchangeRate: rate,
         observedAt: new Date(now).toISOString(), adScope: "selected_campaigns_v1", balanceCapturedAt: null,
-        profit: adsInr === null || adGst === null ? null : revenue - salesGst - adsInr - adGst,
-        roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null };
+        roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null });
     });
     const saved = await db.rpc("finish_soulmate_profit_sync", { p_owner: owner, p_revision: settings.revision, p_rows: rows, p_spend: spend, p_refunds: refunds });
     if (saved.error) throw new Error("Unable to save refreshed figures. Reporting settings may have changed; try again.");

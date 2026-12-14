@@ -4,12 +4,9 @@ import type { BalanceHistory } from "./account-balances-types";
 import { reconstructAgencyTopUp, type TopUpBreakdownEntry } from "./profit-fees";
 import { trackingDayStartUtc, nextTrackingDayStartUtc, type TrackingDayMode } from "./tracking-dashboard";
 
-// Confirmed Shiprocket agency accounts. Explicit ownership prevents shared-account charges
-// being deducted once in every funnel. Other accounts are not inferred from their names.
-export const SHIPROCKET_TOPUP_ACCOUNTS: Record<string, AcquisitionFunnel> = {
-  "1824756195370935": "astrorekha",
-  "1123080110423751": "astrorekha",
-};
+import { SHIPROCKET_TOPUP_ACCOUNTS } from "./profit-sheet-gst";
+export { SHIPROCKET_TOPUP_ACCOUNTS } from "./profit-sheet-gst";
+
 export type TopUpDay = { topUpCharge: number | null; topUpGstCredit: number | null; topUps: TopUpBreakdownEntry[]; topUpNote?: string };
 
 export function topUpsForWindow(history: BalanceHistory[], accountIds: string[], start: number, end: number) {

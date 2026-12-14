@@ -65,16 +65,19 @@ test('consolidated report deducts only the owning contribution and totals reconc
  const r=await (await withConsolidatedTopUps(Response.json(report))).json();assert.equal(r.rows[0].values.topUpCharge,1432.87);assert.equal(r.rows[0].values.profit,24194.07);assert.equal(r.total.values.profit,24194.07);assert.equal(r.rows[0].values.gst,-7426.94);assert.equal(r.rows[0].topUps.length,1);
 });
 
-test('11 December requested calculation: full recharge GST and agency charge each apply exactly once',()=>{
- const row={date:'2026-12-11',revenue:69159,netRevenue:19770.23,gst:4339.81,adsCostINR:45048.96,
-  gstBreakdown:{revenueGst:12448.62,adGstCredit:8108.81,indianAdSpendInr:45048.96,indianAdAccounts:[]}};
+test('11 December Shiprocket spend has no spend credit and one recharge credit',()=>{
+ const {calculateProfitSheetGst,directIndianSpend}=require('../src/lib/profit-sheet-gst');
+ const indianAdAccounts=[{accountId:'1824756195370935',spendInr:45048.96}];
+ const calc=calculateProfitSheetGst(69159,.18,directIndianSpend(indianAdAccounts));
+ assert.equal(calc.adGstCredit,0);
+ const row={date:'2026-12-11',revenue:69159,netRevenue:69159-45048.96-calc.gst,gst:calc.gst,adsCostINR:45048.96,
+  gstBreakdown:{...calc,indianAdSpendInr:45048.96,indianAdAccounts}};
  const day={topUpCharge:143287,topUpGstCredit:762694,topUps:[]};
  const next=applyTopUpDay(row,day,true);
- assert.equal(next.gst,-3287.13);assert.equal(next.topUpGstCredit,7626.94);assert.equal(next.netRevenue,25964.30);
+ assert.equal(next.gst,4821.68);assert.equal(next.topUpGstCredit,7626.94);assert.equal(next.netRevenue,17855.49);
  assert.equal(next.gstBreakdown.topUpGstCredit,7626.94);assert.equal(next.revenue,row.revenue);assert.equal(next.adsCostINR,row.adsCostINR);
- assert.deepEqual(applyTopUpDay(next,day,true),next,'reapplying the overlay must not compound fee or GST');
- // Platform fee remains a distinct subsequent deduction.
- assert.equal(Math.round((next.netRevenue-1632.21)*100)/100,24332.09);
+ assert.deepEqual(applyTopUpDay(next,day,true),next);
+ assert.equal(Math.round((next.netRevenue-1632.21)*100)/100,16223.28);
 });
 test('US reports disregard all tax and fee deductions while preserving missing data and balances',async()=>{
  const {usProfitRow}=require('../src/lib/us-profit-reporting');

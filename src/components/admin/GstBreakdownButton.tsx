@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Info, X } from "lucide-react";
+import { directIndianSpend, usesTopUpGst } from "@/lib/profit-sheet-gst";
 import type { ProfitSheetGstBreakdown } from "@/lib/profit-sheet-types";
 
 const money = (value: number) => new Intl.NumberFormat("en-IN", {
@@ -15,6 +16,8 @@ export default function GstBreakdownButton({ date, revenue, breakdown, rate }: {
   breakdown?: ProfitSheetGstBreakdown;
   rate: number;
 }) {
+  const showAgency = breakdown && (breakdown.indianAdAccounts.some(a => usesTopUpGst(a.accountId)) ||
+    breakdown.topUpGstCredit === null || Boolean(breakdown.topUpGstCredit));
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -71,7 +74,7 @@ export default function GstBreakdownButton({ date, revenue, breakdown, rate }: {
               <p className="font-medium">Indian ad account spend</p>
               {breakdown.indianAdAccounts.length ? breakdown.indianAdAccounts.map((account) => (
                 <div key={account.accountId} className="mt-3 flex justify-between gap-4 text-white/65">
-                  <span className="min-w-0 break-words">{account.accountName}</span>
+                  <span className="min-w-0 break-words">{account.accountName}{usesTopUpGst(account.accountId) && " · Top-up GST only"}</span>
                   <span className="shrink-0">{money(account.spendInr)}</span>
                 </div>
               )) : <p className="mt-3 text-white/50">No INR ad account spend for this day.</p>}
@@ -80,14 +83,14 @@ export default function GstBreakdownButton({ date, revenue, breakdown, rate }: {
             <div className="space-y-2 border-t border-white/10 pt-4">
               <div className="flex justify-between gap-4"><span>Revenue GST ({money(revenue)} × {rate}%)</span><span className="shrink-0">{money(breakdown.revenueGst)}</span></div>
               <div className="flex justify-between gap-4 text-amber-300">
-                <span>18% of Indian ad spend</span><span className="shrink-0">−{money(breakdown.adGstCredit)}</span>
+                <span>18% of direct ad spend ({money(directIndianSpend(breakdown.indianAdAccounts))})</span><span className="shrink-0">−{money(breakdown.adGstCredit)}</span>
               </div>
-              <div className="flex justify-between gap-4 text-amber-300"><span>Calculated top-up GST</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : `−${money(breakdown.topUpGstCredit ?? 0)}`}</span></div>
+              {showAgency && <div className="flex justify-between gap-4 text-amber-300"><span>Estimated Shiprocket top-up GST</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : `−${money(breakdown.topUpGstCredit ?? 0)}`}</span></div>}
             </div>
             <div className="flex justify-between gap-4 border-t border-white/15 pt-4 text-base font-semibold">
-              <span>GST deducted from revenue</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : money(breakdown.revenueGst - breakdown.adGstCredit - (breakdown.topUpGstCredit ?? 0))}</span>
+              <span>Estimated net GST</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : money(breakdown.revenueGst - breakdown.adGstCredit - (breakdown.topUpGstCredit ?? 0))}</span>
             </div>
-            <p className="text-xs leading-relaxed text-white/45">Revenue GST − eligible Indian ad-spend GST − calculated Shiprocket top-up GST for this reporting day.</p>
+            <p className="text-xs leading-relaxed text-white/45">{showAgency ? "Shiprocket spend is excluded from the 18% ad credit. Top-up GST is estimated from balance additions." : "Ad GST is estimated from direct INR spend."} Verify credits against tax invoices.</p>
           </div> : <p className="mt-5 text-sm leading-relaxed text-amber-200">This day has not been refreshed with the Indian ad spend breakdown yet. Refresh the Profit Sheet to update its GST calculation.</p>}
         </div>
       </dialog>, document.body
