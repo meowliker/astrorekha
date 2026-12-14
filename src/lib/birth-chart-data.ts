@@ -59,7 +59,7 @@ export interface BirthChartData extends Record<string, unknown> {
     yoga?: PanchangPeriod[];
     nakshatra?: PanchangPeriod[];
   };
-  dasha?: { current_period?: { mahadasha?: string; antardasha?: string; label?: string; end_date?: string }; balance_at_birth?: number };
+  dasha?: { mahadashas?: Array<{ruler?: string; end_date?: string}>; current_period?: { mahadasha?: string; antardasha?: string; label?: string; end_date?: string }; balance_at_birth?: number };
   lagna?: string;
   ascendant?: string;
   lagna_lord?: string;

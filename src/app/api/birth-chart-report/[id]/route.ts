@@ -1,3 +1,4 @@
+import { vedicReportPlacements } from "@/lib/vedic-report-placements";
 import { reportSessionUser } from "@/lib/report-session";
 import {loadWesternAccountChart} from "@/lib/us-main/western-chart";
 
@@ -488,59 +489,20 @@ function getAvailablePlanetaryColumns(rows: PlanetRow[]): PlanetaryColumnKey[] {
 function buildPlanetaryRows(birthData: BirthChartData, natalChart: BirthChartData | null): PlanetRow[] {
   const rows: PlanetRow[] = [];
 
-  const natalPlanets = natalChart?.chart?.planets;
-  if (natalPlanets && typeof natalPlanets === "object") {
-    for (const [planet, raw] of Object.entries(natalPlanets)) {
-      const data = raw || {};
-      const signValue = safeText(data?.tropical?.sign || data?.sign || data?.rasi);
-      const normalized = normalizePlanetAndSign(planet, signValue);
-      const canonicalPlanet = canonicalizePlanetName(normalized.planet);
-      if (!canonicalPlanet) continue;
-      rows.push({
-        planet: canonicalPlanet,
-        sign: normalized.sign,
-        house: safeText(data?.house_western || data?.house),
-        nakshatra: safeText(data?.nakshatra || data?.vedic?.nakshatra),
-        pada: safeText(data?.pada || data?.vedic?.pada),
-      });
-    }
-  }
-
-  if (rows.length === 0) {
-    const prokeralaPlanetPositions = birthData?.planet_positions;
-    if (Array.isArray(prokeralaPlanetPositions)) {
-      for (const raw of prokeralaPlanetPositions as Array<ChartPlanet>) {
-        const canonicalPlanet = canonicalizePlanetName(raw?.name || "");
-        if (!canonicalPlanet) continue;
-        rows.push({
-          planet: canonicalPlanet,
-          sign: safeText(raw?.rasi?.name),
-          house: safeText(raw?.position),
-          nakshatra: safeText(raw?.nakshatra?.name),
-          pada: safeText(raw?.nakshatra?.pada),
-        });
-      }
-    }
-  }
-
-  if (rows.length === 0) {
-    const fallbackPlanets = birthData?.planets;
-    if (fallbackPlanets && typeof fallbackPlanets === "object") {
-      for (const [planet, raw] of Object.entries(fallbackPlanets)) {
-        const data = raw || {};
-        const signValue = safeText(data?.zodiac_sign || data?.sign);
-        const normalized = normalizePlanetAndSign(planet, signValue);
-        const canonicalPlanet = canonicalizePlanetName(normalized.planet);
-        if (!canonicalPlanet) continue;
-        rows.push({
-          planet: canonicalPlanet,
-          sign: normalized.sign,
-          house: safeText(data?.house),
-          nakshatra: safeText(data?.name || data?.nakshatra),
-          pada: safeText(data?.pada),
-        });
-      }
-    }
+  // Western reports return earlier. Keep the Indian table in the same
+  // sidereal system as the narrative, including on natal-only accounts.
+  const chart = vedicReportPlacements({ ...natalChart, data: birthData });
+  for (const [planet, data] of Object.entries(chart.planets || {})) {
+    const normalized = normalizePlanetAndSign(planet, safeText(data?.sign || data?.zodiac_sign));
+    const canonicalPlanet = canonicalizePlanetName(normalized.planet);
+    if (!canonicalPlanet || rows.some(row => row.planet === canonicalPlanet)) continue;
+    rows.push({
+      planet: canonicalPlanet,
+      sign: normalized.sign,
+      house: safeText(data?.house),
+      nakshatra: safeText(data?.nakshatra?.name || data?.vedic?.nakshatra),
+      pada: safeText(data?.nakshatra?.pada || data?.pada || data?.vedic?.pada),
+    });
   }
 
   rows.sort((a, b) => {

@@ -1,3 +1,5 @@
+import { vedicReportPlacements } from "@/lib/vedic-report-placements";
+import { finishedSection } from "@/lib/birth-chart-report-validation";
 import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
@@ -28,7 +30,7 @@ type UsageLogContext = {
 
 
 
-const SYSTEM_PROMPT = `You are an expert Vedic astrologer writing a personalized birth chart report. Use authentic Jyotish principles. Write in warm, flowing second-person prose. No bullet points. Reference specific chart placements in every paragraph. Each section should be 2-3 paragraphs unless specified otherwise.`;
+const SYSTEM_PROMPT = `You are an expert Vedic astrologer writing a personalized birth chart report. Use authentic Jyotish principles. Write in warm, flowing second-person prose. No bullet points. Reference specific chart placements in every paragraph. Each section should be 2-3 paragraphs unless specified otherwise. Use only supplied placements. Omit unavailable details and never ask the reader for data or produce an example template.`;
 
 const SIGN_LORD_BY_NAME: Record<string, string> = {
   aries: "Mars",
@@ -140,7 +142,7 @@ export async function generateBirthChartReport(
   user: StoredProfile,
   usageLogContext: UsageLogContext = {}
 ): Promise<{ sections: Record<string, string> }> {
-  const mergedChart = isObject(chartData?.data) ? { ...chartData, ...chartData.data } : chartData;
+  const mergedChart = vedicReportPlacements(chartData);
   const ascendantFromPlanetPositions = getAscendantFromPlanetPositions(mergedChart);
 
   const name = userProfile?.name || userProfile?.full_name || "you";
@@ -299,6 +301,9 @@ relevant to this specific chart. Explain briefly why each remedy
 applies. Keep tone warm and practical, not superstitious.`,
   };
 
+  const context = Object.entries(mergedChart.planets || {})
+    .filter(([, p]) => p?.sign && p?.house)
+    .map(([planet, p]) => planet + " in " + p.sign + ", house " + p.house).join(". ");
   const sectionEntries = Object.entries(sections);
 
   const results = await Promise.all(
@@ -310,7 +315,7 @@ applies. Keep tone warm and practical, not superstitious.`,
           ...CLAUDE_GENERATION_OPTIONS,
           max_tokens: 1600,
           system: SYSTEM_PROMPT,
-          messages: [{ role: "user", content: prompt }],
+          messages: [{ role: "user", content: context ? prompt + "\nVedic placements: " + context : prompt }],
         });
       } catch (error) {
         await logClaudeUsage({
@@ -340,7 +345,7 @@ applies. Keep tone warm and practical, not superstitious.`,
       });
 
       const text = getAnthropicText(response);
-      if (!text || response.stop_reason === "max_tokens") {
+      if (!finishedSection(text) || response.stop_reason === "max_tokens") {
         throw new Error(`Birth Chart section ${key} is empty or incomplete`);
       }
       return [key, text] as const;
