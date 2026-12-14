@@ -64,11 +64,16 @@ rows.support_staff[0].password_hash = require("bcryptjs").hashSync(
   12,
 );
 function query(table) {
-  let filters = [], patch = null;
+  let filters = [], patch = null, removing = false;
   const found = () => { const matches=(rows[table]||[]).filter(r=>filters.every(f=>f(r))); if(patch) matches.forEach(r=>Object.assign(r,patch)); return matches; };
   const q = {
     update(value) { patch=value;return q; },
-    then(resolve,reject) { return Promise.resolve({data:found(),error:null}).then(resolve,reject); },
+    delete() { removing = true; return q; },
+    then(resolve,reject) {
+      const data = found();
+      if (removing) rows[table] = rows[table].filter(row => !data.includes(row));
+      return Promise.resolve({data,error:null}).then(resolve,reject);
+    },
     insert(row) {
       (rows[table] ||= []).push(row);
       return Promise.resolve({ data: null, error: null });
@@ -178,6 +183,45 @@ async function request(
   assert.equal(body.staff.password_hash, undefined);
   const token = cookie.match(/ar_support=([^;]+)/)[1];
   await request("me", { cookie: token }, 200);
+  assert.match(cookie, /Max-Age=28800/i);
+  const browser = { cookie: token, origin: "https://astrorekha.com" };
+  const permanent = { name: "Support laptop", expiry: "never" };
+  await request("tokens", { token: "delegated", body: permanent }, 403);
+  await request("tokens", { cookie: token, body: permanent }, 403);
+  await request("tokens", { ...browser, body: { name: "test", expiry: true } }, 400);
+  const expiring = await request("tokens", { ...browser, body: { name: "Temporary" } }, 200);
+  assert.equal(expiring.expiresInDays, 30);
+  const created = await request("tokens", { ...browser, body: permanent }, 200);
+  assert.equal(created.expiresInDays, null);
+  const saved = rows.support_sessions.find(r => r.token_hash === digest(created.token));
+  assert.equal(saved.expires_at, "infinity");
+  assert.equal(saved.staff_id, "staff");
+  assert.ok(rows.support_audit.some(r => r.event === "api_token_created" && r.detail.expiry === "never"));
+  const asApi = { token: created.token.slice("ar_support_".length) };
+  await request("me", { cookie: created.token }, 401);
+  const initialRules = await request("rules", asApi, 200);
+  const originalNow = Date.now;
+  try {
+    Date.now = () => originalNow() + 365 * 86400000;
+    await request("me", { token: expiring.token.slice("ar_support_".length) }, 401);
+    await request("me", asApi, 200);
+    await request("search?q=test", { ...asApi, rulesReceipt: initialRules.receipt }, 409);
+    await request("rules", asApi, 200);
+  } finally {
+    Date.now = originalNow;
+  }
+  rows.support_staff[0].active = false;
+  await request("me", asApi, 403);
+  rows.support_staff[0].active = true;
+  saved.expires_at = "invalid";
+  await request("me", asApi, 401);
+  saved.expires_at = "infinity";
+  const revoke = { revoke: saved.token_hash };
+  await request("tokens", { ...browser, cookie: "ar_support_browser", body: revoke }, 200);
+  await request("me", asApi, 200);
+  await request("tokens", { ...browser, body: revoke }, 200);
+  await request("me", asApi, 401);
+  await request("me", { token: expiring.token.slice("ar_support_".length) }, 200);
   await request("rules",{cookie:token,origin:"https://astrorekha.com",body:{content:"Staff cannot publish"}},403);
   await request("rules",{cookie:"ar_support_browser",origin:"https://astrorekha.com",body:{baseVersion:1,content:"too short"}},400);
   await request(

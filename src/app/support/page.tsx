@@ -1434,14 +1434,16 @@ export default function SupportWorkspace() {
                   {staff.role === "owner" && staff.api_owner_access
                     ? "Your Codex tokens have owner permissions: approve repairs, manage support rules and team access, and review activity."
                     : "Use a personal support token with the support API. This account’s tokens cannot approve restricted repairs or manage owner settings."}{" "}
-                  Tokens expire after 30 days. Production credentials are never
-                  exposed.
+                  Choose “Until revoked” to skip monthly renewal. Revoke the
+                  token if the device is lost or the token is exposed.
                 </p>
                 <form
                   onSubmit={(e) => {
                     const f = form(e);
+                    const tokenForm = e.currentTarget;
                     void run(async () => {
                       const result = await api<{ token: string }>("tokens", f);
+                      tokenForm.reset();
                       setSecret(result.token);
                       setTokens(
                         (await api<{ tokens: Token[] }>("tokens")).tokens,
@@ -1455,7 +1457,15 @@ export default function SupportWorkspace() {
                       name="name"
                       required
                       placeholder="Santushti’s Codex"
+                      maxLength={80}
                     />
+                  </label>
+                  <label>
+                    Token expiry
+                    <select name="expiry" defaultValue="30d">
+                      <option value="30d">30 days</option>
+                      <option value="never">Until revoked</option>
+                    </select>
                   </label>
                   <button disabled={busy}>Create scoped token</button>
                 </form>
@@ -1463,7 +1473,11 @@ export default function SupportWorkspace() {
                   <div className="support-history" key={t.token_hash}>
                     <div>
                       <strong>{t.name}</strong>
-                      <small>Expires {date(t.expires_at)}</small>
+                      <small>
+                        {t.expires_at === "infinity"
+                          ? "Valid until revoked"
+                          : `Expires ${date(t.expires_at)}`}
+                      </small>
                     </div>
                     <button
                       disabled={busy}

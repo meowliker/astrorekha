@@ -131,6 +131,7 @@ const assert = require("assert/strict");
   };
   const ruleHistory = [liveRules];
   let cases = [];
+  let tokens = [];
   let requests = [];
   await page.route("**/api/support/**", async (route) => {
     const url = new URL(route.request().url());
@@ -167,7 +168,12 @@ const assert = require("assert/strict");
     } else if (endpoint === "cases") data = { cases };
     else if (endpoint === "actions") data = { actions: [] };
     else if (endpoint === "team") data = { staff: [staff] };
-    else if (endpoint === "tokens") data = { tokens: [] };
+    else if (endpoint === "tokens" && body?.revoke) {
+      tokens = tokens.filter(t => t.token_hash !== body.revoke);
+    } else if (endpoint === "tokens" && body) {
+      tokens.push({ token_hash: "fixture", name: body.name, expires_at: body.expiry === "never" ? "infinity" : "2027-01-01T00:00:00Z" });
+      data = { token: "ar_support_fixture" };
+    } else if (endpoint === "tokens") data = { tokens };
     else if (endpoint === "cases/case-test")
       data = {
         draft:
@@ -233,6 +239,18 @@ const assert = require("assert/strict");
   assert.deepEqual(outbound, []);
   await page.getByRole("button", { name: "Team & Codex", exact: true }).click();
   await page.getByRole("heading", { name: "Staff access" }).waitFor();
+  const expiry = page.getByLabel("Token expiry");
+  assert.equal(await expiry.inputValue(), "30d");
+  await page.getByLabel("Token name").fill("Support laptop");
+  await expiry.selectOption("never");
+  await page.getByRole("button", { name: "Create scoped token" }).click();
+  await page.getByText("Valid until revoked", { exact: true }).waitFor();
+  assert.equal(await expiry.inputValue(), "30d");
+  assert.equal(await page.getByLabel("One-time credential").inputValue(), "ar_support_fixture");
+  await page.getByRole("button", { name: "Close and hide" }).click();
+  await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await page.getByText("Valid until revoked", { exact: true }).waitFor({ state: "detached" });
+  assert.equal(tokens.length, 0);
   await page
     .getByRole("button", { name: "Support Rules", exact: true })
     .click();

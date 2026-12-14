@@ -379,9 +379,20 @@ async function handle(request: NextRequest) {
           return reply({ ok: true });
         }
         const name = requireText(body.name, "token name", 80);
-        const token = await issueToken(actor.id, "api", name);
-        await audit(actor.id, "api_token_created", name);
-        return reply({ token: token.token, expiresInDays: 30 });
+        const expiry = body.expiry === undefined ? "30d" : body.expiry;
+        if (expiry !== "30d" && expiry !== "never")
+          throw new SupportError("Invalid token expiry");
+        if (expiry === "never" && actor.kind !== "browser")
+          throw new SupportError(
+            "Create a token without an expiry from Team & Codex in your browser",
+            403,
+          );
+        const token = await issueToken(actor.id, "api", name, expiry);
+        await audit(actor.id, "api_token_created", name, { expiry });
+        return reply({
+          token: token.token,
+          expiresInDays: token.lifetime === Infinity ? null : token.lifetime / 86400,
+        });
       }
       if (path[0] === "cases") {
         if (body.mailbox && body.mailbox !== SUPPORT_MAILBOX)

@@ -51,8 +51,8 @@ export async function rateLimit(key: string, limit: number, seconds: number) {
 }
 export async function actorFor(request: NextRequest): Promise<Actor> {
   const bearer = request.headers.get("authorization");
-  const token = bearer?.startsWith("Bearer ar_support_")
-    ? bearer.slice(7)
+  const token = bearer
+    ? bearer.match(/^Bearer (ar_support_[a-zA-Z0-9_-]+)$/)?.[1]
     : request.cookies.get("ar_support")?.value;
   if (!token) throw new SupportError("Sign in to the support workspace", 401);
   const hash = digest(token);
@@ -63,11 +63,14 @@ export async function actorFor(request: NextRequest): Promise<Actor> {
       .eq("token_hash", hash)
       .maybeSingle(),
   );
+  // PostgreSQL represents an unbounded timestamptz as "infinity".
+  // Only API credentials may use it. Reject missing or malformed timestamps.
+  const untilRevoked =
+    session?.kind === "api" && session.expires_at === "infinity";
   if (
     !session ||
-    !["browser", "api"].includes(session.kind) ||
-    Date.parse(session.expires_at) <= Date.now() ||
-    (bearer && session.kind !== "api")
+    session.kind !== (bearer ? "api" : "browser") ||
+    (!untilRevoked && !(Date.parse(session.expires_at) > Date.now()))
   )
     throw new SupportError("Session expired", 401);
   const staff = checked(
@@ -87,10 +90,14 @@ export async function issueToken(
   staffId: string,
   kind: "browser" | "api" | "invite",
   name = "",
+  expiry: "30d" | "never" = "30d",
 ) {
   const token = `ar_support_${randomBytes(32).toString("hex")}`;
-  const lifetime =
-    kind === "api" ? 30 * 86400 : kind === "invite" ? 86400 : 8 * 3600;
+  const lifetime = {
+    api: expiry === "never" ? Infinity : 30 * 86400,
+    invite: 86400,
+    browser: 8 * 3600,
+  }[kind];
   checked(
     await db()
       .from("support_sessions")
@@ -99,7 +106,10 @@ export async function issueToken(
         token_hash: digest(token),
         kind,
         name,
-        expires_at: new Date(Date.now() + lifetime * 1000).toISOString(),
+        expires_at:
+          lifetime === Infinity
+            ? "infinity"
+            : new Date(Date.now() + lifetime * 1000).toISOString(),
       }),
   );
   return { token, lifetime };
