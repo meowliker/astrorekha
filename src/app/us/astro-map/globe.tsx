@@ -103,21 +103,40 @@ export function Globe({ locked = false }: { locked?: boolean }) {
             material = new THREE.MeshBasicMaterial({
               color: place.color,
               transparent: true,
-              opacity: 1,
+              depthWrite: false,
             });
+          // Fade at the geographical horizon, not the raised tube's silhouette.
+          // This prevents lines on the back of the globe peeking around its edge.
+          material.onBeforeCompile = (shader) => {
+            shader.vertexShader = `varying vec3 vGlobeNormal;
+              varying vec3 vGlobeViewPosition;
+${shader.vertexShader}`.replace(
+              "#include <project_vertex>",
+              `#include <project_vertex>
+              vGlobeNormal = normalize(normalMatrix * position);
+              vGlobeViewPosition = -mvPosition.xyz;`,
+            );
+            shader.fragmentShader = `varying vec3 vGlobeNormal;
+              varying vec3 vGlobeViewPosition;
+${shader.fragmentShader}`.replace(
+              "#include <color_fragment>",
+              `#include <color_fragment>
+              float horizon = dot(normalize(vGlobeNormal), normalize(vGlobeViewPosition));
+              if (horizon <= 0.03) discard;
+              diffuseColor.a *= smoothstep(0.03, 0.18, horizon);`,
+            );
+          };
           const mesh = new THREE.Mesh(geometry, material);
           spin.add(mesh);
           return {
             geometry,
             material,
             position: geo(place.lat, place.lon, 1.83),
-            fraction: (86 - place.lat) / 172,
           };
         });
         const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
         let inView = true,
-          last = 0,
-          elapsed = 0;
+          last = 0;
         const visibility = new IntersectionObserver((entries) => {
           inView = entries[0].isIntersecting;
         });
@@ -135,21 +154,13 @@ export function Globe({ locked = false }: { locked?: boolean }) {
           last = time;
           if (inView && !document.hidden) {
             if (!reduced.matches) {
-              elapsed += dt;
               spin.rotation.y -= dt * 0.00014;
             }
             spin.updateWorldMatrix(true, false);
             const candidates = arcs
               .map((arc, i) => {
-                // Trace in, hold, then erase the line on the globe itself. Depth testing hides its back half.
-                const phase = reduced.matches
-                  ? 0.45
-                  : (elapsed / 14000 + i * 0.13) % 1;
-                const end = Math.min(1, phase / 0.28),
-                  start = phase > 0.72 ? (phase - 0.72) / 0.28 : 0;
-                const first = Math.floor(start * 172),
-                  count = Math.max(0, Math.floor(end * 172) - first);
-                arc.geometry.setDrawRange(first * 36, count * 36);
+                // Each line stays fixed to the Earth. Rotation and the horizon
+                // reveal/hide it once per turn, without a separate looping timer.
                 const world = spin.localToWorld(arc.position.clone()),
                   facing = world
                     .clone()
@@ -162,8 +173,6 @@ export function Globe({ locked = false }: { locked?: boolean }) {
                   x: (projected.x * 0.5 + 0.5) * target.clientWidth,
                   y: (-projected.y * 0.5 + 0.5) * target.clientHeight,
                   opacity: Math.min(1, Math.max(0, (facing - 0.12) / 0.3)),
-                  visible:
-                    arc.fraction > start + 0.02 && arc.fraction < end - 0.02,
                 };
               })
               .sort((a, b) => b.world.z - a.world.z);
@@ -174,8 +183,7 @@ export function Globe({ locked = false }: { locked?: boolean }) {
               const overlap = shown.some(
                 (v) => Math.abs(v.x - p.x) < 155 && Math.abs(v.y - p.y) < 64,
               );
-              const visible =
-                p.visible && p.opacity > 0 && !overlap && shown.length < 3;
+              const visible = p.opacity > 0 && !overlap && shown.length < 3;
               el.style.opacity = visible ? String(p.opacity) : "0";
               el.style.transform = `translate3d(${p.x}px,${p.y}px,0)`;
               if (visible) shown.push(p);
