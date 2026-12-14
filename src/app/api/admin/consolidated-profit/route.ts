@@ -5,6 +5,7 @@ import { after, type NextRequest } from 'next/server';
 import { withAdminAccess } from '@/lib/admin-access';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { cachedProfitReport } from '@/lib/profit-report-cache';
+import { recoverConsolidatedMeta } from '@/lib/consolidated-meta-recovery';
 import { loadConsolidatedProfit } from '@/lib/consolidated-profit-data';
 import { countryTimezone, countryDate, retainConsolidatedSpend, type ConsolidatedReport } from '@/lib/consolidated-profit';
 import { validateGoogleRange } from '@/lib/google-ads-reporting';
@@ -23,6 +24,6 @@ export const GET = withAdminAccess(async (request: NextRequest) => {
   const key = createHash('sha256').update(JSON.stringify(['consolidated-profit-v6',country,start,end,countryTimezone(country)])).digest('hex');
   const manual = params.get('refresh') === '1';
   const response = await cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end,manual)),after,
-    (fresh,previous)=>retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null) as unknown as Record<string,unknown>, manual);
+    (fresh,previous)=>recoverConsolidatedMeta(db, retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null)), manual);
   return withConsolidatedPlatformFees(await withConsolidatedTopUps(response));
 }, 'administrator');

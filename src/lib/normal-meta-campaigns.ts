@@ -14,7 +14,7 @@ export function normalCampaignFilter(credential: NormalMetaCredential) {
   if (!credential.campaignIds.length) throw new Error('No campaigns belong to this workspace.');
   return JSON.stringify([{field: 'campaign.id', operator: 'IN', value: credential.campaignIds}]);
 }
-async function readOtherWorkspaceAssignments(db: SupabaseClient) {
+export async function readOtherWorkspaceAssignments(db: SupabaseClient) {
   const assignments = await Promise.all(otherWorkspaces.map(async table => {
     const {data, error} = await db.from(table).select('accounts').eq('id', true).single();
     if (error || !data || !Array.isArray(data.accounts)) throw new Error('Unable to verify funnel campaign assignments. Please retry.');

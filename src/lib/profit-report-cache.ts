@@ -2,10 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const TABLE = "admin_profit_report_cache";
+// Scope sync invalidation to the normal sheet, including its in-flight leases.
+// Google and consolidated reports rely on their previous snapshots for reconciliation.
+const NORMAL_PREFIX = "normal:";
 const MAX_AGE_MS = 60_000;
 export function profitReportCacheKey(params: URLSearchParams) {
   // Never persist credentials. Timing, source, dates and conversion rate are independent reports.
-  return createHash("sha256").update(JSON.stringify([
+  return NORMAL_PREFIX + createHash("sha256").update(JSON.stringify([
     4, "astrorekha", params.get("dayMode") || "business_1130_ist", params.get("adSource") || "all",
     params.get("startDate"), params.get("endDate"), params.get("exchangeRate") || "auto",
   ])).digest("hex");
@@ -59,6 +62,6 @@ export async function cachedProfitReport(
 }
 
 export async function invalidateProfitReports(db: SupabaseClient) {
-  const result = await db.from(TABLE).delete().neq("cache_key", "");
+  const result = await db.from(TABLE).delete().like("cache_key", NORMAL_PREFIX + "%");
   if (result.error) throw new Error("Unable to refresh saved reports. Please retry.");
 }

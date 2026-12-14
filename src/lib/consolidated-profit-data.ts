@@ -74,9 +74,16 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             selectionValid = false;
             claimCampaignScope(assignedCampaigns, credential);
             selectionValid = true;
-            meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode,manual) : usMeta(credential,{start,end},1,mode,timezone,manual)));
+            meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode,manual,true) : usMeta(credential,{start,end},1,mode,timezone,manual)));
           }
-        } catch { metaError = true; }
+          if (meta.some(item=>item.account.error)) {
+            console.warn('[consolidated-profit] Incomplete Meta spend', {funnel, start, end, unavailable:unavailable.length,
+              failed:meta.filter(item=>item.account.error).length});
+          }
+        } catch {
+          metaError = true;
+          console.warn('[consolidated-profit] Unable to load Meta account scope', {funnel, start, end});
+        }
       }
       for (const day of finance) {
         let nativeDay = day;
@@ -125,8 +132,8 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
           return minute!=='00';
         });
         parts.get(day.date)!.push({key:`${funnel}:${source}`,label:`${labels[funnel]} · ${source==='meta'?'Meta / other sources':'Google Ads'}`,
-          accounts,
-          scopeKey:source==='meta'?scopeKey:`${google.accountId}:${funnel}`,
+          accounts:metaError ? [] : accounts,
+          scopeKey:source==='meta'? (dayCredentials.every(c=>'campaignIds' in c) ? scopeKey : undefined) :`${google.accountId}:${funnel}`,
           retainAllowed:source==='meta'?selectionValid&&covered:google.reports[funnel].unavailableReasons?.[day.date]==='updating',
           fetchedAt:source==='google'?google.fetchedAt:new Date().toISOString(),approximate,
           salesTax,

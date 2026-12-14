@@ -97,6 +97,7 @@ export async function fetchMetaTrackingAccount(
   usdInrRate: number,
   dayMode: TrackingDayMode = "business_1130_ist",
   refresh = false,
+  spendOnly = false,
 ): Promise<{
   account: { id: string; name: string; currency: string; timezone: string | null; error?: string };
   campaigns: TrackingCampaign[];
@@ -149,10 +150,18 @@ export async function fetchMetaTrackingAccount(
     });
     for (const params of [insightParams, hourlyParams, dailyParams]) params.set("filtering", campaignInsightFilter(credential));
     campaignParams.set("filtering", JSON.stringify([{ field: "id", operator: "IN", value: [...allowed] }]));
+    // Profit does not need budget/status metadata, purchase insights or clicks.
+    // Whole IST days in an IST account already have exact daily spend from Meta.
+    const accountWindow = getMetaAccountWindowForRequest(credential, dates.start, dates.end, dayMode);
+    if (!accountWindow) throw new Error(`No active reporting window for ${accountName}.`);
+    const metaPurchaseWindowAligned = metaPurchasesMatchWindow(metadata.timezone_name, accountWindow, dates, dayMode);
+    const dailyOnly = spendOnly && dayMode === "calendar_ist" && metaPurchaseWindowAligned &&
+      Number(metadata.timezone_offset_hours_utc) === 5.5;
+    const skip = {rows: [], truncated: false};
     const [insights, metadataRows, hourlySpend, dailySpend] = await Promise.all([
-      collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20, { refresh }),
-      collectPages<MetaCampaign>(`${accountUrl}/campaigns?${campaignParams}`, 20),
-      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20, { refresh }),
+      spendOnly ? skip : collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20, { refresh }),
+      spendOnly ? skip : collectPages<MetaCampaign>(`${accountUrl}/campaigns?${campaignParams}`, 20),
+      dailyOnly ? skip : collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20, { refresh }),
       collectPages<CampaignSpendRow>(`${accountUrl}/insights?${dailyParams}`, 20, { refresh }),
     ]);
     insights.rows = insights.rows.filter((row) => allowed.has(row.campaign_id || ""));
@@ -163,14 +172,11 @@ export async function fetchMetaTrackingAccount(
     if (insights.truncated) warnings.push(`${accountName}: Meta insights exceeded 4,000 campaigns; narrow the date range.`);
     if (metadataRows.truncated) warnings.push(`${accountName}: campaign metadata exceeded 4,000 rows; some statuses may be missing.`);
     if (hourlySpend.truncated || dailySpend.truncated) throw new Error(`Hourly campaign spend is incomplete for ${accountName}; narrow the date range.`);
-    if (!hourlySpend.rows.length && dailySpend.rows.some((row) => number(row.spend) > 0)) {
+    if (!dailyOnly && !hourlySpend.rows.length && dailySpend.rows.some((row) => number(row.spend) > 0)) {
       throw new Error(`Hourly campaign spend is unavailable for ${accountName}; spend cannot match the Profit Sheet yet.`);
     }
     const offset = Number(metadata.timezone_offset_hours_utc);
     if (!Number.isFinite(offset)) throw new Error(`Meta did not return the timezone offset for ${accountName}.`);
-    const accountWindow = getMetaAccountWindowForRequest(credential, dates.start, dates.end, dayMode);
-    if (!accountWindow) throw new Error(`No active reporting window for ${accountName}.`);
-    const metaPurchaseWindowAligned = metaPurchasesMatchWindow(metadata.timezone_name, accountWindow, dates, dayMode);
     const normalizedHourly = normalizeHourlySpendToDailyTotals(hourlySpend.rows, dailySpend.rows);
     const spendByCampaign = campaignSpendForBusinessDays({
       hourly: normalizedHourly, daily: dailySpend.rows, start: dates.start, end: dates.end,
@@ -196,6 +202,7 @@ export async function fetchMetaTrackingAccount(
       const total = Array.from(daily.values()).reduce((sum, spend) => sum + spend, 0) * (currency === "USD" ? usdInrRate : 1);
       dailySpendInr[day] = { total: currency === "INR" || currency === "USD" ? total : 0, indian: currency === "INR" ? total : 0 };
     }
+    if (spendOnly) return { account, campaigns: [], dailySpendInr, hourlySpendInr: {}, warnings };
     const byId = new Map<string, TrackingCampaign>();
 
     function baseCampaign(id: string, name: string): TrackingCampaign {

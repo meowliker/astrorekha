@@ -65,3 +65,49 @@ test('India Google GST agrees across both funnels and source totals; Meta policy
   assert.equal(r.total.values.gst,r.rows[0].contributions.reduce((n,p)=>n+p.values.gst,0));
  }finally{[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials]=originals;}
 });
+
+test('saved normal India spend replaces a failed day once and uses fresh revenue',()=>{
+ const {recoverCalendarSpend}=require('../src/lib/consolidated-meta-recovery');
+ const part={key:'astrorekha:meta',accounts:[{id:'1',adsInr:100},{id:'2',adsInr:null}],salesTax:180,
+   values:{received:1100,refund:100,adsInr:null,adsUsd:null,profit:null}};
+ const saved={source:'payu_live_and_verified_backups',date:'2026-12-01',synced_at:'2026-12-02T10:00:00Z',
+   ads_cost_inr:300,indian_ad_spend_inr:300,indian_ad_accounts:[{accountId:'2',spendInr:200},{accountId:'1',spendInr:100}]};
+ const run=(p=part,s=saved,shared=new Set(),cutoff=0)=>recoverCalendarSpend(p,s,92.55,shared,cutoff);
+ const r=run();
+ assert.equal(r.values.adsInr,300); assert.equal(r.retainedAt,saved.synced_at);
+ assert.equal(r.values.gst,126); assert.equal(r.values.profit,574);
+ assert.equal(r.values.roas,1000/300); assert.deepEqual(r.accounts.map(a=>a.adsInr),[100,200]);
+ assert.equal(Math.round(r.accounts.reduce((sum,a)=>sum+a.adsUsd,0)*100),Math.round(r.values.adsUsd*100));
+ assert.equal(run(r),r);
+ for(const bad of [{source:'meta_balance_snapshot'},{synced_at:'2026-12-01T11:00:00Z'},
+    {ads_cost_inr:500},{indian_ad_spend_inr:null},{indian_ad_accounts:[{accountId:'1',spendInr:300}]},
+    {indian_ad_accounts:[{accountId:'1',spendInr:100},{accountId:'1',spendInr:200}]}]){
+   assert.equal(run(part,{...saved,...bad}),part);
+ }
+ assert.equal(run(part,saved,new Set(['1'])),part);
+ assert.equal(run(part,saved,new Set(),Date.parse('2026-12-03')),part);
+ for(const p of [{...part,key:'soulmate:meta'},{...part,key:'astrorekha:google'},{...part,values:{adsInr:401}},
+   {...r,retainedAt:'2026-12-03T00:00:00Z'}])assert.equal(run(p),p);
+});
+
+test('aligned India profit needs daily campaign spend only and tracking still needs other fields',async()=>{
+ const {fetchMetaTrackingAccount}=require('../src/lib/soulmate-tracking-meta');
+ const original=global.fetch,calls=[];
+ try{
+  global.fetch=async url=>{
+   const u=new URL(url);calls.push(u);
+   if(u.pathname.endsWith('/insights'))return Response.json({data:[{date_start:'2026-12-01',campaign_id:'12345',spend:'345.67'},{date_start:'2026-12-01',campaign_id:'56789',spend:'100'}]});
+   if(u.pathname.endsWith('/campaigns'))throw Error('Metadata unavailable');
+   return Response.json({name:'Test',currency:'INR',timezone_name:'Asia/Kolkata',timezone_offset_hours_utc:5.5});
+  };
+  const cred={accountId:'98765888',accessToken:'fixture-spend',campaignIds:['12345'],startDate:'2026-10-01',active:true};
+  const dates={start:'2026-12-01',end:'2026-12-01'};
+  const r=await fetchMetaTrackingAccount(cred,dates,92.55,'calendar_ist',true,true);
+  assert.equal(r.account.error,undefined);assert.equal(r.dailySpendInr[dates.start].total,345.67);
+  assert.equal(calls.length,2);assert.equal(calls[1].searchParams.get('fields'),'campaign_id,date_start,spend');
+  assert.equal(calls[1].searchParams.has('breakdowns'),false);
+  assert.deepEqual(JSON.parse(calls[1].searchParams.get('filtering'))[0].value,['12345']);
+  const tracking=await fetchMetaTrackingAccount(cred,dates,92.55,'calendar_ist',true);
+  assert.match(tracking.account.error,/Metadata unavailable/);
+ }finally{global.fetch=original}
+});

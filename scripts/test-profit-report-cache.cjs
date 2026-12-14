@@ -12,13 +12,13 @@ function fixture(initial, payload = {rows:[{revenue:123.45}],dayMode:"calendar_i
   const db={from(){ const filters={};return {
     select(){return this},eq(k,v){filters[k]=v;return this},maybeSingle:async()=>({data:row}),
     update(value){return {eq(k,v){filters[k]=v;return this},then(resolve){if(row?.refresh_token===filters.refresh_token)row={...row,...value};resolve({error:null})}}},
-    delete(){return {neq:async()=>{row=null;return {error:null}}}},
+    delete(){return {like:async(field,pattern)=>{assert.equal(field,'cache_key');assert.equal(pattern,'normal:%');row=null;return {error:null}}}},
   }},async rpc(_,args){if(row?.refresh_token)return {data:false};row={...row,refresh_token:args.p_token};return {data:true}}};
   return {db,tasks,get row(){return row},get count(){return loadCount},fail(){failed=true},async run(reconcile,manual){return cachedProfitReport(db,'key',async()=>{loadCount++;if(failed)throw Error('provider unavailable');return Response.json(payload)},fn=>tasks.push(fn),reconcile,manual)}};
 }
 test('keys isolate timing, source, range and rate, but never user credentials',()=>{
  const base=new URLSearchParams('startDate=2026-11-01&endDate=2026-11-14&token=secret');const key=profitReportCacheKey(base);
- base.set('token','other');assert.equal(profitReportCacheKey(base),key);
+ assert.match(key,/^normal:[0-9a-f]{64}$/);base.set('token','other');assert.equal(profitReportCacheKey(base),key);
  for(const [k,v] of [['dayMode','calendar_ist'],['adSource','google'],['endDate','2026-11-13'],['exchangeRate','90']]){const p=new URLSearchParams(base);p.set(k,v);assert.notEqual(profitReportCacheKey(p),key)}
 });
 test('first result persists; repeated reads make no provider calls',async()=>{
