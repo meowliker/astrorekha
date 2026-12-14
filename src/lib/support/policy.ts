@@ -1,3 +1,4 @@
+import { normalizeFuturePartnerReportData } from "@/lib/future-partner-report-data";
 import { hasCompleteBirthChartSections } from "@/lib/birth-chart-report-validation";
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from "./rules-config";
 export const SUPPORT_MAILBOX = "team.astrorekha@gmail.com";
@@ -11,6 +12,7 @@ export const APPROVAL_ACTIONS = new Set([
 ]);
 export const ACTIONS = new Set([
   ...APPROVAL_ACTIONS,
+  "correct_recipient",
   "correct_birth",
   "correct_sketch",
   "restore_access",
@@ -134,7 +136,8 @@ export function reportReady(
 ): boolean {
   if (!row || !unlocked || !hasContent(row[REPORTS[key].content])) return false;
   if (key === "birthChart" && !hasCompleteBirthChartSections(row.sections)) return false;
-  if (key === "palmReading") return !row.deleted_at;
+  if (key === "futurePartnerReport" && !normalizeFuturePartnerReportData(row.report_data)) return false;
+  if (key === "palmReading") return !row.deleted_at && hasContent((row.reading as Record<string,unknown>)?.tabs);
   if (key === "witchArchetypeReport") return !!row.generated_at;
   return row.status === "complete";
 }
@@ -172,6 +175,11 @@ export function validateDraft(
     throw new SupportError("Include the required customer-support closing");
   if (/(^|\n)\s*>|On .+wrote:|Forwarded message/i.test(text))
     throw new SupportError("Remove quoted customer history from the draft");
+  const plain = text.replace(/<[^>]*>/g, " ").replace(/&nbsp;|[-_]/gi, " ").replace(/d\.?\s*o\.?\s*b\b/gi,"dob").replace(/\s+/g, " ");
+  const request = /\b(?:provide|send|share|confirm|supply|forward|resubmit|correct|validate|attach|mention|state|retype|add|complete|reconfirm|enter|fill|need|tell|submit|re[ -]?enter|re[ -]?send|verify|type|give|specify|reply with|what(?:'s| is)|ask for|let us know|update|upload)\b/i;
+  const personal = /\b(?:birth(?:day|place|\s*(?:details?|date|time|place|info(?:rmation)?|city|year|location|data))|dob|date of birth|time of birth|place of birth|where you were born|when you were born|gender|(?:your|full|correct) name|recipient(?:'s)? name|relationship status|personal details|palm (?:image|photo|picture|print)|birth(?! chart)|born|onboarding details)\b/i;
+  if (plain.split(/[.!?]/).some(sentence => (request.test(sentence) || /(?:^|\s)(?:please|kindly|need|require|may we have|could we have)\b/i.test(sentence)) && personal.test(sentence)))
+    throw new SupportError("Do not request personal inputs for normal app orders. Check saved records or leave an internal review note.");
   const expressions = {
     refunds: /\brefund\b/i,
     failedPayments:

@@ -1,3 +1,5 @@
+import { applyRecipient, recipientInput } from "./recipient";
+import { customerMarket } from "@/lib/customer-market";
 import { sketchPatch } from "./sketch-options";
 import { Actor, db, checked, audit } from "./auth";
 import {
@@ -21,6 +23,7 @@ export async function validatedPayload(
   userId: string,
 ): Promise<Record<string, unknown>> {
   if (!ACTIONS.has(kind)) throw new SupportError("Unknown repair");
+  if (kind === "correct_recipient") return recipientInput(input);
   if (kind === "correct_sketch") {
     const expectedUpdatedAt = requireText(
       input.expectedUpdatedAt,
@@ -109,6 +112,10 @@ export async function createAction(
   const customerId = identifier(body.customerId),
     kind = requireText(body.kind, "action", 40),
     reason = requireText(body.reason, "reason / customer evidence", 2000);
+  if (kind === "correct_recipient") {
+    requireOwnerAccess(actor);
+    if (!body.caseId) throw new SupportError("A linked support case is required.");
+  }
   const requestKey = requireText(body.requestKey, "request key", 36);
   if (!/^[a-f0-9-]{36}$/.test(requestKey))
     throw new SupportError("Use a UUID request key");
@@ -146,6 +153,8 @@ export async function createAction(
     if (!c || c.customer_id !== customerId)
       throw new SupportError("Case belongs to a different customer");
   }
+  if (kind === "correct_recipient" && payload.name && !reason.includes(String(payload.name)))
+    throw new SupportError("Record the exact customer-supplied recipient name in the evidence.");
   const action = checked(
     await db()
       .from("support_actions")
@@ -194,6 +203,10 @@ export async function executeAction(action: Action) {
   try {
     let result: Record<string, unknown>;
     const payload = { ...action.payload };
+    if (action.kind === "correct_recipient") {
+      const result = await applyRecipient(action.id,action.customer_id,payload);
+      return { id: action.id, status:"complete", result };
+    }
     if (action.kind === "reconcile_payment" &&
         (await paymentFor(String(payload.paymentId), action.customer_id)).gateway === "shiprocket") {
       result = await reconcileSupportFastrrPayment(String(payload.paymentId), action.customer_id);
@@ -268,6 +281,8 @@ export async function executeAction(action: Action) {
         Object.assign(payload, { features: purchaseBenefits(p).features });
       }
       if (action.kind === "correct_birth") {
+        if (await customerMarket(action.customer_id) === "US")
+          throw new SupportError("Use correct_recipient with the US order to preserve Western signs. Never request birth details.");
         const c = await calculateBirth(
           payload.birthInput as Record<string, unknown>,
         );

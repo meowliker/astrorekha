@@ -1,3 +1,8 @@
+import { customerMarket } from "@/lib/customer-market";
+import { loadWesternAccountChart } from "@/lib/us-main/western-chart";
+import { WESTERN_CHART_VERSION } from "@/lib/western-zodiac";
+import { loadPaidReportProfile } from "@/lib/paid-report-profile";
+import { readableReport } from "./verify-report";
 import { resolveSketchImage, sketchImageReference } from "@/lib/sketch-image";
 import { sketchPatch } from "./sketch-options";
 import { NextRequest } from "next/server";
@@ -160,7 +165,7 @@ async function savedInputs(
       );
   }
   if (skipBirth) return { profile, linked, purchases, birth: null };
-  const candidates = [profile, user, ...linked].filter(Boolean);
+  const candidates = [profile, user].filter(Boolean);
   const native = candidates
     .slice(0, 2)
     .find(
@@ -323,7 +328,7 @@ export async function recoverReport(
       .limit(1)
       .maybeSingle(),
   );
-  if (!force && reportReady(key, old, true)) {
+  if (!force && reportReady(key, old, true) && await readableReport(userId,key,old.id)) {
     if (key !== "soulmateSketch")
       return { ready: true, report: key, reused: true };
     try {
@@ -371,10 +376,12 @@ export async function recoverReport(
     "astrocartographyReport",
   ];
   let calculated: Awaited<ReturnType<typeof calculateBirth>> | null = null;
-  if (birthReports.includes(key)) {
+  const western = (birthReports.includes(key) || key==="palmReading") && await customerMarket(userId)==="US"
+    ? await loadWesternAccountChart(userId) : null;
+  if (!western && birthReports.includes(key)) {
     if (!inputs.birth)
       throw new SupportError(
-        "Birth details were not found in saved customer, profile or payment records. The case needs input.",
+        "Birth details were not found in saved customer, profile or payment records. Review internally. Do not ask for birth details.",
       );
     // Recovered alternate details must be reviewed and saved through correct_birth first.
     if (
@@ -402,7 +409,8 @@ export async function recoverReport(
     );
   }
   if (key === "palmReading") {
-    const birth = [inputs.profile, user]
+    const ownProfile = await loadPaidReportProfile(userId,true);
+    const birth = [ownProfile,inputs.profile, user]
       .filter(Boolean)
       .map((row) => birthInput(row!))
       .find((input) => getBirthDateIso(input));
@@ -415,13 +423,21 @@ export async function recoverReport(
       extractStoredSignName(inputs.profile?.sun_sign) ||
       extractStoredSignName(user.sun_sign);
     const fullBirth = normalizeBirthDetailsSnapshot(birth, "support");
-    if (fullBirth?.completeForBirthChart && fullBirth.hasBirthTime)
+    if (western) palmSign=western.data.sun_sign;
+    else if (fullBirth?.completeForBirthChart && fullBirth.hasBirthTime)
       palmSign = (await calculateBirth(birth)).signs.sun;
     if (!palmSign)
       throw new SupportError(
         "The account has no verified saved Sun sign. Review its birth details before recovery.",
       );
-    const image = await palmImage(userId, inputs.profile, inputs.linked, old);
+    // A shared payer email alone cannot establish whose palm is stored.
+    const sameRecipient = inputs.linked.filter(row =>
+      row.gender && row.gender === ownProfile.gender &&
+      getBirthDateIso(birthInput(row)) === palmDate &&
+      row.birth_place && row.birth_place === birth.birthPlace &&
+      getBirthTime24(birthInput(row)) === getBirthTime24(birth)
+    );
+    const image = await palmImage(userId, ownProfile, sameRecipient, old);
     // Invalidate the old result before invoking the account route, which otherwise reuses its cache.
     // The previous content and image remain available in the action audit and source row.
     if (old)
@@ -440,10 +456,10 @@ export async function recoverReport(
         imageData: image,
         birthDate: palmDate,
         zodiacSign: palmSign,
-        gender: user.gender,
+        gender: ownProfile.gender || user.gender,
       },
     );
-    if (!hasContent(data.reading))
+    if (!hasContent(data.reading?.tabs) || data.reading?.meta?.errorMessage)
       throw new SupportError("Palm report was empty");
     checked(
       await db()
@@ -477,16 +493,27 @@ export async function recoverReport(
       userId,
       { force: true },
     );
+  } else if (western && key === "pastLifeReport") {
+    await invoke((await import("@/app/api/past-life-report/generate/route")).POST,
+      "/api/past-life-report/generate",userId,{force:true});
+  } else if (western && key === "astrocartographyReport") {
+    await invoke((await import("@/app/api/astrocartography/generate/route")).POST,
+      "/api/astrocartography/generate",userId,{force:true});
   } else if (key === "futurePartnerReport") {
     const report = await generateFuturePartnerReport({
-      user: {
+      western:!!western,
+      user: western ? {...user,birth_year:western.data.birthDetails.date.split("-")[0]} : {
         ...user,
         sun_sign: calculated!.signs.sun,
         moon_sign: calculated!.signs.moon,
         ascendant_sign: calculated!.signs.ascendant,
       },
       userProfile: inputs.profile,
-      chartData: {
+      chartData: western ? {
+        sun_sign: western.data.sun_sign,
+        moon_sign: western.data.moon_sign ?? undefined,
+        ascendant: western.data.ascendant ?? undefined,
+      } : {
         chart: calculated!.result.chart,
         dasha: calculated!.result.dasha,
       },
@@ -497,7 +524,7 @@ export async function recoverReport(
         {
           user_id: userId,
           status: "complete",
-          report_data: report,
+          report_data: western ? {...report,_zodiac_system:WESTERN_CHART_VERSION,_birth_chart_id:western.id} : report,
           generated_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },
@@ -801,7 +828,7 @@ export async function recoverReport(
       .limit(1)
       .maybeSingle(),
   );
-  if (!reportReady(key, saved, true))
+  if (!reportReady(key, saved, true) || !(await readableReport(userId,key,saved.id)))
     throw new SupportError(
       "Recovery has no verified saved result. Do not tell the customer it is ready.",
       409,

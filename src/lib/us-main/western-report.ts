@@ -1,3 +1,4 @@
+import {finishedSection} from "@/lib/birth-chart-report-validation";
 import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import {anthropic} from "@/lib/anthropic";
 import {logClaudeUsage} from "@/lib/ai-usage-logger";
@@ -11,7 +12,7 @@ export async function generateWesternBirthReport(chart:WesternChart,userId:strin
     messages:[{role:"user",content:`Write 2 short personalized paragraphs about ${topic}. Tie them to the supplied chart. Use second-person prose. Chart: ${JSON.stringify(chart)}`} ]});
   await logClaudeUsage({feature:"birth_chart_report",operation:key,model,userId,requestId:response.id,usage:response.usage,metadata:{reportId,zodiacSystem:WESTERN_CHART_VERSION}});
   const text=response.content.filter(b=>b.type==="text").map(b=>b.type==="text"?b.text:"").join("\n").trim();
-  if(!text)throw new Error("Empty report section");
+  if(!finishedSection(text)||response.stop_reason==="max_tokens")throw new Error("Empty report section");
   return [key,text];
  }));
  return {sections:{...Object.fromEntries(sections),_zodiac_system:WESTERN_CHART_VERSION}};

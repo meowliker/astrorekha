@@ -1,3 +1,4 @@
+import { readableReport } from "./verify-report";
 import { findEmailOrders } from "./email-orders";
 import { resolveSketchImage } from "@/lib/sketch-image";
 import { safeSketchAnswers } from "./sketch-options";
@@ -10,13 +11,14 @@ import {
   SupportError,
 } from "./policy";
 export const USER_FIELDS =
-  "id,email,name,gender,birth_month,birth_day,birth_year,birth_hour,birth_minute,birth_period,birth_place,sun_sign,moon_sign,ascendant_sign,unlocked_features,coins";
+  "id,email,name,gender,relationship_status,birth_month,birth_day,birth_year,birth_hour,birth_minute,birth_period,birth_place,sun_sign,moon_sign,ascendant_sign,unlocked_features,coins";
 export const PAYMENT_FIELDS =
   "id,user_id,type,bundle_id,feature,coins,customer_email,customer_phone,amount,currency,payment_status,payu_txn_id,payu_payment_id,gateway,gateway_transaction_id,fulfilled_at,created_at,fulfillment_features";
+const US_FIELDS = "id,user_id,customer_email,bundle_id,amount_cents,currency,payment_mode,payment_status,fulfilled_at,fulfillment_features,created_at";
 export async function findCustomers(input: string) {
   const q = identifier(input),
     email = q.toLowerCase();
-  const [users, profiles, payments, emailOrders] = await Promise.all([
+  const [users, profiles, payments, emailOrders, usOrdersResult] = await Promise.all([
     db()
       .from("users")
       .select(USER_FIELDS)
@@ -36,13 +38,17 @@ export async function findCustomers(input: string) {
       .order("created_at", { ascending: false })
       .limit(50),
     findEmailOrders(q),
+    db().from("us_main_orders").select(US_FIELDS)
+      .or(`customer_email.eq.${email},id.eq.${q},user_id.eq.${q},stripe_payment_id.eq.${q},stripe_session_id.eq.${q}`)
+      .order("created_at",{ascending:false}).limit(50),
   ]);
+  const usOrders=checked(usOrdersResult)||[];
   const known = checked(users) || [];
   const p = checked(payments) || [];
   const profileRows = checked(profiles) || [];
   const ids = Array.from(
     new Set(
-      [...p.map((x) => x.user_id), ...profileRows.map((x) => x.id)].filter(
+      [...usOrders.map(x=>x.user_id), ...p.map((x) => x.user_id), ...profileRows.map((x) => x.id)].filter(
         Boolean,
       ),
     ),
@@ -54,6 +60,7 @@ export async function findCustomers(input: string) {
     : [];
   return {
     ...emailOrders,
+    usOrders,
     customers: [...known, ...(linked || [])],
     payments: p,
     profiles: profileRows,
@@ -73,11 +80,12 @@ export async function customerSnapshot(userId: string) {
     loginResult,
     otpResult,
     linkedResult,
+    usOrdersResult,
   ] = await Promise.all([
     db()
       .from("user_profiles")
       .select(
-        "id,email,birth_month,birth_day,birth_year,birth_hour,birth_minute,birth_period,birth_place,knows_birth_time,palm_image_url,palm_image",
+        "id,email,gender,relationship_status,birth_month,birth_day,birth_year,birth_hour,birth_minute,birth_period,birth_place,knows_birth_time,palm_image_url,palm_image",
       )
       .eq("id", userId)
       .maybeSingle(),
@@ -105,6 +113,7 @@ export async function customerSnapshot(userId: string) {
       .eq("customer_email", user.email)
       .in("payment_status", ["paid", "success", "captured"])
       .limit(100),
+    db().from("us_main_orders").select(US_FIELDS).eq("user_id",userId).order("created_at",{ascending:false}).limit(100),
   ]);
   const login = checked(loginResult),
     otp = checked(otpResult),
@@ -164,6 +173,7 @@ export async function customerSnapshot(userId: string) {
     : null;
   return {
     user,
+    usOrders:checked(usOrdersResult)||[],
     profile: profileSafe,
     payments,
     reports,
@@ -215,7 +225,7 @@ export async function inspectReport(userId: string, key: string) {
     report,
     name: spec.name,
     path: spec.path,
-    ready: reportReady(report, row, !!user.unlocked_features?.[report]),
+    ready: reportReady(report, row, !!user.unlocked_features?.[report]) && await readableReport(userId,report,row.id),
     status: row?.status || (row ? "saved" : "missing"),
     updatedAt: row?.updated_at || null,
     content:

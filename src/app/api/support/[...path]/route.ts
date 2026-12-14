@@ -1,3 +1,5 @@
+import { readableReport } from "@/lib/support/verify-report";
+import { inspectRecipient } from "@/lib/support/recipient";
 import { inspectCustomerAccess } from "@/lib/support/access";
 import { resolveSketchImage } from "@/lib/sketch-image";
 import { NextRequest, NextResponse } from "next/server";
@@ -233,6 +235,13 @@ async function handle(request: NextRequest) {
         await audit(actor.id, "report_inspected", path[1], { report: path[3] });
         return reply(report);
       }
+      if (path[0] === "customers" && path[1] && path[2] === "recipient" && path.length===3) {
+        requireOwnerAccess(actor);
+        const orderId=identifier(request.nextUrl.searchParams.get("paymentId"));
+        const evidence=await inspectRecipient(path[1],orderId);
+        await audit(actor.id,"recipient_inspected",path[1],{paymentId:orderId});
+        return reply(evidence);
+      }
       if (path[0] === "customers" && path[1] && path[2] === "access" && path.length === 3) {
         const access = await inspectCustomerAccess(path[1]);
         await audit(actor.id, "customer_access_checked", path[1], { sessionFlowVersion: access.sessionFlowVersion });
@@ -450,6 +459,10 @@ async function handle(request: NextRequest) {
               throw new SupportError(
                 "One or more selected reports have no verified completed result",
               );
+            for (const report of ready) {
+              if (!await readableReport(current.customer_id, report.key, report.id))
+                throw new SupportError("The app cannot open this report. Verify recovery before drafting.",409);
+            }
             if (selected.includes("soulmateSketch")) {
               const sketch = checked(
                 await db()

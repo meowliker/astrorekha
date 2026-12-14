@@ -1,7 +1,7 @@
 import { sketchFields } from "./sketch-options";
 // Returned alongside live rules so installed clients discover new server capabilities without a kit upgrade.
 export const SUPPORT_CAPABILITIES = {
-  version: "2026-12-10-email-order-purchase-checks",
+  version: "2026-12-14-recipient-recovery",
   clientUpdate: {
     url: "https://astrorekha.com/downloads/astrorekha-support-kit.zip",
     instructions:
@@ -32,6 +32,28 @@ export const SUPPORT_CAPABILITIES = {
       "Read emailDelivery and assets separately: sent or delivered does not prove opening. Never tell an email-order buyer to sign in to an unrelated app account. Ordinary order checks and a factual purchase reply need no Anay approval.",
       "These endpoints inspect purchases; they do not add colour, charge, resend mail, or regenerate standalone sketches. A paid colour-delivery mismatch requires a technical case until a supported standalone repair exists. Keep verified findings in the case, then draft per live Gmail rules; do not ask the customer to reconfirm facts available in the order.",
       "Existing kit and tokens work unchanged. Run start to fetch current rules/capabilities, then GET search?q=<value>.",
+    ],
+  },
+  recipientRecovery: {
+    kitUpdateRequired: false,
+    requiresDelegatedOwnerApi: true,
+    inspect: "GET customers/<customerId>/recipient?paymentId=<orderId>",
+    method: "POST", path: "actions",
+    body: {
+      kind: "correct_recipient", customerId: "<userId>", caseId: "<linked case ID>",
+      requestKey: "<fresh UUID>", reason: "<cite evidence and exact recipient name if supplied>",
+      payload: {
+        paymentId: "<orderId>", revision: "<revision from inspection>",
+        messageId: "<existing Gmail message ID>", verifiedRecipient: true,
+        name: "<omit this key unless the customer explicitly supplied the recipient name>",
+      },
+    },
+    instructions: [
+      "Normal AstroRekha India and US, including Google Ads and Discover. Never ask customers to provide, confirm, re-enter or upload birth or personal inputs. Use existing records and the full thread. Excludes standalone email orders.",
+      "Check actorAuthority.delegatedOwnerApi. Match the paid order id in payments (India) or usOrders (US) to the exact account, thread and case. Compare checkout with user and profile. Verify intended recipient and ownership before changing personal details. Never infer identity from a payer or an email address.",
+      "Only correct a confirmed mismatch with a complete matching checkout and saved gender. Never undo later intentional changes, guess, combine different people or use a stale revision. Leave gaps or conflicting evidence open for internal review. Preserve email, login, payment, credits, palm image and sketch preferences.",
+      "Use a new UUID per distinct action and the same UUID for network retries. After correction run recover_report sequentially for result.recoverReports and other missing or unfinished purchased reports. POST actions with the same customerId and caseId, fresh requestKey, reason, kind recover_report and payload {report: reportKey, force: false}. Reinspect first after any interruption.",
+      "Check every purchased report via GET customers/<customerId>/reports/<reportKey>. Verify ready, complete content and correct recipient, and open the sketch image. Reuse healthy reports. Do not promise availability until verified. Follow live draft and label rules. No Anay approval for supported repairs.",
     ],
   },
   accountAccess: {
