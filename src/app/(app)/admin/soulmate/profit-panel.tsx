@@ -53,21 +53,23 @@ export function SoulmateProfitPanel() {
   const rangeEnd = days.length ? days[days.length - 1] : end;
 
   const loadedQuery = useRef("");
+  const manualReload = useRef(false);
   const refreshAttempts = useRef(0);
   const [reportRefreshing, setReportRefreshing] = useState(false);
   useEffect(() => {
-    if (!reportRefreshing || refreshAttempts.current >= 12) return;
-    const timer = setTimeout(() => { refreshAttempts.current++; setRefresh(n => n + 1); }, 2500);
-    return () => clearTimeout(timer);
-  }, [reportRefreshing, refresh]);
-  useEffect(() => {
     const abort = new AbortController();
+    const manual = manualReload.current;
+    manualReload.current = false;
+    let poll: ReturnType<typeof setTimeout> | undefined;
+    if (manual) setSyncing(true);
+    const params = new URLSearchParams({ start: rangeStart, end: rangeEnd, adSource, googleAccount });
+    if (manual && adSource === "google") params.set("refresh", "1");
     const queryKey = `${rangeStart}:${rangeEnd}:${adSource}:${googleAccount}`;
-    const keepSaved = adSource === "google" && loadedQuery.current === queryKey;
-    if (!keepSaved) {setLoading(true); setRows([]); setExtraReports([]); setUnassigned(undefined); refreshAttempts.current = 0;}
+    const keepSaved = loadedQuery.current === queryKey;
+    if (!keepSaved) {loadedQuery.current = ""; setReportRefreshing(false); setLoading(true); setRows([]); setExtraReports([]); setUnassigned(undefined); refreshAttempts.current = 0;}
     setError("");
-    fetch(`/api/admin/soulmate/profit?${new URLSearchParams({ start: rangeStart, end: rangeEnd, adSource, googleAccount })}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem("admin_session_token") || ""}` }, signal: abort.signal, cache: "no-store",
+    fetch(`/api/admin/soulmate/profit?${params}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("admin_session_token") || ""}` }, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(300_000)]), cache: "no-store",
     }).then(async (response) => {
       let result = await response.json();
       for (let attempt=0;result.preparing && attempt<20 && !abort.signal.aborted;attempt++) {
@@ -77,23 +79,41 @@ export function SoulmateProfitPanel() {
       }
       if(result.preparing)throw new Error("This reporting window is still being prepared. Please refresh.");
       if (!response.ok) throw new Error(result.error || "Unable to load profit sheet.");
-      if (!abort.signal.aborted) { loadedQuery.current = queryKey; setReportRefreshing(adSource === "google" && Boolean(result.refreshing)); setLoading(false); setRows(result.rows); setExtraReports(result.additionalReports || []); setUnassigned(result.unassigned); setAttributionComplete(result.attributionComplete !== false); setNotice(result.syncWarning || (result.warnings || []).join(" ")); setUpdatedAt(result.updatedAt || ""); setMissing(result.missing); setAccountCount(result.accountCount); setRevision(result.revision); setAppliedRate(result.exchangeRate); setRate(result.exchangeRate ? String(result.exchangeRate) : ""); }
+      if (!abort.signal.aborted) {
+        // Schedule the next read only after this one finishes. Never repeat a forced refresh.
+        const pending = adSource === "google" && Boolean(result.refreshing);
+        const retry = pending && refreshAttempts.current < 12;
+        if (retry) poll = setTimeout(() => { refreshAttempts.current++; setRefresh(n => n + 1); }, 2500);
+        if (pending && !retry) result.syncWarning ||= "Still updating. Please refresh shortly.";
+        loadedQuery.current = queryKey;
+        setReportRefreshing(retry);
+        setLoading(false); setRows(result.rows); setExtraReports(result.additionalReports || []); setUnassigned(result.unassigned); setAttributionComplete(result.attributionComplete !== false); setNotice(result.syncWarning || (result.warnings || []).join(" ")); setUpdatedAt(result.updatedAt || ""); setMissing(result.missing); setAccountCount(result.accountCount); setRevision(result.revision); setAppliedRate(result.exchangeRate); setRate(result.exchangeRate ? String(result.exchangeRate) : ""); }
     }).catch((cause) => { if (!abort.signal.aborted) {setReportRefreshing(false); if (keepSaved) setNotice("Refresh failed. Showing saved figures from the time below."); else setError(cause.message);} })
-      .finally(() => { if (!abort.signal.aborted) setLoading(false); });
-    return () => abort.abort();
+      .finally(() => { if (!abort.signal.aborted) { setLoading(false); if (manual) setSyncing(false); } });
+    return () => { abort.abort(); if (manual) setSyncing(false); if (poll) clearTimeout(poll); };
   }, [rangeStart, rangeEnd, refresh, adSource, googleAccount]);
 
   const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("admin_session_token") || ""}`, "Content-Type": "application/json" });
   async function sync(mode: "last2" | "range", first?: string, last?: string) {
-    if (adSource === "google") {refreshAttempts.current = 0; setRefresh(n => n + 1); return;}
+    if (adSource === "google") {
+      manualReload.current = true;
+      refreshAttempts.current = 0;
+      setNotice("");
+      setSyncing(true);
+      setRefresh(n => n + 1);
+      return;
+    }
     setSyncing(true); setNotice("");
     try {
-      const res = await fetch("/api/admin/soulmate/profit", { method: "POST", headers: authHeaders(), body: JSON.stringify({ mode, start: first, end: last }) });
+      const res = await fetch("/api/admin/soulmate/profit", { method: "POST", headers: authHeaders(), signal: AbortSignal.timeout(300_000), body: JSON.stringify({ mode, start: first, end: last }) });
       const data = await res.json(); if (!res.ok) throw new Error(data.error);
       setNotice(`Updated ${formatDate(data.syncedRange.start)} – ${formatDate(data.syncedRange.end)}. Other saved dates were kept.`);
+      manualReload.current = true;
       setRefresh((n) => n + 1);
-    } catch (e) { setNotice(e instanceof Error ? e.message : "Refresh failed. Saved figures were kept."); }
-    finally { setSyncing(false); }
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Refresh failed. Saved figures were kept.");
+      setSyncing(false);
+    }
   }
   async function saveRate() {
     setSyncing(true); setNotice("");

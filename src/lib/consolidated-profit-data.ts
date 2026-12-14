@@ -23,7 +23,7 @@ const emptyDay = (date: string): SourceFinanceDay => ({date, received:0, refund:
 const credentialsFor = { astrorekha: normalMetaCredentials, soulmate: indiaSoulCredentials, 'us-main': usMainCredentials, 'us-soulmate': usSoulCredentials };
 const googleDay = (report: GoogleAccountReport, date: string) => googleSpendForDay({accounts:[report], complete:!report.account.error, warnings:report.warnings, fetchedAt:''}, date);
 
-export async function loadConsolidatedProfit(db: SupabaseClient, country: Country, start: string, end: string): Promise<ConsolidatedReport> {
+export async function loadConsolidatedProfit(db: SupabaseClient, country: Country, start: string, end: string, manual = false): Promise<ConsolidatedReport> {
   const mode = countryMode(country), currency = country === 'india' ? 'INR' as const : 'USD' as const;
   const funnels: AcquisitionFunnel[] = country === 'india' ? ['astrorekha', 'soulmate'] : ['us-main', 'us-soulmate'];
   const dates: string[] = []; for (let date = start; date <= end; date = shift(date, 1)) dates.push(date);
@@ -37,7 +37,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
   const accountCredentials = new Map<string, MetaAccountCredential[]>();
   const assignedCampaigns = new Map<string, Set<string> | null>();
   const balanceSources = new Map<string, {key:string; credential:MetaAccountCredential}[]>();
-  const google = await readConsolidatedGoogleContext(country,start,end,mode,rate);
+  const google = await readConsolidatedGoogleContext(country,start,end,mode,rate,manual);
   let unassignedOrders = 0;
   const unassignedOrdersByFunnel: Record<string,number> = {};
   for (const funnel of funnels) {
@@ -74,7 +74,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             selectionValid = false;
             claimCampaignScope(assignedCampaigns, credential);
             selectionValid = true;
-            meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode) : usMeta(credential,{start,end},1,mode,timezone)));
+            meta.push(await (country === 'india' ? indiaMeta(credential,{start,end},rate,mode,manual) : usMeta(credential,{start,end},1,mode,timezone,manual)));
           }
         } catch { metaError = true; }
       }

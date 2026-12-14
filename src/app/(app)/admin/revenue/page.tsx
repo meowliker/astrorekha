@@ -690,6 +690,8 @@ function AdminRevenuePage() {
   const [profitSheetData, setProfitSheetData] = useState<ProfitSheetRow[]>([]);
   const [profitSheetLoadedMode, setProfitSheetLoadedMode] = useState<ProfitSheetDayMode | null>(null);
   const [profitSheetLoading, setProfitSheetLoading] = useState(false);
+  const [profitSyncProgress, setProfitSyncProgress] = useState("");
+  const profitInFlight = useRef<"manual" | "read" | null>(null);
   const [profitSheetPreparing, setProfitSheetPreparing] = useState(false);
   const [profitSheetRefreshing, setProfitSheetRefreshing] = useState(false);
   const [profitSheetFetchedAt, setProfitSheetFetchedAt] = useState<string | null>(null);
@@ -904,19 +906,25 @@ function AdminRevenuePage() {
   };
 
   const profitLoadedQueryRef = useRef("");
-  const fetchProfitSheet = async (customRate?: number, syncLastTwoDays: boolean = false, backgroundRefresh = false) => {
+  const fetchProfitSheet = async (customRate?: number, manual = false, backgroundRefresh = false) => {
+    // Focus and timer reads must never supersede a multi-batch manual refresh.
+    if (backgroundRefresh && profitInFlight.current) return;
+    if (manual && profitInFlight.current === "manual") return;
+    profitInFlight.current = manual ? "manual" : "read";
     const requestId = ++profitSheetRequestIdRef.current;
     const dayMode = profitSheetDayMode;
     const requestedStartDate = profitSheetStartDate;
     const requestedEndDate = profitSheetEndDate;
     const rateInput = profitSheetCustomExchangeRate;
-    const queryKey = `${adSource}:${dayMode}:${requestedStartDate}:${requestedEndDate}:${customRate || rateInput}`;
+    const reportKey = `${adSource}:${dayMode}:${requestedStartDate}:${requestedEndDate}`;
+    const queryKey = `${reportKey}:${customRate || rateInput}`;
     const keepSaved = profitLoadedQueryRef.current === queryKey;
     try {
-      if (!backgroundRefresh && !keepSaved) setProfitSheetLoading(true);
+      setProfitSyncProgress(manual ? "Refreshing…" : "");
+      setProfitSheetLoading(!backgroundRefresh && !keepSaved);
       setProfitSheetError(null);
       const token = localStorage.getItem("admin_session_token");
-      if (!token) return;
+      if (!token) throw new Error("Your admin session has expired. Please sign in again.");
 
       let url = `/api/admin/profit-sheet?googleAccount=${profitGoogleAccount}&token=${encodeURIComponent(token)}&startDate=${encodeURIComponent(requestedStartDate)}&endDate=${encodeURIComponent(requestedEndDate)}&dayMode=${dayMode}`;
 
@@ -927,25 +935,31 @@ function AdminRevenuePage() {
       }
 
       let refreshWarning: string | null = null;
-      if (syncLastTwoDays && adSource !== "google") {
+      if (manual && adSource === "google") url += "&refresh=1";
+      if (manual && adSource !== "google") {
         // Refresh the selected dates in bounded requests, including older incomplete days.
         const today = dayMode === "calendar_ist" ? getIstDateTimeParts(new Date()).dayKey : getCurrentBusinessDateIso();
         const last = requestedEndDate < today ? requestedEndDate : today;
+        const batches = Math.ceil((Date.parse(last) - Date.parse(requestedStartDate) + 86400000) / (7 * 86400000));
+        let batch = 0;
         for (let from = requestedStartDate; from <= last;) {
+          setProfitSyncProgress(`Refreshing… ${++batch}/${batches}`);
           const end = new Date(Date.parse(from) + 6 * 86400000).toISOString().slice(0, 10);
           const to = end < last ? end : last;
-          const response = await fetch(sourceUrl(`${url}&sync=range&syncStartDate=${from}&syncEndDate=${to}`, adSource), {cache: "no-store"});
+          const response = await fetch(sourceUrl(`${url}&sync=range&syncStartDate=${from}&syncEndDate=${to}`, adSource), {cache: "no-store", signal: AbortSignal.timeout(300_000)});
           if (requestId !== profitSheetRequestIdRef.current) return;
           if (response.status === 401 || response.status === 403) throw new Error("Your admin session is unavailable. Please sign in again.");
-          const refreshResult = await response.json();
-          if (!response.ok || (!refreshResult.syncedRange && refreshResult.syncWarning)) {
+          const refreshResult = await response.json().catch(() => ({ error: "Refresh failed. Showing saved figures." }));
+          if (requestId !== profitSheetRequestIdRef.current) return;
+          if (!response.ok || !refreshResult.syncedRange) {
             refreshWarning = refreshResult.syncWarning || refreshResult.error || "Unable to refresh selected dates. Showing saved figures.";
             break;
           }
           from = new Date(Date.parse(to) + 86400000).toISOString().slice(0, 10);
         }
+        setProfitSyncProgress("Loading totals…");
       }
-      const res = await fetch(sourceUrl(url, adSource), {cache: "no-store"});
+      const res = await fetch(sourceUrl(url, adSource), {cache: "no-store", signal: AbortSignal.timeout(300_000)});
       if (requestId !== profitSheetRequestIdRef.current) return;
       if (res.status === 401) {
         localStorage.removeItem("admin_session_token");
@@ -962,11 +976,13 @@ function AdminRevenuePage() {
       let result = await res.json();
       if (requestId !== profitSheetRequestIdRef.current) return;
       if (result.preparing) {
-        setProfitSheetData([]);
-        setProfitSheetFetchedAt(null);
-        setProfitSheetPreparing(true);
+        if (!keepSaved) {
+          setProfitSheetData([]);
+          setProfitSheetFetchedAt(null);
+        }
+        setProfitSheetPreparing(!keepSaved);
         setProfitSheetRefreshing(true);
-        setProfitSheetError("Preparing this timing for the first time. It will appear automatically.");
+        setProfitSheetError(null);
         setProfitSheetLoadedMode(dayMode);
         return;
       }
@@ -988,13 +1004,13 @@ function AdminRevenuePage() {
               last = missingOctoberDates[index++];
             }
             const params = new URLSearchParams({ token, startDate: first, endDate: last, dayMode, sync: "gst" });
-            const syncResponse = await fetch(`/api/admin/profit-sheet?${params}`, { cache: "no-store" });
+            const syncResponse = await fetch(`/api/admin/profit-sheet?${params}`, { cache: "no-store", signal: AbortSignal.timeout(300_000) });
             const syncResult = await syncResponse.json();
             if (!syncResponse.ok) throw new Error(syncResult.error || `Unable to update GST for ${first}–${last}.`);
           }
           const refreshedUrl = new URL(url, window.location.origin);
           refreshedUrl.searchParams.delete("sync");
-          const refreshedResponse = await fetch(refreshedUrl.toString(), { cache: "no-store" });
+          const refreshedResponse = await fetch(refreshedUrl.toString(), { cache: "no-store", signal: AbortSignal.timeout(300_000) });
           if (!refreshedResponse.ok) throw new Error("Unable to reload the updated GST values.");
           result = await refreshedResponse.json();
         } catch (failure) {
@@ -1003,7 +1019,8 @@ function AdminRevenuePage() {
       }
       if (requestId !== profitSheetRequestIdRef.current) return;
       if (sourceRef.current !== adSource) return;
-      profitLoadedQueryRef.current = queryKey;
+      profitLoadedQueryRef.current = !rateInput && result.exchangeRate && !customRate
+        ? `${reportKey}:${result.exchangeRate.toFixed(2)}` : queryKey;
       setProfitSheetData(result.rows || []);
       setGoogleUnassigned(result.unassigned);
       setProfitSheetFetchedAt(result.fetchedAt || new Date().toISOString());
@@ -1027,6 +1044,8 @@ function AdminRevenuePage() {
       setProfitSheetLoadedMode(dayMode);
     } finally {
       if (requestId === profitSheetRequestIdRef.current) {
+        profitInFlight.current = null;
+        setProfitSyncProgress("");
         setProfitSheetLoading(false);
       }
     }
@@ -1528,10 +1547,11 @@ function AdminRevenuePage() {
                   else if (activeTab === "meta-details") fetchMetaBreakdown();
                   else if (activeTab === "analytics") fetchAnalytics(true);
                 }}
-                disabled={profitSheetLoading || metaBreakdownLoading || analyticsLoading}
+                aria-label={activeTab === "profit-sheet" ? "Refresh profit sheet" : "Refresh dashboard"}
+                disabled={profitSheetLoading || !!profitSyncProgress || metaBreakdownLoading || analyticsLoading}
                 className="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
               >
-                <RefreshCw className={`w-5 h-5 text-white ${(profitSheetLoading || metaBreakdownLoading || analyticsLoading) ? "animate-spin" : ""}`} />
+                <RefreshCw className={`w-5 h-5 text-white ${(profitSheetLoading || profitSyncProgress || metaBreakdownLoading || analyticsLoading) ? "animate-spin" : ""}`} />
               </button>
             </div>
           </div>
@@ -1600,6 +1620,7 @@ function AdminRevenuePage() {
             dayMode={profitSheetDayMode}
             setDayMode={changeProfitSheetDayMode}
             refreshing={profitSheetLoadedMode === profitSheetDayMode && profitSheetRefreshing}
+            syncProgress={profitSyncProgress}
             fetchedAt={profitSheetLoadedMode === profitSheetDayMode ? profitSheetFetchedAt : null}
             data={profitSheetLoadedMode === profitSheetDayMode ? profitSheetData : []}
             loading={profitSheetLoading || profitSheetPreparing || profitSheetLoadedMode !== profitSheetDayMode}
@@ -1697,6 +1718,7 @@ function ProfitSheetTab({
   dayMode,
   setDayMode,
   refreshing,
+  syncProgress,
   fetchedAt,
   data,
   loading,
@@ -1720,6 +1742,7 @@ function ProfitSheetTab({
   dayMode: ProfitSheetDayMode;
   setDayMode: (mode: ProfitSheetDayMode) => void;
   refreshing: boolean;
+  syncProgress: string;
   fetchedAt: string | null;
   data: ProfitSheetRow[];
   loading: boolean;
@@ -2777,7 +2800,7 @@ function ProfitSheetTab({
                   const rate = parseFloat(exchangeRate);
                   if (rate > 0) onRefreshWithRate(rate);
                 }}
-                disabled={loading}
+                disabled={loading || !!syncProgress}
                 className="px-3 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-sm rounded-lg transition-colors disabled:opacity-50"
               >
                 Apply
@@ -2786,16 +2809,17 @@ function ProfitSheetTab({
           </div>
           <button
             onClick={onRefresh}
-            disabled={loading || !!gstRefreshProgress}
+            disabled={loading || !!syncProgress || !!gstRefreshProgress}
+            aria-live="polite"
             className="px-4 py-2 bg-primary hover:bg-primary/80 text-white text-sm rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh
+            <RefreshCw className={`w-4 h-4 ${loading || syncProgress ? "animate-spin" : ""}`} />
+            {syncProgress || "Refresh"}
           </button>
           {missingGstDates.length > 0 && <button
             type="button"
             onClick={() => void refreshMissingGst()}
-            disabled={loading || !!gstRefreshProgress}
+            disabled={loading || !!syncProgress || !!gstRefreshProgress}
             className="px-4 py-2 rounded-lg bg-amber-500/20 text-amber-200 text-sm hover:bg-amber-500/30 disabled:opacity-50"
           >
             {gstRefreshProgress || `Update GST for ${missingGstDates.length} day${missingGstDates.length === 1 ? "" : "s"}`}

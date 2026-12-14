@@ -96,6 +96,7 @@ export async function fetchMetaTrackingAccount(
   dates: { start: string; end: string },
   usdInrRate: number,
   dayMode: TrackingDayMode = "business_1130_ist",
+  refresh = false,
 ): Promise<{
   account: { id: string; name: string; currency: string; timezone: string | null; error?: string };
   campaigns: TrackingCampaign[];
@@ -149,10 +150,10 @@ export async function fetchMetaTrackingAccount(
     for (const params of [insightParams, hourlyParams, dailyParams]) params.set("filtering", campaignInsightFilter(credential));
     campaignParams.set("filtering", JSON.stringify([{ field: "id", operator: "IN", value: [...allowed] }]));
     const [insights, metadataRows, hourlySpend, dailySpend] = await Promise.all([
-      collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20),
+      collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20, { refresh }),
       collectPages<MetaCampaign>(`${accountUrl}/campaigns?${campaignParams}`, 20),
-      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20),
-      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${dailyParams}`, 20),
+      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20, { refresh }),
+      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${dailyParams}`, 20, { refresh }),
     ]);
     insights.rows = insights.rows.filter((row) => allowed.has(row.campaign_id || ""));
     metadataRows.rows = metadataRows.rows.filter((row) => allowed.has(row.id));

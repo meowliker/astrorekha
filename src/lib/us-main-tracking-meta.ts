@@ -30,8 +30,8 @@ const action = (items: MetaAction[] | undefined, kinds: string[]) => {
   return 0;
 };
 
-async function metaJson<T>(url: string): Promise<T> {
-  const response = await metaReportingFetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
+async function metaJson<T>(url: string, refresh = false): Promise<T> {
+  const response = await metaReportingFetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) }, { refresh });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.error) {
     // Never include the request URL: it contains the server-side Meta access token.
@@ -40,13 +40,13 @@ async function metaJson<T>(url: string): Promise<T> {
   return payload as T;
 }
 
-async function collectPages<T>(url: string, limitPages: number): Promise<{ rows: T[]; truncated: boolean }> {
+async function collectPages<T>(url: string, limitPages: number, scope: { refresh?: boolean } = {}): Promise<{ rows: T[]; truncated: boolean }> {
   const rows: T[] = [];
   let next: string | undefined = url;
   let pages = 0;
   while (next && pages < limitPages) {
     pages++;
-    const payload: MetaPage<T> = await metaJson<MetaPage<T>>(next);
+    const payload: MetaPage<T> = await metaJson<MetaPage<T>>(next, scope.refresh);
     rows.push(...(payload.data || []));
     next = payload.paging?.next;
   }
@@ -110,6 +110,7 @@ export async function fetchMetaTrackingAccount(
   usdInrRate: number,
   dayMode: TrackingDayMode = "business_1130_ist",
   calendarTimezone?: string,
+  refresh = false,
 ): Promise<{
   account: { id: string; name: string; currency: string; timezone: string | null; error?: string };
   campaigns: TrackingCampaign[];
@@ -163,10 +164,10 @@ export async function fetchMetaTrackingAccount(
     for (const params of [insightParams, hourlyParams, dailyParams]) params.set("filtering", campaignInsightFilter(credential));
     campaignParams.set("filtering", JSON.stringify([{ field: "id", operator: "IN", value: [...allowed] }]));
     const [insights, metadataRows, hourlySpend, dailySpend] = await Promise.all([
-      collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20),
+      collectPages<MetaInsight>(`${accountUrl}/insights?${insightParams}`, 20, { refresh }),
       collectPages<MetaCampaign>(`${accountUrl}/campaigns?${campaignParams}`, 20),
-      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20),
-      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${dailyParams}`, 20),
+      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${hourlyParams}`, 20, { refresh }),
+      collectPages<CampaignSpendRow>(`${accountUrl}/insights?${dailyParams}`, 20, { refresh }),
     ]);
     insights.rows = insights.rows.filter((row) => allowed.has(row.campaign_id || ""));
     metadataRows.rows = metadataRows.rows.filter((row) => allowed.has(row.id));

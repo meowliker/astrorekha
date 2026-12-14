@@ -184,3 +184,25 @@ test('a same-day change from /discover to /us/discover stays exact in the USA wo
  raw.landing[1].landingPageView.unexpandedFinalUrl='https://unknown.example/product';
  assert.equal(aggregateGoogleWorkspaceDays(raw,'us-main','2026-11-12','2026-11-12').rows[0].costMicros,null);
 });
+test('manual Google refresh bypasses exact and covering snapshots once, including the consolidated report',async t=>{
+ const {readGoogleProfitContext,readConsolidatedGoogleContext}=require('../src/lib/google-ads-reporting');
+ const env={GOOGLE_SERVICE_ACCOUNT_EMAIL:process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,GOOGLE_PRIVATE_KEY:process.env.GOOGLE_PRIVATE_KEY};
+ t.after(()=>{for(const [key,value] of Object.entries(env))if(value===undefined)delete process.env[key];else process.env[key]=value});
+ process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL='test@example.invalid';process.env.GOOGLE_PRIVATE_KEY='fixture';
+ t.mock.method(require('googleapis').google.auth.GoogleAuth.prototype,'getAccessToken',async()=> 'test');
+ let calls=0;
+ t.mock.method(global,'fetch',async(url,options)=>{
+  const id=url.split('/customers/')[1].split('/')[0];
+  const {query}=JSON.parse(options.body);
+  if(!query.includes('FROM customer '))return Response.json({results:[]});
+  calls++;
+  return Response.json({results:[{customer:{id,descriptiveName:'Test',currencyCode:'INR',timeZone:'Asia/Kolkata'}}]});
+ });
+ const report=manual=>readGoogleProfitContext('6752275511','astrorekha','2026-12-01','2026-12-02',manual);
+ const consolidated=manual=>readConsolidatedGoogleContext('india','2026-12-01','2026-12-02','calendar_ist',90,manual);
+ await consolidated(false);await report(false);assert.equal(calls,2);
+ await Promise.all([report(true),report(true)]);assert.equal(calls,4);
+ await report(false);assert.equal(calls,4);
+ await report(true);assert.equal(calls,6);
+ await consolidated(true);assert.equal(calls,8);
+});

@@ -16,7 +16,7 @@ const allColumns: {key:Metric;label:string}[] = [
   {key:'roas',label:'ROAS'},{key:'bundles',label:'Bundle Purchases'},{key:'orders',label:'Orders'},
 ];
 const dateLabel = (date:string) => date==='Total'?date:new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-const timestamp = (at:string) => new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
+const timestamp = (at:string) => new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'medium'})+' IST';
 const metricColor = (value:number|null,key:Metric) => {
   if(value===null)return 'text-white/35';
   if(['received','revenue','profit','margin'].includes(key))return value<0?'text-red-400':'text-green-400';
@@ -49,21 +49,26 @@ export default function ConsolidatedProfitPage() {
   const serial = useRef(0);
   const lastSelection = useRef('');
   const [refresh,setRefresh] = useState(0);
+  const requestedRefresh = useRef(false);
   useEffect(()=>{
     const controller = new AbortController(); const requestId=++serial.current;
+    const manual = requestedRefresh.current;
+    requestedRefresh.current = false;
     let timer:ReturnType<typeof setTimeout>|undefined, polls=0;
     const selection = `${country}:${start}:${end}`;
     if(lastSelection.current!==selection)setReport(null);
     lastSelection.current=selection;setSelected(null);setLoading(true);setError('');
     const load = async()=>{
       try {
-        const response=await fetch(`/api/admin/consolidated-profit?${new URLSearchParams({country,start,end})}`,{signal:controller.signal,headers:{Authorization:`Bearer ${localStorage.getItem('admin_session_token') || ''}`},cache:'no-store'});
-        const data=await response.json();
+        const params = new URLSearchParams({country,start,end});
+        if (manual && polls === 0) params.set('refresh','1');
+        const response=await fetch(`/api/admin/consolidated-profit?${params}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300_000)]),headers:{Authorization:`Bearer ${localStorage.getItem('admin_session_token') || ''}`},cache:'no-store'});
+        const data=await response.json().catch(()=>{throw new Error('Unable to load the profit sheet. Please retry.');});
         if (!response.ok) throw new Error(data.error || 'Unable to load the profit sheet.');
-        if(requestId!==serial.current)return;
-        if(!data.preparing) {setReport(data);setLoading(false);}
+        if(controller.signal.aborted||requestId!==serial.current)return;
+        if(!data.preparing) {setReport(data);setLoading(manual && !!data.refreshing);}
         if((data.preparing||data.refreshing)&&polls++<30)timer=setTimeout(load,4000);
-        else if(data.preparing) {setLoading(false);setError('The report is still preparing. Refresh shortly.');}
+        else if(data.preparing||data.refreshing) {setLoading(false);setError('The report is still updating. Refresh shortly.');}
       } catch(e) {if(controller.signal.aborted)return;setError(e instanceof Error?e.message:'Unable to load the profit sheet.');setLoading(false);}
     };
     if(start>end||end>today||start<'2026-10-01'){setError('Choose a valid range from 1 October 2026 through the current reporting day.');setLoading(false);}
@@ -91,7 +96,7 @@ export default function ConsolidatedProfitPage() {
     <div className="mx-auto max-w-[1600px]">
       <Link href="/admin" className="mb-6 inline-flex items-center gap-2 text-sm text-white/60 hover:text-white"><ArrowLeft size={16}/>Admin dashboard</Link>
       <div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold">Consolidated Profit Sheet</h1><p className="mt-2 text-sm text-white/50">All funnels and sources. One view of your India and US business.</p></div>
-        <button aria-label="Refresh profit sheet" disabled={loading} onClick={()=>setRefresh(n=>n+1)} className="rounded-xl border border-white/15 p-3 hover:bg-white/5 disabled:opacity-40"><RefreshCw size={19} className={loading?'animate-spin':''}/></button></div>
+        <button aria-label="Refresh profit sheet" aria-busy={loading} disabled={loading} onClick={()=>{requestedRefresh.current=true;setRefresh(n=>n+1);}} className="flex items-center gap-2 rounded-xl border border-white/15 p-3 hover:bg-white/5 disabled:opacity-60"><RefreshCw size={19} className={loading?'animate-spin':''}/>{loading && report && 'Refreshing…'}</button></div>
       <section className="mb-6 rounded-2xl border border-white/10 bg-[#1A2235] p-5">
         <div className="flex flex-wrap items-end justify-between gap-5"><div className="space-y-3"><div role="tablist" aria-label="Country" className="flex gap-2 rounded-xl bg-black/20 p-1">
           {(['india','us'] as const).map(value=><button key={value} role="tab" aria-selected={country===value} onClick={()=>{setCountry(value);setEnd(current=>current>countryDate(new Date(),value)?countryDate(new Date(),value):current);}} className={`min-w-28 rounded-lg px-5 py-3 text-sm font-medium ${country===value?'bg-[#E9144A] text-white':'text-white/60 hover:bg-white/5'}`}>{value==='india'?'India':'US'}</button>)}

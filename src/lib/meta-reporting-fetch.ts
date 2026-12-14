@@ -9,7 +9,7 @@ export class MetaReportingRateLimitError extends Error {
 }
 type Snapshot = { body: string; status: number; headers: [string, string][]; until: number };
 type Gate = { active: number; waiting: (() => void)[] };
-export type MetaReportingScope = { accountId?: string };
+export type MetaReportingScope = { accountId?: string; refresh?: boolean };
 type Cooldown = { until: number; code?: number; subcode?: number; failures: number; lastFailureAt: number; endpoint: string };
 const cooldowns = new Map<string, Cooldown>();
 const snapshots = new Map<string, Snapshot>();
@@ -58,7 +58,7 @@ export async function metaReportingFetch(input: string | URL, init: RequestInit 
   const key = hash(`${credentialKey}:${url.toString()}`);
   // Editable amounts must reflect a just-saved budget/bid on the next refresh.
   const cacheable = !/daily_budget|lifetime_budget|bid_amount|bid_strategy/.test(url.searchParams.get("fields") || "");
-  const cached = cacheable ? snapshots.get(key) : undefined;
+  const cached = cacheable && !scope.refresh ? snapshots.get(key) : undefined;
   if (cached && cached.until > Date.now()) return toResponse(cached);
   if (pending.has(key)) return toResponse(await pending.get(key)!);
   let gate = gates.get(credentialKey);

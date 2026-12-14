@@ -33,7 +33,7 @@ export type GoogleAccountReport = {
   warnings: string[];
 };
 export type GoogleSpendReport = { failedAccountIds?: string[]; accounts: GoogleAccountReport[]; complete: boolean; warnings: string[]; fetchedAt: string };
-const cache = new Map<string, { until: number; promise: Promise<Snapshot> }>();
+const cache = new Map<string, { until: number; promise: Promise<Snapshot>; pending: boolean }>();
 let auth: InstanceType<typeof google.auth.GoogleAuth> | undefined;
 
 export function validateGoogleRange(start: string, end: string) {
@@ -82,12 +82,13 @@ export function googleSpendReportsDisagree(landing: Row[], hours: Row[]) {
   const a = totals(landing), b = totals(hours);
   return [...new Set([...a.keys(), ...b.keys()])].some(key => (a.get(key) || 0) !== (b.get(key) || 0));
 }
-async function snapshot(id: string, start: string, end: string): Promise<Snapshot> {
+async function snapshot(id: string, start: string, end: string, manual = false): Promise<Snapshot> {
   const key = `${id}:${start}:${end}`;
-  const cached = cache.get(key); if (cached && cached.until > Date.now()) return cached.promise;
+  const cached = cache.get(key);
+  if (cached && (cached.pending || (!manual && cached.until > Date.now()))) return cached.promise;
   for (const [cacheKey, entry] of cache) {
     const [account, first, last] = cacheKey.split(':');
-    if (account === id && first <= start && last >= end && entry.until > Date.now()) return entry.promise;
+    if (account === id && first <= start && last >= end && (entry.pending || (!manual && entry.until > Date.now()))) return entry.promise;
   }
   if (cache.size >= 24) cache.delete(cache.keys().next().value!);
   const promise = (async () => {
@@ -110,12 +111,14 @@ async function snapshot(id: string, start: string, end: string): Promise<Snapsho
     if (!customer[0]?.customer) throw new Error(`Google Ads ${id}: account metadata unavailable.`);
     return { customer: customer[0].customer, campaigns, destinations, landing, hours, fetchedAt: new Date().toISOString() };
   })();
-  cache.set(key, { until: Date.now() + 300_000, promise });
+  const entry = { until: Date.now() + 300_000, promise, pending: true };
+  cache.set(key, entry);
   try {
     const result = await promise;
-    if (googleSpendReportsDisagree(result.landing, result.hours)) cache.set(key, {until: Date.now() + 15_000, promise});
+    entry.pending = false;
+    if (googleSpendReportsDisagree(result.landing, result.hours)) entry.until = Date.now() + 15_000;
     return result;
-  } catch (error) { cache.delete(key); throw error; }
+  } catch (error) { if (cache.get(key) === entry) cache.delete(key); throw error; }
 }
 
 /** Use the actual reported landing URL, never the account's country or campaign name. */
@@ -304,11 +307,11 @@ export function googleWorkspaceFunnels(accountId: string, funnel: AcquisitionFun
 export function aggregateGoogleWorkspaceDays(raw: Snapshot, funnel: AcquisitionFunnel, start:string, end:string, now=Date.now()) {
   return aggregateGoogleAccountDays(raw,funnel,start,end,now,googleWorkspaceFunnels(raw.customer.id,funnel));
 }
-export async function readGoogleProfitContext(accountId:string, funnel:AcquisitionFunnel,start:string,end:string) {
+export async function readGoogleProfitContext(accountId:string, funnel:AcquisitionFunnel,start:string,end:string,manual=false) {
   if (!(GOOGLE_ADS_CUSTOMERS as readonly string[]).includes(accountId)) throw new Error('Choose a configured Google account.');
   validateGoogleRange(start,end);
   // Both campaign catalogs are needed to reject ambiguous cross-account names.
-  const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id=>snapshot(id,start,end)));
+  const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id=>snapshot(id,start,end,manual)));
   const raw = snapshots.find(item=>item.customer.id===accountId)!;
   const campaigns = snapshots.flatMap(item=>item.campaigns.map(row=>({id:row.campaign!.id,name:row.campaign!.name,accountId:item.customer.id})));
   const primary = aggregateGoogleWorkspaceDays(raw,funnel,start,end);
@@ -376,9 +379,9 @@ export function googleHourlySpendForDay(report: GoogleSpendReport | null, day: s
 
 /** Country roll-up: reuse verified Google snapshots on each country account’s calendar day.
  * Legacy INR /discover campaigns in Astro USA remain exclusively in USA reporting. */
-export async function readConsolidatedGoogleContext(country: 'india' | 'us', start: string, end: string, mode: TrackingDayMode, rate: number) {
+export async function readConsolidatedGoogleContext(country: 'india' | 'us', start: string, end: string, mode: TrackingDayMode, rate: number, manual=false) {
   validateGoogleRange(start, end);
-  const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id => snapshot(id, shift(start, -1), shift(end, 2))));
+  const snapshots = await Promise.all(GOOGLE_ADS_CUSTOMERS.map(id => snapshot(id, shift(start, -1), shift(end, 2), manual)));
   const raw = snapshots.find(item => item.customer.id === (country === 'india' ? '6752275511' : '4870113996'))!;
   const funnels: AcquisitionFunnel[] = country === 'india' ? ['astrorekha', 'soulmate'] : ['us-main', 'us-soulmate'];
   return { accountId: raw.customer.id,

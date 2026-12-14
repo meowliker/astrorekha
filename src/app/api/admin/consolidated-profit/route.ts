@@ -21,7 +21,8 @@ export const GET = withAdminAccess(async (request: NextRequest) => {
   } catch (error) { return Response.json({error:(error as Error).message},{status:400}); }
   const db = getSupabaseAdmin({fresh:true});
   const key = createHash('sha256').update(JSON.stringify(['consolidated-profit-v6',country,start,end,countryTimezone(country)])).digest('hex');
-  const response = await cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end)),after,
-    (fresh,previous)=>retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null) as unknown as Record<string,unknown>);
+  const manual = params.get('refresh') === '1';
+  const response = await cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end,manual)),after,
+    (fresh,previous)=>retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null) as unknown as Record<string,unknown>, manual);
   return withConsolidatedPlatformFees(await withConsolidatedTopUps(response));
 }, 'administrator');

@@ -43,3 +43,20 @@ test('editable budget and bid amounts are read fresh on the next report refresh'
  let value=100;global.fetch=async()=>Response.json({data:[{daily_budget:value++}]});
  const url=graph('fields=daily_budget,bid_amount','editable');assert.equal((await(await metaReportingFetch(url)).json()).data[0].daily_budget,100);assert.equal((await(await metaReportingFetch(url)).json()).data[0].daily_budget,101);
 });
+test('manual profit refresh skips completed Meta snapshots but shares in-flight calls and respects limits',async t=>{
+ const url=graph('fields=spend','manual-profit-fixture');
+ let count=0;
+ t.mock.method(global,'fetch',async()=>{
+  count++;
+  if(count===3)return Response.json({error:{code:4,message:'Rate limit'}},{status:429});
+  return Response.json({data:[{spend:count}]});
+ });
+ const read=async refresh=>(await (await metaReportingFetch(url,{}, {refresh})).json()).data[0].spend;
+ assert.equal(await read(false),1);
+ assert.equal(await read(false),1);
+ assert.deepEqual(await Promise.all([read(true),read(true)]),[2,2]);
+ assert.equal(await read(false),2);
+ await assert.rejects(read(true),MetaReportingRateLimitError);
+ await assert.rejects(read(true),MetaReportingRateLimitError);
+ assert.equal(count,3);
+});

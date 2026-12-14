@@ -107,8 +107,9 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
     if (suppliedRate && (!Number.isFinite(Number(suppliedRate)) || Number(suppliedRate)<=0)) throw new Error('Choose a valid exchange rate.');
   } catch (error) { return Response.json({error:(error as Error).message},{status:400}); }
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const manual = params.get('refresh') === '1';
   const load = async () => {
-    const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end);
+    const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end,manual);
     const today = googleAccountDate(Date.now(),account.timezone);
     if (start>today) return Response.json({error:'The selected dates have not started in this account timezone.'},{status:400});
     let rate = Number(suppliedRate);
@@ -189,7 +190,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
       }
     }
     return merged;
-  });
+  },manual);
     if (!response.ok || response.status === 202) return response;
     const body = await response.clone().json();
     if (!Array.isArray(body.rows)) return response;

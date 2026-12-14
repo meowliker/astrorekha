@@ -14,7 +14,7 @@ function fixture(initial, payload = {rows:[{revenue:123.45}],dayMode:"calendar_i
     update(value){return {eq(k,v){filters[k]=v;return this},then(resolve){if(row?.refresh_token===filters.refresh_token)row={...row,...value};resolve({error:null})}}},
     delete(){return {neq:async()=>{row=null;return {error:null}}}},
   }},async rpc(_,args){if(row?.refresh_token)return {data:false};row={...row,refresh_token:args.p_token};return {data:true}}};
-  return {db,tasks,get row(){return row},get count(){return loadCount},fail(){failed=true},async run(reconcile){return cachedProfitReport(db,'key',async()=>{loadCount++;if(failed)throw Error('provider unavailable');return Response.json(payload)},fn=>tasks.push(fn),reconcile)}};
+  return {db,tasks,get row(){return row},get count(){return loadCount},fail(){failed=true},async run(reconcile,manual){return cachedProfitReport(db,'key',async()=>{loadCount++;if(failed)throw Error('provider unavailable');return Response.json(payload)},fn=>tasks.push(fn),reconcile,manual)}};
 }
 test('keys isolate timing, source, range and rate, but never user credentials',()=>{
  const base=new URLSearchParams('startDate=2026-11-01&endDate=2026-11-14&token=secret');const key=profitReportCacheKey(base);
@@ -42,4 +42,25 @@ test('reconciliation persists verified rows before replacing an inconsistent suc
  await f.run(async(fresh,previous)=>({...fresh,rows:previous.rows,retained:true}));await f.tasks[0]();
  assert.equal(f.row.payload.rows[0].profit,50);assert.equal(f.row.payload.retained,true);
  assert.equal((await(await f.run()).json()).rows[0].profit,50);
+});
+test('manual refresh replaces even a recent snapshot and retains the reconciliation step',async()=>{
+ const f=fixture({payload:{rows:[{revenue:50}]},fetched_at:new Date().toISOString()});
+ const response=await f.run((fresh,old)=>({...fresh,previous:old.rows[0].revenue}),true);
+ const report=await response.json();
+ assert.equal(report.previous,50);assert.equal(report.rows[0].revenue,123.45);
+ assert.equal(report.refreshing,false);assert.equal(f.count,1);assert.equal(f.tasks.length,0);
+ await f.run();assert.equal(f.count,1);
+});
+test('manual refresh and follow-up reads join an active refresh even when the saved row is recent',async()=>{
+ const f=fixture({payload:{rows:[{revenue:50}]},fetched_at:new Date().toISOString(),refresh_until:new Date(Date.now()+10000).toISOString(),refresh_token:"other"});
+ for(const manual of [true,false]){
+  const report=await(await f.run(undefined,manual)).json();
+  assert.equal(report.refreshing,true);assert.equal(report.rows[0].revenue,50);
+ }
+ assert.equal(f.count,0);assert.equal(f.tasks.length,0);
+});
+test('manual failure releases the lease and retains the last good snapshot',async()=>{
+ const f=fixture({payload:{rows:[{revenue:50}]},fetched_at:new Date().toISOString()});f.fail();
+ await assert.rejects(f.run(undefined,true),/provider unavailable/);
+ assert.equal(f.row.refresh_token,null);assert.equal(f.row.payload.rows[0].revenue,50);
 });

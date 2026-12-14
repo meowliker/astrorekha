@@ -15,8 +15,9 @@ export async function cachedProfitReport(
   db: SupabaseClient, key: string, load: () => Promise<Response>,
   schedule: (task: () => Promise<void>) => void,
   reconcile?: (fresh: Record<string, unknown>, previous: Record<string, unknown> | null) => Record<string, unknown> | Promise<Record<string, unknown>>,
+  manual = false,
 ): Promise<Response> {
-  const saved = await db.from(TABLE).select("payload,fetched_at,refresh_error").eq("cache_key", key).maybeSingle();
+  const saved = await db.from(TABLE).select("payload,fetched_at,refresh_error,refresh_until").eq("cache_key", key).maybeSingle();
   if (saved.error) throw new Error("Profit report storage is unavailable. Please retry.");
   const refresh = async () => {
     const token = randomUUID();
@@ -40,9 +41,16 @@ export async function cachedProfitReport(
     }
   };
   if (saved.data?.payload) {
+    // A manual read bypasses the TTL, but still shares the database lease.
+    // Pollers must see an in-progress refresh even on a recently saved report.
+    const active = Date.parse(saved.data.refresh_until) > Date.now();
+    if (manual && !active) {
+      const updated = await refresh();
+      if (updated) return Response.json(updated);
+    }
     const stale = Date.now() - Date.parse(saved.data.fetched_at) >= MAX_AGE_MS;
-    if (stale) schedule(async () => { try { await refresh(); } catch { console.error("[profit snapshot] Background refresh failed"); } });
-    return Response.json({ ...saved.data.payload, fetchedAt: saved.data.fetched_at, savedReport: true, refreshing: stale,
+    if (stale && !manual && !active) schedule(async () => { try { await refresh(); } catch { console.error("[profit snapshot] Background refresh failed"); } });
+    return Response.json({ ...saved.data.payload, fetchedAt: saved.data.fetched_at, savedReport: true, refreshing: manual || active || stale,
       syncWarning: [saved.data.payload.syncWarning, saved.data.refresh_error].filter(Boolean).join(" ") || null });
   }
   const loaded = await refresh();
