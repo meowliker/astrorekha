@@ -146,6 +146,10 @@
     {
       "path": "/api/cron/fulfill-us-astro-map-orders",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/prepare-us-astro-map-reports",
+      "schedule": "* * * * *"
     }
   ]
 }

@@ -1,12 +1,12 @@
 # US Astro Map
 
-Customer entry: `/us/astro-map`. Price: **$37 USD total, one-time**. The report is a reviewed PDF delivered by email within 24 hours. There is no subscription, trial, tax add-on, or paid upsell.
+Customer entry: `/us/astro-map`. Price: **$37 USD total, one-time**. The report is an automatically generated PDF delivered by email within 24 hours. There is no subscription, trial, tax add-on, or paid upsell.
 
 ## Customer flow and reference
 
 The implementation follows the Hint Astro Map funnel inspected in Chrome: globe landing, planetary introduction, preference questions and agreement scales, conditional insights, birth details, progress/reflection screens, email gate, planetary offer cards, inline card checkout, FAQ, and payment receipt.
 
-Visual thesis: the reference’s quiet off-white surface, large black type, blue pill actions, and rotating globe carry the journey. Content proceeds from the globe promise to questions, individual planetary insights, and the report offer. Motion is limited to the globe, question entrances, and action feedback, with reduced-motion support.
+Visual thesis: the main app’s near-black surfaces, white typography, crimson actions, gold branding and purple accents carry the journey. The globe spins anticlockwise on a tilted axis; animated geographic lines and city labels share that transform and disappear behind the Earth. Content proceeds from the globe promise to questions, individual planetary insights, and the report offer. Motion is limited to the globe, question entrances, and action feedback, with reduced-motion support.
 
 Branding, legal links, support contact, offer, and delivery promises belong to AstroRekha. Hint’s subscription terms, countdown, discount, press logos, and customer testimonials are not reused. Name and optional exact birth time are collected for report preparation. Unknown birth time is supported with explicit limitations. The progress screen organizes preferences; it does not claim to have calculated a finished map before payment.
 
@@ -28,6 +28,7 @@ Reuse existing production configuration:
 - Existing Supabase admin configuration
 - `BREVO_API_KEY`, optional `BREVO_SENDER_EMAIL` / `BREVO_SENDER_NAME`
 - `CRON_SECRET`
+- `ASTRO_ENGINE_URL`, `ASTROLOGY_API` (existing birth/map calculation services)
 
 **No new Stripe webhook URL or secret is needed.** Keep the existing endpoint:
 
@@ -54,17 +55,19 @@ Price is centralized in `src/lib/astro-map/catalog.ts` and protected by the data
 
 The administrator has access. Delegated staff need the separate `us-astro-map` permission through Workspace access; existing staff scopes do not silently gain access.
 
-Open a paid order to inspect its immutable customer/quiz snapshot, payment receipt, report and email status. Prepare the personalized report, upload the PDF (maximum 3 MiB), preview it, and approve it. Approval queues email delivery. Report generation is an operator workflow, as with the reviewed soulmate workflow; this feature does not introduce an automated astrocartography report generator.
+Open a paid order to inspect its immutable customer/quiz snapshot, payment receipt, report and email status. Payment automatically creates a job in `us_astro_map_report_jobs`. The minute generation worker resolves the birthplace and historical local timezone through `ASTRO_ENGINE_URL`, calls the existing `ASTROLOGY_API` astrocartography service, and checkpoints the resulting 40 planetary/angle lines. A branded PDF includes the calculated map, preference-specific priorities, city distances to line segments, all ten planetary guides, and a practical exploration plan. No LLM, image-generation credential, manual upload or manual approval is required.
+
+Unknown birth time uses a clearly labeled illustrative noon chart, repeats that limitation on every page, and omits city rankings. Failed calculations retry with bounded backoff (four attempts); admin shows stage/error and offers retry from saved progress. A six-minute lease and atomic finish RPC prevent stale workers or refunded orders from releasing a report. The renderer checks required lines, page count and PDF size, then verifies the private stored file by SHA-256. Successful finalization approves the generated artifact and immediately queues its existing email delivery job. Manual recovery tools remain optional and collapsed.
 
 Approved PDFs cannot be replaced. Files live in the private `us-astro-map-reports-private` bucket; previews expire after five minutes. Email attachments are checksum-verified. Invoice snapshots and numbers are immutable.
 
 The minute delivery worker sends confirmations with payment receipts and approved reports. It records provider acceptance separately from delivery. Interrupted or ambiguous sends become `needs_review`; they are not automatically sent again. Use “Check email status” first. An operator can retry a failed/unknown job only after explicitly confirming in Brevo that it was not sent. Refunds stop queued sends.
 
-Payment reconciliation runs every five minutes to recover missed webhooks and collect actual Stripe fees/refunds. Configure both schedules from `vercel.json` when deploying the code.
+Payment reconciliation runs every five minutes to recover missed webhooks and collect actual Stripe fees/refunds. Configure all three schedules from `vercel.json` when deploying the code.
 
 ## Isolation and reporting
 
-Eight `us_astro_map_*` tables contain sessions, events, orders, assets, invoices, deliveries, costs, and audit entries. No records are inserted into main, US main, India soulmate, or US soulmate tables. The existing consolidated profit report intentionally does not include Astro Map.
+Nine `us_astro_map_*` tables contain sessions, events, orders, assets, invoices, deliveries, costs, report generation jobs, and audit entries. No records are inserted into main, US main, India soulmate, or US soulmate tables. The existing consolidated profit report intentionally does not include Astro Map.
 
 The funnel has separate session and attribution cookies, browser draft keys, order prefixes, receipt cookies, storage, API routes, permissions, and invoice sequence. Site-wide GA, Meta, GTM, Clarity, Vercel analytics and speed insights do not mount on these customer routes; it records its own first-party events. There is no reuse of another funnel’s advertising pixel or conversion destination.
 
@@ -76,7 +79,7 @@ Local and preview data is excluded from production cards and delivery. The synth
 
 ## Migration and validation
 
-Migration: `20261214120000_us_astro_map.sql`. Applied and recorded in the linked database on December 14, 2026. The migration adds only Astro Map objects and extends the existing workspace allowlist while preserving access semantics.
+Migrations: `20261214120000_us_astro_map.sql` and `20261214153000_us_astro_map_automation.sql`. Applied and recorded in the linked database on December 14, 2026. The migration adds only Astro Map objects and extends the existing workspace allowlist while preserving access semantics.
 
 Automated verification:
 

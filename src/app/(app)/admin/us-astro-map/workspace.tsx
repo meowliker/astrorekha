@@ -26,6 +26,11 @@ type Order = {
   paid_at: string | null;
   delivery_due_at: string | null;
   refunded_cents: number;
+  us_astro_map_report_jobs?: {
+    status: string;
+    stage: string;
+    last_error: string | null;
+  } | null;
   answers?: Record<string, string | string[]>;
 };
 type Delivery = {
@@ -41,6 +46,14 @@ type Detail = {
   asset: { size_bytes: number; uploaded_at: string } | null;
   invoice: { number: string; issued_at: string } | null;
   deliveries: Delivery[];
+  generation: {
+    status: string;
+    stage: string;
+    attempts: number;
+    last_error: string | null;
+    updated_at: string;
+    next_attempt_at: string;
+  } | null;
 };
 type Daily = {
   day: string;
@@ -221,7 +234,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
         </Link>
         <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs uppercase tracking-[.18em] text-blue-300">
+            <p className="mb-2 text-xs uppercase tracking-[.18em] text-rose-300">
               US Astro Map workspace
             </p>
             <h1 className="text-3xl font-semibold">
@@ -250,7 +263,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
               key={id}
               href={`/admin/us-astro-map/${id}`}
               aria-current={tab === id ? "page" : undefined}
-              className={`${button} ${tab === id ? "border-blue-500 bg-blue-600 text-white" : "text-white/60"}`}
+              className={`${button} ${tab === id ? "border-rose-500 bg-rose-600 text-white" : "text-white/60"}`}
             >
               <Icon size={16} />
               {name}
@@ -341,7 +354,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                       "Created (UTC)",
                       "Total",
                       "Payment",
-                      "Report review",
+                      "Report generation",
                       "Delivery due",
                       "",
                     ].map((h) => (
@@ -385,7 +398,12 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                           {o.payment_status}
                         </span>
                       </td>
-                      <td className="px-4 py-4">{o.review_status}</td>
+                      <td className="px-4 py-4">
+                        {o.us_astro_map_report_jobs?.status ||
+                          (o.review_status === "approved"
+                            ? "ready"
+                            : "Awaiting payment")}
+                      </td>
                       <td className="px-4 py-4 text-xs text-white/60">
                         {dateTime(o.delivery_due_at)}
                       </td>
@@ -490,7 +508,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                           <span className="text-white/65">{label}</span>
                           <div className="h-3 overflow-hidden rounded bg-white/5">
                             <div
-                              className="h-full rounded bg-blue-500"
+                              className="h-full rounded bg-rose-500"
                               style={{
                                 width: `${report.visits ? Math.min(100, (Number(n) / report.visits) * 100) : 0}%`,
                               }}
@@ -719,7 +737,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                       </label>
                       <button
                         disabled={saving}
-                        className={`${button} bg-blue-600`}
+                        className={`${button} bg-rose-600`}
                       >
                         {saving ? "Saving…" : "Save costs"}
                       </button>
@@ -732,9 +750,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                 </>
               )}
               <div className="mt-8 flex flex-wrap gap-8 border-t border-white/10 pt-5 text-sm text-white/50">
-                <span>
-                  {report.awaitingReview} paid reports awaiting review
-                </span>
+                <span>{report.awaitingReview} paid reports in preparation</span>
                 <span className={report.deliveryIssues ? "text-amber-300" : ""}>
                   {report.deliveryIssues} email issues requiring attention
                 </span>
@@ -882,91 +898,154 @@ function OrderDetail({ id, close }: { id: string; close: () => void }) {
               )}
             </div>
             <h3 className="mb-4 text-lg font-medium">
-              Report preparation & review
+              Automatic report generation
             </h3>
             <div className="mb-7 rounded-xl border border-white/10 p-5">
               <p className="mb-4 text-sm text-white/60">
-                Upload the personalized PDF, open it for review, then approve
-                email delivery. Files stay private. Approval freezes the report.
+                Payment automatically starts the birth calculation, planetary
+                map and PDF generation. A validated report is emailed
+                automatically. Files and jobs stay private in this workspace.
               </p>
-              {data.order.payment_status === "paid" &&
-                data.order.review_status === "pending" &&
-                !data.order.refunded_cents && (
-                  <label className={`${button} cursor-pointer`}>
-                    <Upload size={15} />
-                    Upload PDF (max 3 MiB)
-                    <input
-                      className="sr-only"
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      disabled={busy}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const form = new FormData();
-                        form.set("order", id);
-                        form.set("file", file);
-                        setReviewed(false);
-                        void mutate(form);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
-              {data.asset && (
-                <div className="mt-4">
-                  <p className="mb-3 text-xs text-white/45">
-                    PDF · {(data.asset.size_bytes / 1024).toFixed(0)} KB ·
-                    Uploaded {dateTime(data.asset.uploaded_at)}
+              {data.generation && (
+                <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm">
+                  <p className="font-medium">
+                    {data.generation.status === "ready"
+                      ? "Report generated and email queued"
+                      : `${data.generation.status} / ${data.generation.stage}`}
                   </p>
+                  <p className="mt-1 text-white/50">
+                    Attempt {data.generation.attempts} · Updated{" "}
+                    {dateTime(data.generation.updated_at)}
+                  </p>
+                  {data.generation.last_error && (
+                    <p className="mt-2 text-amber-300">
+                      {data.generation.last_error}
+                    </p>
+                  )}
+                  {data.generation.status === "queued" &&
+                    data.generation.attempts > 0 && (
+                      <p className="mt-2 text-white/60">
+                        Automatic retry:{" "}
+                        {dateTime(data.generation.next_attempt_at)}
+                      </p>
+                    )}
+                  {data.generation.status === "failed" && (
+                    <button
+                      className={`${button} mt-3`}
+                      disabled={busy}
+                      onClick={() =>
+                        void mutate({ action: "retry-generation", order: id })
+                      }
+                    >
+                      <RefreshCw size={15} />
+                      Retry automatic generation
+                    </button>
+                  )}
+                </div>
+              )}
+              {data.asset && (
+                <div className="mb-4">
                   <button
                     className={button}
                     disabled={busy}
                     onClick={() => void download("report")}
                   >
                     <ExternalLink size={15} />
-                    Review uploaded report
+                    View generated PDF
                   </button>
                 </div>
               )}
-              {data.order.review_status === "approved" ? (
-                <p className="mt-4 text-sm text-emerald-300">
-                  Report approved. The email worker will send the approved PDF.
+              {data.order.review_status === "approved" && (
+                <p className="mb-4 text-sm text-emerald-300">
+                  Report ready. Delivery status is shown below.
                 </p>
-              ) : (
-                data.asset && (
-                  <>
-                    <label className="my-4 flex items-start gap-2 text-sm text-white/60">
-                      <input
-                        type="checkbox"
-                        checked={reviewed}
-                        onChange={(e) => setReviewed(e.target.checked)}
-                      />
-                      I reviewed this report and confirmed it belongs to this
-                      customer.
-                    </label>
-                    <textarea
-                      aria-label="Review note"
-                      placeholder="Review note (optional)"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      maxLength={2000}
-                      className={`${input} mb-4 w-full`}
-                    />
-                    <button
-                      disabled={
-                        busy || !reviewed || !!data.order.refunded_cents
-                      }
-                      className={`${button} bg-blue-600`}
-                      onClick={() =>
-                        void mutate({ action: "approve", order: id, note })
-                      }
-                    >
-                      Approve report & queue email
-                    </button>
-                  </>
-                )
               )}
+              <details>
+                <summary className="cursor-pointer text-sm text-white/50">
+                  Manual recovery tools (optional)
+                </summary>
+                <div className="mt-4">
+                  {data.order.payment_status === "paid" &&
+                    data.order.review_status === "pending" &&
+                    !data.order.refunded_cents && (
+                      <label className={`${button} cursor-pointer`}>
+                        <Upload size={15} />
+                        Upload PDF (max 3 MiB)
+                        <input
+                          className="sr-only"
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          disabled={busy}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const form = new FormData();
+                            form.set("order", id);
+                            form.set("file", file);
+                            setReviewed(false);
+                            void mutate(form);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
+                  {data.asset && (
+                    <div className="mt-4">
+                      <p className="mb-3 text-xs text-white/45">
+                        PDF · {(data.asset.size_bytes / 1024).toFixed(0)} KB ·
+                        Saved {dateTime(data.asset.uploaded_at)}
+                      </p>
+                      <button
+                        className={button}
+                        disabled={busy}
+                        onClick={() => void download("report")}
+                      >
+                        <ExternalLink size={15} />
+                        View saved report
+                      </button>
+                    </div>
+                  )}
+                  {data.order.review_status === "approved" ? (
+                    <p className="mt-4 text-sm text-emerald-300">
+                      Report approved. The email worker will send the approved
+                      PDF.
+                    </p>
+                  ) : (
+                    data.asset && (
+                      <>
+                        <label className="my-4 flex items-start gap-2 text-sm text-white/60">
+                          <input
+                            type="checkbox"
+                            checked={reviewed}
+                            onChange={(e) => setReviewed(e.target.checked)}
+                          />
+                          I reviewed this report and confirmed it belongs to
+                          this customer.
+                        </label>
+                        <textarea
+                          aria-label="Review note"
+                          placeholder="Review note (optional)"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          maxLength={2000}
+                          className={`${input} mb-4 w-full`}
+                        />
+                        <button
+                          disabled={
+                            busy || !reviewed || !!data.order.refunded_cents
+                          }
+                          className={`${button} bg-rose-600`}
+                          onClick={() =>
+                            void mutate({ action: "approve", order: id, note })
+                          }
+                        >
+                          Approve report & queue email
+                        </button>
+                      </>
+                    )
+                  )}
+                </div>
+              </details>
             </div>
             <h3 className="mb-4 text-lg font-medium">Email delivery</h3>
             <div className="mb-7 grid gap-3">

@@ -513,8 +513,7 @@ export function AstroMapFunnel({
             <div className={styles.hero}>
               <div className={styles.heroCopy}>
                 <h1 ref={heading} tabIndex={-1}>
-                  Find places
-                  <br />
+                  Find places <br />
                   aligned with you
                   <br />
                   in just 3 minutes
@@ -801,7 +800,7 @@ export function AstroMapFunnel({
             </div>
           ))}
           <p className={styles.hint}>
-            Your personalized report is prepared and reviewed after purchase.
+            Your personalized report is generated automatically after purchase.
           </p>
           {((analysis >= 23 && analysisChoice === 0) ||
             (analysis >= 50 && analysisChoice === 1)) && (
@@ -1019,7 +1018,7 @@ export function AstroMapFunnel({
                     {
                       Icon: Compass,
                       title: "Personalized location guidance",
-                      text: "A reviewed PDF report shaped by your birth information and the goals you shared.",
+                      text: "A personalized PDF report shaped by your birth information and the goals you shared.",
                     },
                     {
                       Icon: Mail,
@@ -1152,7 +1151,7 @@ export function AstroMapFunnel({
               {[
                 [
                   "How soon can I expect to receive my map and reading?",
-                  "Your personalized report arrives by email within 24 hours of payment. We review the PDF before sending it.",
+                  "Your personalized report arrives by email within 24 hours of payment. It is generated and emailed automatically after payment.",
                 ],
                 [
                   "What does my map include?",

@@ -52,10 +52,11 @@ export function StripeFields({
           allowedPaymentMethodTypes: ["card"],
           paymentMethodCreation: "manual",
           appearance: {
-            theme: "stripe",
+            theme: "night",
             variables: {
-              colorPrimary: "#2858c5",
-              colorText: "#161817",
+              colorPrimary: "#E11D48",
+              colorBackground: "#111018",
+              colorText: "#F5F3FF",
               borderRadius: "12px",
               fontFamily: "Arial, sans-serif",
             },
@@ -99,7 +100,7 @@ export function StripeFields({
                   const checkout = stripe.initCheckoutElementsSdk({
                     clientSecret: result.clientSecret,
                     elementsOptions: {
-                      appearance: { theme: "stripe", variables: {} },
+                      appearance: { theme: "night", variables: {} },
                     },
                   });
                   const loaded = await checkout.loadActions();

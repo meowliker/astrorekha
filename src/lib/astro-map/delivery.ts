@@ -29,7 +29,7 @@ export async function invoicePdf(orderId: string) {
   const i = result.data,
     s = i.snapshot,
     doc = new jsPDF();
-  doc.setFillColor("#2858c5");
+  doc.setFillColor("#E11D48");
   doc.rect(0, 0, 210, 38, "F");
   doc.setTextColor("#ffffff");
   doc.setFontSize(24);
@@ -210,7 +210,7 @@ export async function runDeliveries() {
         subject: report
           ? "Your personalized Astro Map report is here"
           : "Your AstroRekha Astro Map order is confirmed",
-        htmlContent: `<div style="font-family:Arial,sans-serif;color:#17213a;max-width:600px;margin:auto"><h1 style="color:#2858c5">AstroRekha</h1><h2>${report ? "Your world, through a new lens" : "Thank you for your order"}</h2><p>${report ? "Your personalized Astro Map report is attached as a PDF. Download it to explore your planetary lines and location insights." : "We’ve received your $37.00 payment for your personalized Astro Map report. Your payment receipt is attached. We’ll send your reviewed report to this email address within 24 hours."}</p><p>Order reference: ${order.id}</p><p>Questions? Reply to this email.</p><p>With warmth,<br>AstroRekha</p><p style="font-size:12px;color:#666">For entertainment and self-reflection. Astrological insights are not a substitute for professional advice.</p></div>`,
+        htmlContent: `<div style="font-family:Arial,sans-serif;color:#17213a;max-width:600px;margin:auto"><h1 style="color:#E11D48">AstroRekha</h1><h2>${report ? "Your world, through a new lens" : "Thank you for your order"}</h2><p>${report ? "Your personalized Astro Map report is attached as a PDF. Download it to explore your planetary lines and location insights." : "We’ve received your $37.00 payment for your personalized Astro Map report. Your payment receipt is attached. We’ll send your personalized report to this email address within 24 hours."}</p><p>Order reference: ${order.id}</p><p>Questions? Reply to this email.</p><p>With warmth,<br>AstroRekha</p><p style="font-size:12px;color:#666">For entertainment and self-reflection. Astrological insights are not a substitute for professional advice.</p></div>`,
         attachment: [
           {
             name: attachment.filename,

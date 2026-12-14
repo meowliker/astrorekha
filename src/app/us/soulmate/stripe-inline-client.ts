@@ -25,9 +25,9 @@ export type DeferredElements = {
   submit(): Promise<{ error?: { message?: string } }>;
 };
 export type StripeClient = {
-  elements(options: { mode: "payment"; amount: number; currency: "usd"; allowedPaymentMethodTypes: ["card"]; paymentMethodCreation: "manual"; appearance: { theme: "stripe"; variables: Record<string, string> } }): DeferredElements;
+  elements(options: { mode: "payment"; amount: number; currency: "usd"; allowedPaymentMethodTypes: ["card"]; paymentMethodCreation: "manual"; appearance: { theme: "stripe" | "night"; variables: Record<string, string> } }): DeferredElements;
   createPaymentMethod(options: { elements: DeferredElements; params: { billing_details: { email: string; phone: "" } } }): Promise<{ paymentMethod?: { id: string }; error?: { message?: string } }>;
-  initCheckoutElementsSdk(options: { clientSecret: string; elementsOptions: { appearance: { theme: "stripe"; variables: Record<string, string> } } }): StripeCheckout;
+  initCheckoutElementsSdk(options: { clientSecret: string; elementsOptions: { appearance: { theme: "stripe" | "night"; variables: Record<string, string> } } }): StripeCheckout;
 };
 type StripeFactory = (key: string) => StripeClient;
 let loader: Promise<StripeFactory> | null = null;

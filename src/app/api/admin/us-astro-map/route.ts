@@ -32,7 +32,7 @@ async function handleGET(request: NextRequest) {
         },
       });
     }
-    const [asset, invoice, deliveries] = await Promise.all([
+    const [asset, invoice, deliveries, generation] = await Promise.all([
       db
         .from("us_astro_map_assets")
         .select("*")
@@ -49,11 +49,17 @@ async function handleGET(request: NextRequest) {
           "id,kind,status,scheduled_at,submitted_at,provider_message_id,delivered_at,last_error",
         )
         .eq("order_id", id),
+      db
+        .from("us_astro_map_report_jobs")
+        .select("status,stage,attempts,last_error,updated_at,next_attempt_at")
+        .eq("order_id", id)
+        .maybeSingle(),
     ]);
-    if (asset.error || invoice.error || deliveries.error)
+    if (asset.error || invoice.error || deliveries.error || generation.error)
       throw new Error("Order details unavailable");
     if (download === "report") {
-      if (!asset.data) return json({ error: "Upload the report first" }, 404);
+      if (!asset.data)
+        return json({ error: "The report is still being generated" }, 404);
       const signed = await db.storage
         .from(ASTRO_MAP_BUCKET)
         .createSignedUrl(asset.data.storage_path, 300);
@@ -71,6 +77,7 @@ async function handleGET(request: NextRequest) {
         : null,
       invoice: invoice.data,
       deliveries: deliveries.data,
+      generation: generation.data,
     });
   }
   const today = new Date().toISOString().slice(0, 10),
@@ -96,7 +103,7 @@ async function handleGET(request: NextRequest) {
     let query = db
       .from("us_astro_map_orders")
       .select(
-        "id,customer_name,customer_email,amount_cents,payment_status,review_status,paid_at,created_at,delivery_due_at,refunded_cents",
+        "id,customer_name,customer_email,amount_cents,payment_status,review_status,paid_at,created_at,delivery_due_at,refunded_cents,us_astro_map_report_jobs(status,stage,last_error)",
         { count: "exact" },
       )
       .eq("environment", "production")
@@ -185,33 +192,42 @@ async function handlePOST(request: NextRequest) {
       )
     )
       return json({ error: "Enter a date and nonnegative USD costs." }, 400);
-    const result = await db
-      .from("us_astro_map_costs")
-      .upsert({
-        day: body.day,
-        ad_spend_cents: body.adSpend,
-        fulfillment_cents: body.fulfillment,
-        note: String(body.note || "").slice(0, 1000),
-        updated_by: actor.id,
-        updated_at: new Date().toISOString(),
-      });
+    const result = await db.from("us_astro_map_costs").upsert({
+      day: body.day,
+      ad_spend_cents: body.adSpend,
+      fulfillment_cents: body.fulfillment,
+      note: String(body.note || "").slice(0, 1000),
+      updated_by: actor.id,
+      updated_at: new Date().toISOString(),
+    });
     if (result.error) throw new Error("Unable to save costs");
-    const audit = await db
-      .from("us_astro_map_audit")
-      .insert({
-        actor: actor.id,
-        action: "costs",
-        detail: {
-          day: body.day,
-          adSpend: body.adSpend,
-          fulfillment: body.fulfillment,
-        },
-      });
+    const audit = await db.from("us_astro_map_audit").insert({
+      actor: actor.id,
+      action: "costs",
+      detail: {
+        day: body.day,
+        adSpend: body.adSpend,
+        fulfillment: body.fulfillment,
+      },
+    });
     if (audit.error) throw new Error("Audit unavailable");
     return json({ ok: true });
   }
   if (!validOrderId(body.order)) return json({ error: "Invalid order" }, 400);
-  if (body.action === "approve") {
+  if (body.action === "retry-generation") {
+    const result = await db.rpc("retry_us_astro_map_report", {
+      p_order: body.order,
+      p_actor: actor.id,
+    });
+    if (result.error)
+      return json(
+        {
+          error:
+            "Only failed generation jobs on eligible paid orders can be retried.",
+        },
+        409,
+      );
+  } else if (body.action === "approve") {
     const result = await db.rpc("approve_us_astro_map_order", {
       p_order: body.order,
       p_actor: actor.id,
@@ -271,14 +287,12 @@ async function handlePOST(request: NextRequest) {
         .eq("id", result.data.id)
         .eq("status", result.data.status);
       if (retry.error) throw new Error("Unable to retry delivery");
-      const audit = await db
-        .from("us_astro_map_audit")
-        .insert({
-          actor: actor.id,
-          action: "retry_email",
-          order_id: body.order,
-          detail: { delivery: body.delivery, confirmedNotSent: true },
-        });
+      const audit = await db.from("us_astro_map_audit").insert({
+        actor: actor.id,
+        action: "retry_email",
+        order_id: body.order,
+        detail: { delivery: body.delivery, confirmedNotSent: true },
+      });
       if (audit.error) throw new Error("Audit unavailable");
     }
   } else return json({ error: "Unknown action" }, 400);

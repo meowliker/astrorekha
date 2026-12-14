@@ -201,6 +201,15 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
         "utf8",
       ),
     );
+    await db.exec(
+      fs.readFileSync(
+        path.join(
+          __dirname,
+          "../supabase/migrations/20261214153000_us_astro_map_automation.sql",
+        ),
+        "utf8",
+      ),
+    );
     const q = async (sql, values = []) => (await db.query(sql, values)).rows;
     const sid = "11111111-1111-4111-8111-111111111111",
       id = "us_am_" + "a".repeat(20),
@@ -345,12 +354,97 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     );
     for (const table of ["payments", "us_soulmate_orders", "us_main_orders"])
       assert.equal((await q(`select count(*)::int n from ${table}`))[0].n, 1);
+    // Automatic generation is paid/live-only and finalization atomically queues exactly one report.
+    assert.equal(
+      (
+        await q(
+          "select count(*)::int n from us_astro_map_report_jobs where order_id=$1",
+          [other],
+        )
+      )[0].n,
+      0,
+    );
+    const automatic = "us_am_" + "c".repeat(20);
+    await insert(automatic, "44444444-4444-4444-8444-444444444444");
+    await q(
+      "update us_astro_map_orders set stripe_session_id='cs_auto',stripe_payment_id='pi_auto',stripe_charge_id='ch_auto',payment_status='paid',paid_at=now(),delivery_due_at=now()+interval '24 hours' where id=$1",
+      [automatic],
+    );
+    let job = (await q("select * from claim_us_astro_map_report()"))[0];
+    assert.equal(job.order_id, automatic);
+    assert.equal(
+      (await q("select * from claim_us_astro_map_report()")).length,
+      0,
+    );
+    await assert.rejects(
+      q("select finish_us_astro_map_report($1,$2,$3,$4,12000)", [
+        automatic,
+        job.lease_id,
+        automatic + "/generated-" + "a".repeat(64) + ".pdf",
+        "a".repeat(64),
+      ]),
+    );
+    await q(
+      "update us_astro_map_report_jobs set lease_until=now()-interval '1 second' where order_id=$1",
+      [automatic],
+    );
+    const resumed = (await q("select * from claim_us_astro_map_report()"))[0];
+    assert.notEqual(resumed.lease_id, job.lease_id);
+    await q(
+      "update us_astro_map_report_jobs set stage='pdf',checkpoint=$2 where order_id=$1",
+      [automatic, JSON.stringify({ report: { version: 1 } })],
+    );
+    const finish = (lease) =>
+      q("select finish_us_astro_map_report($1,$2,$3,$4,12000)", [
+        automatic,
+        lease,
+        automatic + "/generated-" + "a".repeat(64) + ".pdf",
+        "a".repeat(64),
+      ]);
+    await assert.rejects(finish(job.lease_id));
+    await q("update us_astro_map_orders set refunded_cents=1 where id=$1", [
+      automatic,
+    ]);
+    await assert.rejects(finish(resumed.lease_id));
+    await q("update us_astro_map_orders set refunded_cents=0 where id=$1", [
+      automatic,
+    ]);
+    await finish(resumed.lease_id);
+    await assert.rejects(finish(resumed.lease_id));
+    assert.equal(
+      (
+        await q(
+          "select status from us_astro_map_report_jobs where order_id=$1",
+          [automatic],
+        )
+      )[0].status,
+      "ready",
+    );
+    assert.equal(
+      (
+        await q("select reviewed_by from us_astro_map_orders where id=$1", [
+          automatic,
+        ])
+      )[0].reviewed_by,
+      "astro-map-automation",
+    );
+    assert.equal(
+      (
+        await q(
+          "select count(*)::int n from us_astro_map_deliveries where order_id=$1 and kind='report' and scheduled_at<=now()",
+          [automatic],
+        )
+      )[0].n,
+      1,
+    );
     await db.exec("set role anon");
     await assert.rejects(q("select * from us_astro_map_orders"));
     await assert.rejects(
       q("select us_astro_map_dashboard('2026-12-14','2026-12-14')"),
     );
     await assert.rejects(q("select * from claim_us_astro_map_delivery()"));
+    await assert.rejects(q("select * from us_astro_map_report_jobs"));
+    await assert.rejects(q("select * from claim_us_astro_map_report()"));
     await db.exec("reset role");
   } finally {
     await db.close();
@@ -582,4 +676,313 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
   assert.equal(patches.at(-1).status, "needs_review");
   await runDeliveries();
   assert.equal(requests, 1);
+});
+
+test("calculated report includes all planetary angles, accurate segment distances and explicit unknown-time limits", async () => {
+  const {
+    buildMapReport,
+    lineDistance,
+  } = require("../src/lib/astro-map/report");
+  const { renderMapReport } = require("../src/lib/astro-map/report-pdf");
+  const raw = require("./fixtures/astro-map-provider.json");
+  const birth = {
+    year: 1990,
+    month: 6,
+    day: 15,
+    hour: 10,
+    minute: 30,
+    place: "New York, USA",
+    latitude: 40.7128,
+    longitude: -74.006,
+    timezone: -4,
+  };
+  const report = buildMapReport(raw, birth, fullAnswers());
+  assert.equal(report.lines.length, 40);
+  assert.ok(report.cityHighlights.length > 0);
+  assert.ok(report.cityHighlights.every((c) => c.distanceKm <= 700));
+  assert.equal(
+    lineDistance(12, 0, {
+      points: [
+        { lat: 0, lng: 0 },
+        { lat: 30, lng: 0 },
+      ],
+    }),
+    0,
+  );
+  assert.equal(
+    lineDistance(0, 180, {
+      points: [
+        { lat: 0, lng: 170 },
+        { lat: 0, lng: -170 },
+      ],
+    }),
+    0,
+  );
+  const unknown = buildMapReport(raw, birth, {
+    ...fullAnswers(),
+    birthTime: "unknown",
+  });
+  assert.equal(unknown.approximate, true);
+  assert.deepEqual(unknown.cityHighlights, []);
+  assert.throws(
+    () =>
+      buildMapReport({ lines: raw.lines.slice(0, 1) }, birth, fullAnswers()),
+    /Incomplete/,
+  );
+  for (const r of [report, unknown]) {
+    const pdf = await renderMapReport(r, "us_am_" + "d".repeat(20));
+    assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(pdf.length > 5000 && pdf.length < 3145728);
+  }
+});
+
+test("automatic worker resumes saved calculations after storage failure, validates private bytes, and never emails from preview", async (t) => {
+  const server = require("../src/lib/astro-map/server"),
+    payments = require("../src/lib/astro-map/payments");
+  const { runReportGeneration } = require("../src/lib/astro-map/report-worker");
+  const previous = {};
+  for (const [k, v] of Object.entries({
+    VERCEL_ENV: "production",
+    ASTRO_ENGINE_URL: "https://engine.example.invalid",
+    ASTROLOGY_API: "fixture",
+  })) {
+    previous[k] = process.env[k];
+    process.env[k] = v;
+  }
+  t.after(() => {
+    for (const [k, v] of Object.entries(previous)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  let job = {
+      order_id: "us_am_" + "e".repeat(20),
+      lease_id: "lease1",
+      stage: "birth",
+      checkpoint: {},
+      attempts: 1,
+      status: "queued",
+    },
+    finished = false,
+    failUpload = true,
+    calls = 0;
+  const files = new Map();
+  t.mock.method(payments, "getOrder", async () => ({
+    id: job.order_id,
+    environment: "production",
+    payment_mode: "live",
+    payment_status: "paid",
+    refunded_cents: 0,
+    review_status: "pending",
+    answers: fullAnswers(),
+  }));
+  t.mock.method(server, "database", () => ({
+    async rpc(name, args) {
+      if (name === "claim_us_astro_map_report") {
+        if (finished) return { data: [] };
+        job.status = "running";
+        return { data: [JSON.parse(JSON.stringify(job))] };
+      }
+      assert.equal(name, "finish_us_astro_map_report");
+      assert.ok(files.has(args.p_path));
+      assert.equal(args.p_size, files.get(args.p_path).length);
+      finished = true;
+      return { error: null };
+    },
+    from(table) {
+      assert.equal(table, "us_astro_map_report_jobs");
+      return {
+        update(value) {
+          Object.assign(job, value);
+          return this;
+        },
+        eq() {
+          return this;
+        },
+        gt() {
+          return this;
+        },
+        select() {
+          return this;
+        },
+        async single() {
+          return { data: { order_id: job.order_id } };
+        },
+        then(resolve) {
+          resolve({ error: null });
+        },
+      };
+    },
+    storage: {
+      from(bucket) {
+        assert.equal(bucket, "us-astro-map-reports-private");
+        return {
+          async download(key) {
+            return files.has(key)
+              ? { data: new Blob([files.get(key)]) }
+              : { error: "not found" };
+          },
+          async upload(key, bytes) {
+            if (failUpload) {
+              failUpload = false;
+              return { error: "temporary" };
+            }
+            files.set(key, bytes);
+            return { error: null };
+          },
+        };
+      },
+    },
+  }));
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls++;
+    const b = JSON.parse(options.body);
+    if (url.endsWith("/calculate")) {
+      assert.equal(b.hour, 10);
+      return Response.json({
+        success: true,
+        chart: {
+          birth_data: {
+            latitude: 40.7128,
+            longitude: -74.006,
+            julian_day: 2448058.104167,
+          },
+        },
+      });
+    }
+    assert.equal(url, "https://json.astrologyapi.com/v1/acg/travel");
+    assert.equal(b.tzone, -4);
+    assert.equal(b.min, 30);
+    return Response.json(require("./fixtures/astro-map-provider.json"));
+  });
+  assert.equal((await runReportGeneration()).failures, 1);
+  assert.equal(job.stage, "pdf");
+  assert.ok(job.checkpoint.report);
+  assert.equal(calls, 2);
+  job.lease_id = "lease2";
+  job.attempts++;
+  assert.equal((await runReportGeneration()).generated, 1);
+  assert.equal(calls, 2);
+  assert.equal(files.size, 1);
+  assert.equal((await runReportGeneration()).generated, 0);
+  process.env.VERCEL_ENV = "preview";
+  assert.equal(
+    (await runReportGeneration()).skipped,
+    "Preview generation disabled",
+  );
+  assert.equal(calls, 2);
+});
+
+test("automatically approved reports attach the verified private PDF and record provider acceptance", async (t) => {
+  const crypto = require("node:crypto"),
+    server = require("../src/lib/astro-map/server"),
+    payments = require("../src/lib/astro-map/payments");
+  const { runDeliveries } = require("../src/lib/astro-map/delivery");
+  const oldEnv = process.env.VERCEL_ENV,
+    oldKey = process.env.BREVO_API_KEY;
+  process.env.VERCEL_ENV = "production";
+  process.env.BREVO_API_KEY = "fixture";
+  t.after(() => {
+    if (oldEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = oldEnv;
+    if (oldKey === undefined) delete process.env.BREVO_API_KEY;
+    else process.env.BREVO_API_KEY = oldKey;
+  });
+  const id = "us_am_" + "f".repeat(20),
+    bytes = Buffer.from("%PDF-fixture-generated-report"),
+    patches = [];
+  let claimed = false,
+    sends = 0;
+  t.mock.method(payments, "getOrder", async () => ({
+    id,
+    payment_status: "paid",
+    environment: "production",
+    payment_mode: "live",
+    refunded_cents: 0,
+    review_status: "approved",
+    reviewed_by: "astro-map-automation",
+    customer_name: "Taylor",
+    customer_email: "qa@example.invalid",
+  }));
+  t.mock.method(server, "database", () => ({
+    async rpc(name) {
+      assert.equal(name, "claim_us_astro_map_delivery");
+      if (claimed) return { data: [] };
+      claimed = true;
+      return {
+        data: [
+          {
+            id: "fixture-job",
+            order_id: id,
+            kind: "report",
+            lease_id: "lease",
+          },
+        ],
+      };
+    },
+    from(table) {
+      assert.ok(
+        ["us_astro_map_deliveries", "us_astro_map_assets"].includes(table),
+      );
+      return {
+        select() {
+          return this;
+        },
+        in() {
+          return this;
+        },
+        order() {
+          return this;
+        },
+        async limit() {
+          return { data: [] };
+        },
+        eq() {
+          return this;
+        },
+        update(v) {
+          patches.push(v);
+          return this;
+        },
+        then(resolve) {
+          resolve({ error: null });
+        },
+        async single() {
+          return {
+            data: {
+              storage_path: id + "/generated-fixture.pdf",
+              size_bytes: bytes.length,
+              sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+            },
+          };
+        },
+      };
+    },
+    storage: {
+      from(bucket) {
+        assert.equal(bucket, "us-astro-map-reports-private");
+        return {
+          async download(file) {
+            assert.ok(file.startsWith(id + "/"));
+            return { data: new Blob([bytes]) };
+          },
+        };
+      },
+    },
+  }));
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+    const body = JSON.parse(options.body);
+    assert.equal(body.to[0].email, "qa@example.invalid");
+    assert.equal(body.attachment[0].content, bytes.toString("base64"));
+    assert.ok(body.tags.includes("us_astro_map"));
+    sends++;
+    return Response.json({ messageId: "fixture-provider-id" });
+  });
+  assert.equal((await runDeliveries()).sent, 1);
+  assert.equal(sends, 1);
+  assert.equal(patches.at(-1).status, "accepted");
+  assert.equal(patches.at(-1).provider_message_id, "fixture-provider-id");
+  await runDeliveries();
+  assert.equal(sends, 1);
 });
