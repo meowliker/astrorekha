@@ -1,13 +1,23 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
 import {
+  BriefcaseBusiness,
+  Heart,
+  UsersRound,
+  CircleDollarSign,
+  Palette,
+  Flower2,
+  Sprout,
+  Plane,
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   Clock3,
   Compass,
-  Gift,
+  CreditCard,
   LockKeyhole,
   Mail,
   Map,
@@ -20,35 +30,41 @@ import {
   completeAnswers,
   money,
   personalizedStep,
-  planets,
   quizSteps,
   sanitizeAnswers,
   type Answers,
 } from "@/lib/astro-map/catalog";
 import { Globe, Planet } from "./globe";
 import { IntroMap } from "./intro-map";
+import { ZodiacPreview } from "./zodiac-preview";
+import { BirthDateInput } from "./birth-date-input";
+import { PlaceInput } from "./place-input";
+import { ElementArt } from "./element-art";
+import { AnimatedInsight } from "./animated-insight";
+import { PlanetInsight } from "./planet-insight";
+import { GuidePreparation } from "./guide-preparation";
+import { PromoPage } from "./promo-page";
+import { OfferCountdown, OfferMessages } from "./offer-banner";
+import { JourneyStrip } from "./journey-strip";
+import { PlanetCards } from "./planet-cards";
+import { CheckoutSummary } from "./checkout-summary";
+import { WhyAstroRekha } from "./why-astrorekha";
 import { StripeFields, type PayAction } from "./stripe-fields";
 import styles from "./astro-map.module.css";
 
+import { saveMapProgress as saveProgress, trackMapEvent, newMapEventId } from "@/lib/astro-map/tracking-client";
+
 const STORAGE = "ar_us_astro_map_draft_v1";
-let saveQueue: Promise<unknown> = Promise.resolve();
-function saveProgress(body: Record<string, unknown>) {
-  const next = saveQueue
-    .catch(() => {})
-    .then(async () => {
-      const response = await fetch("/api/us/astro-map/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) {
-        const result = await response.json();
-        throw new Error(result.error || "Unable to save progress.");
-      }
-    });
-  saveQueue = next;
-  return next;
-}
+const goalIcons = [
+  { Icon: BriefcaseBusiness, color: "#d3a262" },
+  { Icon: Heart, color: "#fb7185" },
+  { Icon: UsersRound, color: "#ec80be" },
+  { Icon: CircleDollarSign, color: "#dbb936" },
+  { Icon: Palette, color: "#f79b57" },
+  { Icon: Flower2, color: "#ad92ed" },
+  { Icon: Sprout, color: "#70bd91" },
+  { Icon: Plane, color: "#72b5e8" },
+];
 const icons = ["✧", "♡", "☀", "⌁", "◈", "✦", "☾", "♧"];
 function Legal() {
   return (
@@ -141,104 +157,6 @@ function Avatar({ female }: { female: boolean }) {
     </svg>
   );
 }
-function PlaceInput({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const [options, setOptions] = useState<string[]>([]),
-    [busy, setBusy] = useState(false),
-    [query, setQuery] = useState(""),
-    [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (query.length < 2) {
-      setOptions([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setBusy(true);
-      setFailed(false);
-      try {
-        const r = await fetch(
-          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en&format=json`,
-          { signal: controller.signal },
-        );
-        if (!r.ok) throw new Error();
-        const data = await r.json();
-        setOptions(
-          (data.results || []).map(
-            (x: { name: string; admin1?: string; country?: string }) =>
-              [x.name, x.admin1, x.country].filter(Boolean).join(", "),
-          ),
-        );
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
-      } finally {
-        if (!controller.signal.aborted) setBusy(false);
-      }
-    }, 300);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query]);
-  return (
-    <div className={styles.placeField}>
-      <label className={styles.srOnly} htmlFor="birth-place">
-        Place of birth
-      </label>
-      <input
-        id="birth-place"
-        autoComplete="off"
-        placeholder="City, state, country"
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setQuery(e.target.value);
-        }}
-        aria-expanded={options.length > 0}
-        aria-controls="place-options"
-        role="combobox"
-      />
-      {options.length > 0 && (
-        <ul
-          id="place-options"
-          className={styles.suggestions}
-          aria-label="Place suggestions"
-        >
-          {options.map((o, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(o);
-                  setOptions([]);
-                  setQuery("");
-                }}
-              >
-                {o}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {busy && (
-        <p role="status" className={styles.muted}>
-          Finding places…
-        </p>
-      )}
-      {failed && (
-        <p className={styles.muted}>
-          Suggestions are unavailable. You can type your city, state, and
-          country.
-        </p>
-      )}
-    </div>
-  );
-}
 export function AstroMapFunnel({
   page,
   live,
@@ -255,10 +173,9 @@ export function AstroMapFunnel({
     [saving, setSaving] = useState(false),
     [consent, setConsent] = useState(false),
     [analyzing, setAnalyzing] = useState(false),
-    [analysis, setAnalysis] = useState(0),
-    [analysisChoice, setAnalysisChoice] = useState(0),
     [payment, setPayment] = useState<PayAction | null>(null),
-    [checkoutVisible, setCheckoutVisible] = useState(false);
+    [checkoutVisible, setCheckoutVisible] = useState(false),
+    [cardPaymentOpen, setCardPaymentOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null),
     answersRef = useRef(answers);
   answersRef.current = answers;
@@ -303,6 +220,14 @@ export function AstroMapFunnel({
             : undefined;
     if (event) void saveProgress({ event }).catch(() => {});
   }, [page, hydrated, offer]);
+  const lastTrackedPage = useRef("");
+  useEffect(() => {
+    const key = `${page}:${stepIndex}`;
+    if (!hydrated || lastTrackedPage.current === key) return;
+    lastTrackedPage.current = key;
+    trackMapEvent("page_view", { step: page === "quiz" ? quizSteps[stepIndex]?.id : undefined, eventKey: newMapEventId() });
+    if (page === "promo-code") trackMapEvent("promo_view");
+  }, [page, stepIndex, hydrated]);
   useEffect(() => {
     setError("");
     heading.current?.focus({ preventScroll: true });
@@ -316,14 +241,6 @@ export function AstroMapFunnel({
     )
       router.replace(`${ASTRO_MAP_PATH}/quiz`);
   }, [hydrated, page, router]);
-  useEffect(() => {
-    if (!analyzing) return;
-    const timer = setInterval(
-      () => setAnalysis((v) => Math.min(100, v + 2)),
-      130,
-    );
-    return () => clearInterval(timer);
-  }, [analyzing]);
   useEffect(() => {
     if (!offer || !hydrated) return;
     const panel = document.getElementById("checkout");
@@ -353,8 +270,6 @@ export function AstroMapFunnel({
         return;
       }
       setAnalyzing(true);
-      setAnalysis(0);
-      setAnalysisChoice(0);
     } else go(`quiz?step=${stepIndex + 1}`);
   }
   async function finishAnalysis() {
@@ -386,13 +301,16 @@ export function AstroMapFunnel({
         consent,
         event: "email_saved",
       });
-      go("offer");
+      go("promo-code");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save your details.");
     } finally {
       setSaving(false);
     }
   }
+  useEffect(() => {
+    if (offer && cardPaymentOpen) trackMapEvent("checkout_view");
+  }, [offer, cardPaymentOpen]);
   const paymentChange = useCallback(
     (value: PayAction | null) => setPayment(value),
     [],
@@ -409,7 +327,7 @@ export function AstroMapFunnel({
         consent: true,
         event: "email_saved",
       });
-      const signature = JSON.stringify({ answers, email });
+      const signature = JSON.stringify({ answers, email, amount: ASTRO_MAP_PRICE });
       let attempt;
       try {
         attempt = JSON.parse(
@@ -425,6 +343,7 @@ export function AstroMapFunnel({
       }
       window.location.assign(await payment.pay(email, attempt.key));
     } catch (e) {
+      trackMapEvent("checkout_error");
       setError(
         e instanceof Error ? e.message : "Payment could not be completed.",
       );
@@ -441,6 +360,7 @@ export function AstroMapFunnel({
       else go("review");
     } else if (page === "review") router.push(ASTRO_MAP_PATH);
     else if (page === "email") go(`quiz?step=${quizSteps.length - 1}`);
+    else if (offer) go("promo-code");
     else go("email");
   };
   const value = answers[step.id];
@@ -457,21 +377,16 @@ export function AstroMapFunnel({
       date <= adult &&
       date.getFullYear() >= 1900;
   }
-  if (step.kind === "name" || step.kind === "place")
+  if (step.kind === "place")
     canContinue = typeof value === "string" && value.trim().length > 0;
   if (step.kind === "multi")
     canContinue = Array.isArray(value) && value.length > 0 && value.length <= 3;
-  if (step.kind === "time")
-    canContinue =
-      value === "unknown" ||
-      /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
-  const maximumBirth = new Date();
-  maximumBirth.setFullYear(maximumBirth.getFullYear() - 18);
   return (
     <div className={styles.app}>
+      {offer && <OfferMessages />}
       <header className={styles.header}>
         <div>
-          {page !== "welcome" && page !== "payment" && (
+          {page !== "welcome" && page !== "payment" && !analyzing && (
             <button
               type="button"
               aria-label="Go back"
@@ -484,14 +399,14 @@ export function AstroMapFunnel({
           <a href={ASTRO_MAP_PATH} className={styles.brand}>
             astrorekha<span>✦</span>
           </a>
-          {offer && (
+          {(offer || page === "promo-code") && email && (
             <span className={styles.account}>
               <Mail size={14} />
               {email}
             </span>
           )}
         </div>
-        {page === "quiz" && !analyzing && (
+        {page === "quiz" && !analyzing && step.id !== "planetInsight" && (
           <div
             className={styles.progress}
             role="progressbar"
@@ -610,9 +525,19 @@ export function AstroMapFunnel({
       {page === "quiz" && hydrated && !analyzing && (
         <main
           key={step.id}
-          className={`${styles.quiz} ${step.kind === "info" ? styles.infoQuiz : ""} ${styles.enter}`}
+          className={step.id === "planetInsight" ? styles.enter : `${styles.quiz} ${step.id === "goals" ? styles.goalsQuiz : ""} ${step.kind === "info" && !step.illustration ? styles.infoQuiz : ""} ${styles.enter}`}
         >
-          {step.kind === "info" ? (
+          {step.id === "planetInsight" ? (
+            <PlanetInsight headingRef={heading} description={step.subtitle!} onContinue={() => void next()} />
+          ) : step.illustration ? (
+            <AnimatedInsight
+              illustration={step.illustration}
+              headingRef={heading}
+              title={step.title}
+              subtitle={step.subtitle}
+              onContinue={() => void next()}
+            />
+          ) : step.kind === "info" ? (
             <>
               <div className={styles.infoCopy}>
                 <p className={styles.eyebrow}>YOUR WORLD, YOUR POSSIBILITIES</p>
@@ -636,7 +561,10 @@ export function AstroMapFunnel({
               )}
               {step.statement && (
                 <blockquote className={styles.statement}>
-                  “{step.statement}”
+                  <span className={styles.quoteMark} aria-hidden="true">
+                    “
+                  </span>
+                  <p>“{step.statement}”</p>
                 </blockquote>
               )}
               {step.id === "gender" ? (
@@ -648,6 +576,20 @@ export function AstroMapFunnel({
                       aria-pressed={value === option}
                     >
                       <Avatar female={option === "Female"} />
+                      <span>{option}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : step.id === "element" ? (
+                <div className={styles.elementOptions}>
+                  {step.options!.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => void next(option)}
+                      aria-pressed={value === option}
+                    >
+                      <ElementArt element={option} />
                       <span>{option}</span>
                     </button>
                   ))}
@@ -667,20 +609,38 @@ export function AstroMapFunnel({
                     ))}
                   </div>
                   <div className={styles.scaleLabels}>
-                    <span>Strongly disagree</span>
-                    <span>Strongly agree</span>
+                    <span>
+                      Strongly
+                      <br />
+                      disagree
+                    </span>
+                    <span>
+                      Strongly
+                      <br />
+                      agree
+                    </span>
                   </div>
                 </>
               ) : step.options ? (
-                <div className={styles.options}>
+                <div
+                  className={`${styles.options} ${step.id === "goals" ? styles.goalOptions : ""}`}
+                >
                   {step.options.map((option, i) => {
                     const selected = Array.isArray(value)
                       ? value.includes(option)
                       : value === option;
+                    const goalIcon =
+                      step.id === "goals" ? goalIcons[i] : undefined;
                     return (
                       <button
                         key={option}
                         aria-pressed={selected}
+                        disabled={
+                          step.kind === "multi" &&
+                          Array.isArray(value) &&
+                          value.length >= 3 &&
+                          !selected
+                        }
                         onClick={() => {
                           if (step.kind === "multi") {
                             const current = Array.isArray(value) ? value : [];
@@ -694,9 +654,18 @@ export function AstroMapFunnel({
                           } else void next(option);
                         }}
                       >
-                        <span className={styles.optionIcon}>
-                          {icons[i % icons.length]}
-                        </span>
+                        {goalIcon ? (
+                          <goalIcon.Icon
+                            size={23}
+                            color={goalIcon.color}
+                            aria-hidden="true"
+                            className={styles.goalIcon}
+                          />
+                        ) : (
+                          <span className={styles.optionIcon}>
+                            {icons[i % icons.length]}
+                          </span>
+                        )}
                         <span>{option}</span>
                         {step.kind === "multi" ? (
                           <span
@@ -713,25 +682,14 @@ export function AstroMapFunnel({
                 </div>
               ) : step.kind === "date" ? (
                 <>
-                  <div className={styles.zodiac}>
-                    <span>♑</span>
-                    <strong>✧</strong>
-                    <span>♓</span>
-                  </div>
+                  <ZodiacPreview birthDate={String(value || "")} />
                   <label className={styles.fieldLabel} htmlFor="birth-date">
                     Birth date
                   </label>
-                  <input
-                    id="birth-date"
-                    type="date"
-                    min="1900-01-01"
-                    max={maximumBirth.toISOString().slice(0, 10)}
+                  <BirthDateInput
                     value={String(value || "")}
-                    onChange={(e) => update(e.target.value)}
+                    onChange={update}
                   />
-                  <p className={styles.hint}>
-                    You must be at least 18 to order.
-                  </p>
                 </>
               ) : step.kind === "place" ? (
                 <>
@@ -741,50 +699,7 @@ export function AstroMapFunnel({
                     Your birth details are used to prepare your report.
                   </p>
                 </>
-              ) : step.kind === "time" ? (
-                <>
-                  <label className={styles.fieldLabel} htmlFor="birth-time">
-                    Local birth time
-                  </label>
-                  <input
-                    id="birth-time"
-                    type="time"
-                    disabled={value === "unknown"}
-                    value={value === "unknown" ? "" : String(value || "")}
-                    onChange={(e) => update(e.target.value)}
-                  />
-                  <label className={styles.consent}>
-                    <input
-                      type="checkbox"
-                      checked={value === "unknown"}
-                      onChange={(e) =>
-                        update(e.target.checked ? "unknown" : "")
-                      }
-                    />
-                    I don’t know my birth time
-                  </label>
-                  {value === "unknown" && (
-                    <p className={styles.hint}>
-                      We’ll explain the limits of an approximate-time map in
-                      your report. Exact lines depend on birth time.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <label className={styles.srOnly} htmlFor="first-name">
-                    First name
-                  </label>
-                  <input
-                    id="first-name"
-                    autoComplete="given-name"
-                    placeholder="Your first name"
-                    maxLength={80}
-                    value={String(value || "")}
-                    onChange={(e) => update(e.target.value)}
-                  />
-                </>
-              )}
+              ) : null}
               {(!step.options || step.kind === "multi") && (
                 <button
                   className={styles.primary}
@@ -804,111 +719,28 @@ export function AstroMapFunnel({
         </main>
       )}
       {page === "quiz" && analyzing && (
-        <main className={`${styles.analysis} ${styles.enter}`}>
-          <h1 ref={heading} tabIndex={-1}>
-            Preparing your cosmic location guide…
-          </h1>
-          {[
-            "Organizing Your Birth Details",
-            "Exploring Your Location Preferences",
-            "Preparing Your Personal Guide",
-          ].map((label, i) => (
-            <div className={styles.analysisRow} key={label}>
-              <div>
-                <span>{label}</span>
-                <span>
-                  {Math.max(0, Math.min(100, (analysis - i * 33) * 3))}%
-                </span>
-              </div>
-              <div className={styles.analysisBar}>
-                <span
-                  style={{
-                    width: `${Math.max(0, Math.min(100, (analysis - i * 33) * 3))}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-          <p className={styles.hint}>
-            Your personalized report is generated automatically after purchase.
-          </p>
-          {((analysis >= 23 && analysisChoice === 0) ||
-            (analysis >= 50 && analysisChoice === 1)) && (
-            <div className={styles.modalBackdrop}>
-              <section
-                className={styles.modal}
-                role="dialog"
-                aria-modal="true"
-                aria-label="Your perspective"
-              >
-                <h2>
-                  {analysisChoice === 0
-                    ? "Do you believe the universe guides you to the right places?"
-                    : "Have you ever felt a location was “meant for you”?"}
-                </h2>
-                <div>
-                  {["No", "Yes"].map((v) => (
-                    <button
-                      key={v}
-                      className={
-                        v === "Yes" ? styles.primary : styles.secondary
-                      }
-                      onClick={() => {
-                        setAnswers((a) => ({
-                          ...a,
-                          [`reflection${analysisChoice}`]: v,
-                        }));
-                        setAnalysisChoice((n) => n + 1);
-                      }}
-                    >
-                      {v}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </div>
-          )}
-          {analysis === 100 && analysisChoice >= 2 && (
-            <div className={styles.modalBackdrop}>
-              <section
-                className={styles.modal}
-                role="dialog"
-                aria-modal="true"
-                aria-label="Your guide"
-              >
-                <Compass size={38} />
-                <p className={styles.eyebrow}>A NEW PERSPECTIVE</p>
-                <h2>Your next chapter starts with possibility</h2>
-                <p>
-                  Explore the places that could support your goals,
-                  relationships, and sense of home.
-                </p>
-                <button
-                  className={styles.primary}
-                  disabled={saving}
-                  onClick={() => void finishAnalysis()}
-                >
-                  {saving ? "Saving…" : "Continue"}
-                </button>
-                {error && (
-                  <p role="alert" className={styles.error}>
-                    {error}
-                  </p>
-                )}
-              </section>
-            </div>
-          )}
-        </main>
+        <GuidePreparation
+          onReflection={(key, value) => setAnswers((current) => ({ ...current, [key]: value }))}
+          onComplete={() => void finishAnalysis()}
+          saving={saving}
+          error={error}
+        />
       )}
       {page === "email" && hydrated && (
         <main className={`${styles.emailPage} ${styles.enter}`}>
           <div className={styles.emailPanel}>
             <section>
               <h1 ref={heading} tabIndex={-1}>
-                Your Cosmic Map journey is ready!
+                Your Cosmic Journey is ready!
               </h1>
               <div className={styles.mapPreview}>
-                <Globe locked />
+                <Image
+                  src="/astro-map/map-preview.svg"
+                  alt="Blurred illustrative map with planetary lines"
+                  width={800}
+                  height={500}
+                  unoptimized
+                />
               </div>
             </section>
             <form onSubmit={submitEmail}>
@@ -974,13 +806,12 @@ export function AstroMapFunnel({
           </div>
         </main>
       )}
+      {page === "promo-code" && hydrated && (
+        <PromoPage headingRef={heading} onContinue={() => go("offer")} />
+      )}
       {offer && hydrated && (
         <>
-          <div className={styles.offerBanner}>
-            <Gift size={17} />
-            Your personalized Astro Map · {money(ASTRO_MAP_PRICE)} · One-time
-            purchase
-          </div>
+          <OfferCountdown />
           <main className={styles.offer}>
             <section className={styles.hero}>
               <div className={styles.heroCopy}>
@@ -1006,24 +837,13 @@ export function AstroMapFunnel({
                   Show Me Where I Belong
                 </a>
               </div>
-              <Globe locked />
+              <Globe locked fixedLabels />
             </section>
+            <JourneyStrip />
             <section className={styles.planetSection}>
               <h2>Discover Your Planetary Lines</h2>
               <p>These are the key energies that shape your ideal locations</p>
-              <div className={styles.planetTrack}>
-                {planets.map((p) => (
-                  <article key={p.id} className={styles.planetCard}>
-                    <Planet kind={p.id} />
-                    <span className={styles.lockBadge}>
-                      <LockKeyhole size={16} />
-                    </span>
-                    <h3>{p.name.toUpperCase()} LINE</h3>
-                    <p className={styles.planetTags}>{p.tags}</p>
-                    <p>{p.text}</p>
-                  </article>
-                ))}
-              </div>
+              <PlanetCards />
             </section>
             <section id="checkout" className={styles.checkoutSection}>
               <h2>Find the places that speak to you</h2>
@@ -1066,148 +886,118 @@ export function AstroMapFunnel({
                       </div>
                     </div>
                   ))}
-                  <p className={styles.hint}>
-                    If your birth time is unknown, your report will clearly
-                    explain the limits of approximate-time location insights.
-                  </p>
                 </section>
                 <section
                   className={styles.paymentPanel}
                   aria-label="Astro Map checkout"
                 >
-                  <div className={styles.checkoutBenefits}>
-                    <p>
-                      <Check />
-                      Personalized Astro Map PDF
-                    </p>
-                    <p>
-                      <Check />
-                      Planetary line explanations
-                    </p>
-                    <p>
-                      <Check />
-                      Location insights for your goals
-                    </p>
-                  </div>
-                  <div className={styles.softBanner}>
-                    <Gift size={21} />
-                    <div>
-                      <strong>Your complete Astro Map report</strong>
-                      <span>One payment. Yours to keep.</span>
-                    </div>
-                  </div>
-                  <p className={styles.eyebrow}>YOUR SUMMARY</p>
-                  <div className={styles.summaryLine}>
-                    <span>Astrocartography report</span>
-                    <strong>{money(ASTRO_MAP_PRICE)}</strong>
-                  </div>
-                  <div className={styles.summaryLine}>
-                    <span>Email delivery</span>
-                    <span>Included</span>
-                  </div>
-                  <div className={styles.total}>
-                    <span>Due today (USD)</span>
-                    <strong>{money(ASTRO_MAP_PRICE)}</strong>
-                  </div>
-                  <p className={styles.hint}>
-                    One-time payment · No subscription
-                  </p>
-                  <div className={styles.emailSummary}>
-                    <Mail size={15} />
-                    <span>{email}</span>
-                    <button
-                      className={styles.textButton}
-                      onClick={() => go("email")}
-                    >
-                      Edit
-                    </button>
-                  </div>
-                  <StripeFields onChange={paymentChange} />
-                  <label className={styles.consent}>
-                    <input
-                      type="checkbox"
-                      checked={consent}
-                      onChange={(e) => setConsent(e.target.checked)}
-                    />
-                    <span>
-                      I agree to the{" "}
-                      <a
-                        href="/Terms/terms-of-service.html"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Terms
-                      </a>{" "}
-                      and{" "}
-                      <a
-                        href="/Terms/money-back-policy.html"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Refund Policy
-                      </a>
-                      .
-                    </span>
-                  </label>
+                  <CheckoutSummary />
                   <button
-                    className={styles.primary}
-                    disabled={!payment?.ready || saving || !consent || !live}
-                    onClick={() => void pay()}
+                    type="button"
+                    className={styles.cardPaymentButton}
+                    aria-expanded={cardPaymentOpen}
+                    aria-controls="astro-map-card-payment"
+                    onClick={() => setCardPaymentOpen((open) => !open)}
                   >
-                    {saving
-                      ? "Processing securely…"
-                      : `Get My Astro Map — ${money(ASTRO_MAP_PRICE)}`}
+                    <CreditCard size={23} /> Credit or debit card
                   </button>
-                  {!live && (
-                    <p className={styles.hint}>
-                      Preview checkout. Payments are available on the live
-                      website after release.
-                    </p>
+                  {cardPaymentOpen && (
+                    <div id="astro-map-card-payment">
+                      <div className={styles.emailSummary}>
+                        <Mail size={15} />
+                        <span>{email}</span>
+                        <button
+                          className={styles.textButton}
+                          onClick={() => go("email")}
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <StripeFields onChange={paymentChange} />
+                      <label className={styles.consent}>
+                        <input
+                          type="checkbox"
+                          checked={consent}
+                          onChange={(e) => setConsent(e.target.checked)}
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <a
+                            href="/Terms/terms-of-service.html"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Terms
+                          </a>{" "}
+                          and{" "}
+                          <a
+                            href="/Terms/money-back-policy.html"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Refund Policy
+                          </a>
+                          .
+                        </span>
+                      </label>
+                      <button
+                        className={styles.primary}
+                        disabled={!payment?.ready || saving || !consent || !live}
+                        onClick={() => void pay()}
+                      >
+                        {saving
+                          ? "Processing securely…"
+                          : `Get My Astro Map — ${money(ASTRO_MAP_PRICE)}`}
+                      </button>
+                      {!live && (
+                        <p className={styles.hint}>
+                          Preview checkout. Payments are available on the live
+                          website after release.
+                        </p>
+                      )}
+                      {error && (
+                        <p role="alert" className={styles.error}>
+                          {error}
+                        </p>
+                      )}
+                      <p className={styles.secure}>
+                        <LockKeyhole size={14} />
+                        Secure payment powered by Stripe
+                      </p>
+                    </div>
                   )}
-                  {error && (
-                    <p role="alert" className={styles.error}>
-                      {error}
-                    </p>
-                  )}
-                  <p className={styles.secure}>
-                    <LockKeyhole size={14} />
-                    Secure payment powered by Stripe
-                  </p>
                 </section>
               </div>
             </section>
+            <WhyAstroRekha />
             <section className={styles.faq}>
               <h2>Frequently Asked Questions</h2>
               {[
                 [
                   "How soon can I expect to receive my map and reading?",
-                  "Your personalized report arrives by email within 24 hours of payment. It is generated and emailed automatically after payment.",
+                  "Your map and reading arrive within 24 hours. Every planetary line is calculated from your exact birth details.",
                 ],
                 [
                   "What does my map include?",
-                  "Your report includes your astrocartography map, explanations of planetary lines, and location insights for love, career, home, and personal growth.",
+                  "Your map includes a detailed visualization of your planetary lines across the world, created based on your exact birth details and designed to show the locations most aligned with your goals. Along with the map, you'll receive location insights about where you'll thrive in love, career, and life purpose, providing deeper guidance into your ideal destinations.",
                 ],
                 [
                   "Will I need to move to benefit from my map?",
-                  "No. Use the report for reflection, travel ideas, or exploring future possibilities at your own pace.",
+                  "Many users have found incredible value in understanding their power locations without relocating immediately. While the map is based on your birth chart and planetary alignment, it's also a guide to help you make informed decisions about travel, relocation, and life planning. It opens your mind to new possibilities!",
                 ],
                 [
-                  "What if I don’t know my birth time?",
-                  "Choose “I don’t know my birth time” in the quiz. Your report will explain what can be explored and which location details remain uncertain without an exact time.",
+                  "What can I expect from the service?",
+                  "Our service provides a personalized experience where you'll receive a detailed astrocartography map created using your exact birth details. Along with the map, you'll get location insights offering meaningful guidance about where you'll thrive and what makes each place special.",
                 ],
                 [
                   "Is this a subscription?",
-                  "No. Your $37 payment is a one-time purchase of your personalized Astro Map PDF report.",
-                ],
-                [
-                  "How can I get help with my order?",
-                  "Email team@astrorekha.com with your order reference. We’ll help with payment questions or report delivery.",
+                  `No. Your ${money(ASTRO_MAP_PRICE)} payment is a one-time purchase of your personalized Astro Map PDF report. There are no recurring charges, subscription fees, or renewals. Once your report arrives by email, you can download it and keep it to revisit whenever you like. You don't need to renew or cancel anything.`,
                 ],
               ].map(([q, a], i) => (
                 <details key={q} open={i === 0}>
                   <summary>
                     {q}
-                    <span>+</span>
+                    <ChevronDown className={styles.faqChevron} aria-hidden="true" />
                   </summary>
                   <p>{a}</p>
                 </details>

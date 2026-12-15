@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { database } from "./server";
 import { getOrder } from "./payments";
-import { ASTRO_MAP_BUCKET, completeAnswers } from "./catalog";
+import { ASTRO_MAP_BUCKET, completeAnswers, reportBirthTime } from "./catalog";
 import { buildMapReport, type MapReport } from "./report";
 import { renderMapReport } from "./report-pdf";
 import type { AstrocartographyBirthData } from "../astrocartography-report";
@@ -55,13 +55,7 @@ export async function runReportGeneration() {
       const [year, month, day] = String(order.answers.birthDate)
         .split("-")
         .map(Number);
-      const [hour, minute] = (
-        order.answers.birthTime === "unknown"
-          ? "12:00"
-          : String(order.answers.birthTime)
-      )
-        .split(":")
-        .map(Number);
+      const { hour, minute } = reportBirthTime(order.answers);
       const response = await fetch(`${engine.replace(/\/$/, "")}/calculate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

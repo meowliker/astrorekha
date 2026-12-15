@@ -5,7 +5,7 @@ import {
   type AstrocartographyLine,
   type AstrocartographyReportData,
 } from "../astrocartography-report";
-import type { Answers } from "./catalog";
+import { reportBirthTime, type Answers } from "./catalog";
 export const MAP_PLANETS = [
   "Sun",
   "Moon",
@@ -145,7 +145,7 @@ export function buildMapReport(
   parsed.featuredLines = ids.map(
     (id) => parsed.lines.find((l) => l.id === id)!,
   );
-  const approximate = answers.birthTime === "unknown";
+  const { approximate } = reportBirthTime(answers);
   parsed.cityHighlights = approximate
     ? []
     : CITIES.map(([city, country, latitude, longitude]) => {

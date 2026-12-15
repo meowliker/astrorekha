@@ -486,6 +486,10 @@
 .introSun {
   opacity: 0.55;
 }
+.introSun > span:last-child {
+  filter: blur(6px);
+  user-select: none;
+}
 .introContinue {
   margin-top: 24px;
 }
@@ -605,8 +609,8 @@
   background: #111018;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  min-height: 68px;
-  padding: 16px 18px;
+  min-height: 54px;
+  padding: 10px 18px;
   line-height: 1.4;
   transition:
     border 0.2s,
@@ -649,6 +653,37 @@
   border-color: var(--blue);
   color: #fff;
 }
+.elementOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.elementOptions > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  aspect-ratio: 1;
+  padding: 20px 12px;
+  border: 1px solid #ffffff1f;
+  border-radius: 18px;
+  background: #111018;
+  font-size: 20px;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.elementOptions > button:hover,
+.elementOptions > button[aria-pressed="true"] {
+  background: #2b1420;
+  border-color: #fb7185;
+}
+.elementOptions svg {
+  width: 48%;
+  max-width: 100px;
+  height: auto;
+}
 .genderOptions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -679,10 +714,23 @@
   margin-bottom: 10px;
 }
 .statement {
-  font-size: 26px;
-  text-align: center;
+  font-size: 22px;
+  text-align: left;
   line-height: 1.45;
-  margin: 36px 0 45px;
+  margin: 28px 0 24px;
+  padding: 20px 24px 24px;
+  border: 1px solid #ffffff1f;
+  border-left: 4px solid var(--purple);
+  border-radius: 18px;
+  background: #111018;
+}
+.quoteMark {
+  display: block;
+  color: #a78bfa;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 10px;
 }
 .scale {
   display: grid;
@@ -690,7 +738,7 @@
   gap: 10px;
 }
 .scale button {
-  height: 66px;
+  height: 56px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #111018;
   border-radius: 12px;
@@ -703,11 +751,17 @@
   border-color: #a78bfa;
 }
 .scaleLabels {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  text-align: center;
   font-size: 13px;
   color: #a1a1aa;
-  margin-top: 16px;
+  line-height: 1.35;
+  margin-top: 10px;
+}
+.scaleLabels > span:last-child {
+  grid-column: 5;
 }
 .infoQuiz {
   max-width: 1232px;
@@ -776,14 +830,42 @@
 .placeField {
   position: relative;
 }
+.placeControl {
+  position: relative;
+}
+.placeControl input:not([type="checkbox"]) {
+  padding-right: 52px;
+  border-radius: 30px;
+  text-overflow: ellipsis;
+}
+.placeToggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+}
+.placeToggle svg {
+  transition: transform 0.15s ease;
+}
 .suggestions {
   list-style: none;
-  margin: 6px 0 0;
-  padding: 6px;
+  margin: 8px 0 0;
+  padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
   background: #111018;
-  box-shadow: 0 5px 18px #00000012;
+  box-shadow: 0 12px 32px #00000055;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: absolute;
   top: 100%;
   left: 0;
@@ -797,10 +879,24 @@
   width: 100%;
   text-align: left;
   background: transparent;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
 }
-.suggestions button:hover {
+.suggestions button:hover,
+.suggestions button[aria-selected="true"] {
   background: #1a1625;
+}
+.placeName {
+  font-weight: 500;
+}
+.placeDetail {
+  color: var(--muted);
+}
+.placeMessage {
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 14px;
 }
 .consent {
   display: flex;
@@ -937,25 +1033,20 @@
   margin-top: 0;
 }
 .mapPreview {
-  max-height: 280px;
+  width: 100%;
+  aspect-ratio: 8 / 5;
   overflow: hidden;
-  margin-top: 20px;
+  margin-top: 30px;
+  border-radius: 10px;
+  background: #302e49;
 }
-.mapPreview .globe {
-  max-width: 300px;
-  filter: blur(2px);
-  transform: scale(0.93);
-}
-.mapPreview .mapLabel {
-  font-size: 11px;
-  padding: 6px;
-  gap: 6px;
-}
-.mapPreview .mapLabel i {
-  width: 28px;
-  height: 28px;
-  font-size: 18px;
-  margin: -3px;
+.mapPreview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(5px);
+  transform: scale(1.04);
 }
 .offerBanner {
   height: 50px;
@@ -1028,32 +1119,57 @@
   margin-top: 12px;
   color: #a1a1aa;
 }
+.planetViewport {
+  overflow: hidden;
+  touch-action: pan-y;
+  padding: 30px 0 15px;
+}
 .planetTrack {
   display: flex;
   gap: 16px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  padding: 30px 0 15px;
-  scrollbar-width: thin;
+  transition: transform 1100ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: transform;
+}
+.planetControls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.planetControls button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #ffffff24;
+  border-radius: 50%;
+  background: #17131e;
+  color: #bcb4d0;
 }
 .planetCard {
   min-width: 270px;
-  width: 270px;
+  width: calc((100% - 48px) / 4);
   flex-shrink: 0;
   background: #111018;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 20px;
-  padding: 18px 20px 26px;
+  padding: 0 0 26px;
+  overflow: hidden;
   position: relative;
-  scroll-snap-align: start;
+  container-type: inline-size;
 }
-.planetCard .planet {
-  width: 190px;
-  margin: 0 auto 30px;
+.planetCardArt {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1056 / 520;
+}
+.planetCardArt img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .lockBadge {
   position: absolute;
-  top: 190px;
+  bottom: -25px;
   left: calc(50% - 25px);
   display: grid;
   place-items: center;
@@ -1067,17 +1183,22 @@
 }
 .planetCard h3 {
   font-size: 18px;
-  margin-bottom: 7px;
+  margin: 38px 16px 8px;
+  font-weight: 700;
 }
 .planetCard p {
-  font-size: 15px;
+  font-size: 12.5px;
+  padding: 0 18px;
   color: #a1a1aa;
   line-height: 1.5;
 }
 .planetCard .planetTags {
-  font-size: 11px;
-  letter-spacing: 0.1px;
-  color: #a1a1aa;
+  font-size: clamp(12.5px, 4.8cqw, 16px);
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 0 7px;
+  letter-spacing: -0.3px;
+  color: #bcb4d0;
   margin-bottom: 10px;
 }
 .checkoutSection {
@@ -1199,6 +1320,23 @@
   width: 100%;
   font-size: 16px;
 }
+.paymentPanel > div > .primary {
+  width: 100%;
+  font-size: 16px;
+}
+.cardPaymentButton {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #e11d48;
+  color: white;
+}
+.cardPaymentButton:hover { background: #be123c; }
 .emailSummary {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   margin-top: 20px;
@@ -1239,6 +1377,7 @@
 }
 .faq summary {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 20px;
   cursor: pointer;
@@ -1249,12 +1388,18 @@
 .faq summary::-webkit-details-marker {
   display: none;
 }
-.faq summary span {
-  font-size: 23px;
-  font-weight: 400;
+.faqChevron {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: #a78bfa;
+  transition: transform 180ms ease;
 }
-.faq details[open] summary span {
-  transform: rotate(45deg);
+.faq details[open] .faqChevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .faqChevron { transition: none; }
 }
 .faq details p {
   margin-top: 16px;
@@ -1564,8 +1709,8 @@
     gap: 10px;
   }
   .options > button {
-    min-height: 64px;
-    padding: 14px 16px;
+    min-height: 52px;
+    padding: 10px 16px;
     font-size: 16px;
   }
   .optionIcon {
@@ -1583,19 +1728,21 @@
     width: 128px;
   }
   .statement {
-    font-size: 23px;
+    font-size: 20px;
     line-height: 1.5;
-    margin: 35px 0;
+    margin: 26px 0 22px;
+    padding: 18px 20px 22px;
   }
   .scale {
     gap: 8px;
   }
   .scale button {
-    height: 59px;
+    height: 54px;
     font-size: 23px;
   }
   .scaleLabels {
     font-size: 12px;
+    gap: 8px;
   }
   .infoQuiz {
     width: 100%;
@@ -1655,11 +1802,7 @@
   }
   .mapPreview {
     max-height: 190px;
-    margin-top: 0;
-  }
-  .mapPreview .globe {
-    max-width: 245px;
-    margin-top: -8px;
+    margin-top: 24px;
   }
   .emailPanel .hint {
     font-size: 12px;
@@ -1763,21 +1906,17 @@
   }
   .planetTrack {
     gap: 12px;
+  }
+  .planetViewport {
     padding: 24px 0 12px;
   }
   .planetCard {
-    min-width: 245px;
-    width: 245px;
-    padding: 18px;
-  }
-  .planetCard .planet {
-    width: 175px;
-  }
-  .lockBadge {
-    top: 175px;
+    min-width: 300px;
+    width: 300px;
+    padding: 0 0 24px;
   }
   .planetCard h3 {
-    font-size: 16px;
+    font-size: 18px;
   }
   .checkoutSection {
     padding: 35px 0 25px;
@@ -1897,6 +2036,84 @@
   inset: 0;
   pointer-events: none;
 }
+.fixedGlobe {
+  container-type: inline-size;
+}
+.fixedGlobeLabels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fixedGlobePill {
+  position: absolute;
+  top: 22%;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  height: 10cqw;
+  border: 1px solid #ffffff30;
+  border-radius: 999px;
+  background: #19141ff5;
+  box-shadow: 0 10px 28px #0005;
+  padding: 0 1cqw 0 2.4cqw;
+  color: #f5f3ff;
+  white-space: nowrap;
+  font-size: 3.2cqw;
+}
+.fixedGlobePill strong {
+  font-weight: 650;
+}
+.fixedGlobePill:nth-child(even) {
+  left: auto;
+  right: 0;
+  flex-direction: row-reverse;
+  padding: 0 2.4cqw 0 1cqw;
+}
+.fixedGlobePill:nth-child(n + 3) {
+  top: auto;
+  bottom: 22%;
+}
+.fixedGlobeLock {
+  display: grid;
+  place-items: center;
+  padding-right: 2cqw;
+  border-right: 1px solid #ffffff24;
+  color: #ad92ed;
+  height: 5cqw;
+}
+.fixedGlobeLock svg {
+  width: 2.8cqw;
+  height: 2.8cqw;
+}
+.fixedGlobePill:nth-child(even) .fixedGlobeLock {
+  padding-right: 0;
+  padding-left: 2cqw;
+  border-right: 0;
+  border-left: 1px solid #ffffff24;
+}
+.fixedGlobeBadge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 11.5cqw;
+  width: 11.5cqw;
+  height: 11.5cqw;
+  border-radius: 50%;
+  border: 0.65cqw solid #f5f3ff;
+  background: var(--goal-color);
+  color: white;
+  margin-right: -1.8cqw;
+  box-shadow: 0 4px 12px #0003;
+}
+.fixedGlobeBadge svg {
+  width: 4.8cqw;
+  height: 4.8cqw;
+  stroke-width: 2.5;
+}
+.fixedGlobePill:nth-child(even) .fixedGlobeBadge {
+  margin-right: 0;
+  margin-left: -1.8cqw;
+}
 .geoAnchor {
   position: absolute;
   left: 0;
@@ -1962,4 +2179,68 @@
   .geoAnchor {
     transition: none;
   }
+}
+
+/* The location priorities use a wider, two-column selection layout. */
+.quiz.goalsQuiz {
+  width: min(100% - 40px, 700px);
+  max-width: 700px;
+}
+.goalsQuiz h1 {
+  max-width: 430px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.goalOptions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.goalOptions > button {
+  min-height: 58px;
+  padding: 14px 16px;
+  gap: 14px;
+  border-radius: 14px;
+  font-size: 18px;
+}
+.goalOptions > button:hover {
+  transform: none;
+}
+.goalOptions > button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #fb7185;
+}
+.goalIcon {
+  flex-shrink: 0;
+}
+.goalOptions .checkbox {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.goalOptions .checked {
+  background: #e81248;
+  border-color: #e81248;
+}
+.goalsQuiz .primary {
+  max-width: 420px;
+  margin: 20px auto 0;
+}
+@media (max-width: 700px) {
+  .quiz.goalsQuiz {
+    max-width: 420px;
+  }
+  .goalOptions {
+    grid-template-columns: 1fr;
+  }
+  .goalOptions > button {
+    font-size: 16px;
+    min-height: 54px;
+  }
+}
+
+.goalOptions > button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background: #111018;
+  border-color: #ffffff1f;
+  transform: none;
 }

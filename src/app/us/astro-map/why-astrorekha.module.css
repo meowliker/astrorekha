@@ -1,0 +1,36 @@
+.section { padding: 76px 0 48px; }
+.section h2 { text-align: center; margin: 0 0 44px; }
+.section h2 span { color: #a78bfa; }
+.carousel { position: relative; padding: 0 54px; }
+.track { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 22px; }
+.track::-webkit-scrollbar { display: none; }
+.track:focus-visible { outline: 2px solid #a78bfa; outline-offset: 6px; }
+.card { flex: 0 0 calc((100% - 48px) / 3); min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 28px 24px; border: 1px solid #302d38; border-radius: 22px; background: #111018; scroll-snap-align: start; }
+.stars { display: flex; gap: 4px; margin-bottom: 24px; }
+.stars span { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 3px; background: #00a878; color: white; }
+.stars svg { width: 17px; height: 17px; }
+.card h3 { margin: 0 0 16px; color: #f5f3ff; font-size: 20px; font-weight: 650; line-height: 1.35; }
+.card p { margin: 0 0 28px; color: #b9b4c8; font-size: 16px; line-height: 1.75; }
+.card strong { margin-top: auto; color: #e4dff0; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.previous, .next { position: absolute; top: calc(50% - 22px); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #37323f; border-radius: 50%; background: #111018; color: #ede9f6; cursor: pointer; transition: background 160ms, border-color 160ms; }
+.previous { left: 0; }
+.next { right: 0; }
+.previous:hover:not(:disabled), .next:hover:not(:disabled) { background: #241a36; border-color: #a78bfa; }
+.previous:focus-visible, .next:focus-visible { outline: 2px solid #a78bfa; outline-offset: 4px; }
+.previous:disabled, .next:disabled { opacity: .35; cursor: default; }
+.previous svg, .next svg { width: 21px; height: 21px; }
+@media (max-width: 1000px) {
+  .card { flex-basis: calc((100% - 24px) / 2); }
+}
+@media (max-width: 600px) {
+  .section { padding: 48px 0 28px; }
+  .section h2 { margin-bottom: 28px; }
+  .carousel { padding: 0 0 62px; }
+  .card { flex-basis: 100%; padding: 26px; }
+  .previous, .next { top: auto; bottom: 0; }
+  .previous { left: calc(50% - 52px); }
+  .next { right: calc(50% - 52px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .previous, .next { transition: none; }
+}

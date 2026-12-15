@@ -1,0 +1,86 @@
+.preview {
+  margin: 32px 0 28px;
+  text-align: center;
+}
+.signs {
+  display: grid;
+  grid-template-columns: 1fr 1.8fr 1fr;
+  align-items: center;
+  gap: 8px;
+  animation: reveal 0.25s ease-out;
+}
+.art {
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+}
+.illustration {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* Tint the reference vector artwork toward AstroRekha's warm purple palette. */
+  filter: hue-rotate(18deg) saturate(0.8) brightness(1.12);
+}
+.current strong {
+  display: block;
+  margin-top: 14px;
+  font-size: 21px;
+  line-height: 1.4;
+}
+.neighbor {
+  align-self: center;
+  padding-top: 18px;
+  color: #aaa2b5;
+  opacity: 0.5;
+  font-size: 14px;
+}
+.neighbor .art {
+  width: 58px;
+  height: 68px;
+}
+.neighbor > span:last-child {
+  display: block;
+}
+.empty {
+  display: grid;
+  place-content: center;
+  min-height: 205px;
+  color: #a78bfa;
+}
+.empty > span {
+  font-size: 46px;
+}
+.empty p {
+  margin: 18px 0 0;
+  color: #a1a1aa;
+  font-size: 14px;
+}
+@keyframes reveal {
+  from {
+    opacity: 0.4;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 380px) {
+  .art {
+    width: 115px;
+    height: 125px;
+  }
+  .current strong {
+    font-size: 19px;
+  }
+  .neighbor {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signs {
+    animation: none;
+  }
+}

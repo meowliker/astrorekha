@@ -18,15 +18,16 @@ import {
   digest,
   json,
   limitedJson,
-  readSession,
+  startSession,
   sameOrigin,
   validEmail,
 } from "@/lib/astro-map/server";
+import { recordMapEvent, scheduleMapTracking } from "@/lib/astro-map/tracking-server";
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   try {
     const body = await limitedJson(request),
-      session = await readSession(request);
+      { session } = await startSession(request);
     if (
       !session ||
       !completeAnswers(session.answers) ||
@@ -64,7 +65,7 @@ export async function POST(request: NextRequest) {
       session_id: session.id,
       checkout_key: body.checkoutKey,
       checkout_fingerprint: fingerprint,
-      customer_name: session.answers.name,
+      customer_name: session.answers.name || "Astro Map customer",
       customer_email: session.customer_email,
       answers: session.answers,
       attribution: session.attribution,
@@ -95,22 +96,19 @@ export async function POST(request: NextRequest) {
     } else if (result.error) throw new Error("Unable to create order");
     if (!order) throw new Error("Missing order");
     const cookie = receiptCookie(order.id);
-    const response = json(
-      order.payment_status === "paid"
+    const checkout = order.payment_status === "paid"
         ? { checkStatus: true, receiptUrl: receiptPath(order.id) }
         : await createCheckout(
             order,
             new URL(request.headers.get("origin")!).origin,
-          ),
-    );
-    response.cookies.set(cookie);
-    const event = await db
-      .from("us_astro_map_events")
-      .upsert(
-        { session_id: session.id, event: "checkout", step: "" },
-        { onConflict: "session_id,event,step", ignoreDuplicates: true },
-      );
+          );
+    const event = await db.rpc("record_us_astro_map_stage", { p_session: session.id, p_event: "checkout", p_step: "" });
     if (event.error) console.error("[astro-map] Checkout event unavailable");
+    let tracking;
+    try { tracking = await recordMapEvent(session, "checkout", "", "/us/astro-map/checkout"); scheduleMapTracking(); }
+    catch { console.warn("[astro-map] Checkout tracking could not be recorded"); }
+    const response = json({ ...checkout, tracking });
+    response.cookies.set(cookie);
     return response;
   } catch {
     return json(

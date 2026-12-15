@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
+import { BriefcaseBusiness, Compass, Heart, Leaf, LockKeyhole } from "lucide-react";
 import styles from "./astro-map.module.css";
 const places = [
   {
@@ -40,12 +41,27 @@ const places = [
     color: "#fb4972",
   },
 ];
+const fixedGoals = [
+  { goal: "Inner Peace", color: "#10b981", Icon: Leaf },
+  { goal: "Love", color: "#e0447e", Icon: Heart },
+  { goal: "Life Purpose", color: "#8b6cdb", Icon: Compass },
+  { goal: "Career", color: "#377be0", Icon: BriefcaseBusiness },
+];
+// Repeat the four meridians on the far hemisphere so lines remain visible
+// throughout the rotation. These belong to the Earth; the goal pills do not.
+const fixedLines = Array.from({ length: 8 }, (_, i) => ({
+  lat: 0,
+  lon: i * 45,
+  color: fixedGoals[i % fixedGoals.length].color,
+}));
 export function Globe({
   locked = false,
   showAnnotations = true,
+  fixedLabels = false,
 }: {
   locked?: boolean;
   showAnnotations?: boolean;
+  fixedLabels?: boolean;
 }) {
   const mount = useRef<HTMLDivElement>(null),
     labels = useRef<(HTMLDivElement | null)[]>([]);
@@ -101,7 +117,7 @@ export function Globe({
               Math.cos((lat * Math.PI) / 180) *
               Math.sin((lon * Math.PI) / 180),
           );
-        const arcs = (showAnnotations ? places : []).map((place) => {
+        const arcs = (showAnnotations ? (fixedLabels ? fixedLines : places) : []).map((place) => {
           const points = Array.from({ length: 173 }, (_, i) =>
             geo(86 - i, place.lon),
           );
@@ -164,7 +180,7 @@ ${shader.fragmentShader}`.replace(
               spin.rotation.y -= dt * 0.00014;
             }
             spin.updateWorldMatrix(true, false);
-            const candidates = arcs
+            const candidates = (fixedLabels ? [] : arcs)
               .map((arc, i) => {
                 // Each line stays fixed to the Earth. Rotation and the horizon
                 // reveal/hide it once per turn, without a separate looping timer.
@@ -220,14 +236,16 @@ ${shader.fragmentShader}`.replace(
       cancelAnimationFrame(frame);
       cleanup();
     };
-  }, [showAnnotations]);
+  }, [showAnnotations, fixedLabels]);
   return (
     <div
-      className={styles.globe}
+      className={`${styles.globe} ${fixedLabels ? styles.fixedGlobe : ""}`}
       role="img"
       aria-label={
         showAnnotations
-          ? "Illustrative globe rotating on a tilted axis, with planetary lines and geographically anchored city labels"
+          ? fixedLabels
+            ? "Illustrative rotating Earth and planetary lines, with stationary labels for Inner Peace, Love, Life Purpose, and Career"
+            : "Illustrative globe rotating on a tilted axis, with planetary lines and geographically anchored city labels"
           : "Earth rotating on a tilted axis"
       }
     >
@@ -254,7 +272,22 @@ ${shader.fragmentShader}`.replace(
         className={styles.globeCanvas}
         style={{ opacity: ready ? 1 : 0 }}
       />
-      {showAnnotations && (
+      {showAnnotations && fixedLabels && (
+        <div className={styles.fixedGlobeLabels} aria-hidden="true">
+          {fixedGoals.map(({ goal, color, Icon }) => (
+            <div
+              key={goal}
+              className={styles.fixedGlobePill}
+              style={{ "--goal-color": color } as CSSProperties}
+            >
+              {locked && <span className={styles.fixedGlobeLock}><LockKeyhole /></span>}
+              <strong>{goal}</strong>
+              <span className={styles.fixedGlobeBadge}><Icon /></span>
+            </div>
+          ))}
+        </div>
+      )}
+      {showAnnotations && !fixedLabels && (
         <div
           aria-hidden="true"
           className={styles.geoLabels}

@@ -8,6 +8,7 @@ import {
   type Answers,
 } from "./catalog";
 import { database } from "./server";
+import { scheduleMapTracking } from "./tracking-server";
 export { stripeCheckoutConfig };
 type StripeSession = {
   id: string;
@@ -250,6 +251,7 @@ export async function reconcileOrder(order: MapOrder) {
       .eq("payment_status", "paid");
     if (r.error) throw new Error("Unable to reconcile fees");
   }
+  if (update.payment_status === "paid") scheduleMapTracking();
   return (await getOrder(order.id))!;
 }
 /** Called only after the existing shared webhook has verified its raw-body signature. */

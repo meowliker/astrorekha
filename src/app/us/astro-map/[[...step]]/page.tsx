@@ -22,6 +22,7 @@ export default async function Page({
       "review",
       "quiz",
       "email",
+      "promo-code",
       "offer",
       "checkout",
       "payment",

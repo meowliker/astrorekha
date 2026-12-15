@@ -7,6 +7,7 @@ import {
   type PaymentElement,
 } from "../soulmate/stripe-inline-client";
 import { ASTRO_MAP_PRICE } from "@/lib/astro-map/catalog";
+import { trackMapEvent, emitMapTrackingResult } from "@/lib/astro-map/tracking-client";
 import styles from "./astro-map.module.css";
 export type PayAction = {
   ready: boolean;
@@ -76,6 +77,7 @@ export function StripeFields({
                   elements,
                   email,
                 );
+                trackMapEvent("payment_info");
                 const response = await fetch("/api/us/astro-map/checkout", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
@@ -84,6 +86,7 @@ export function StripeFields({
                 const result = await response.json();
                 if (!response.ok)
                   throw new Error(result.error || "Unable to start payment.");
+                emitMapTrackingResult(result.tracking, "/us/astro-map/checkout");
                 if (
                   typeof result.receiptUrl !== "string" ||
                   !/^\/us\/astro-map\/payment\?order=us_am_[a-f0-9]{20}$/.test(

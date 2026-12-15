@@ -1,6 +1,9 @@
 /** This product never participates in the main or Soulmate product catalogues. */
 export const ASTRO_MAP_FUNNEL = "us_astro_map";
-export const ASTRO_MAP_PRICE = 3700;
+export const ASTRO_MAP_PRICE = 2700;
+export const ASTRO_MAP_ORIGINAL_PRICE = 5200;
+export const ASTRO_MAP_DISCOUNT_PERCENT = 48;
+export const ASTRO_MAP_PROMO_CODE = "ASTRO48";
 export const ASTRO_MAP_DELIVERY_HOURS = 24;
 export const ASTRO_MAP_PATH = "/us/astro-map";
 export const ASTRO_MAP_BUCKET = "us-astro-map-reports-private";
@@ -16,14 +19,23 @@ export const money = (cents: number) =>
     cents / 100,
   );
 export type Answers = Record<string, string | string[]>;
+export type InsightIllustration =
+  | "doorway"
+  | "compass"
+  | "meditation"
+  | "wave"
+  | "landscape"
+  | "city"
+  | "home";
 export type QuizStep = {
   id: string;
   title: string;
   options?: string[];
-  kind?: "scale" | "multi" | "info" | "date" | "time" | "place" | "name";
+  kind?: "scale" | "multi" | "info" | "date" | "place";
   statement?: string;
   subtitle?: string;
   art?: string;
+  illustration?: InsightIllustration;
 };
 export const agreement = [
   "Strongly disagree",
@@ -62,6 +74,7 @@ export const quizSteps: QuizStep[] = [
   },
   {
     id: "feelingInsight",
+    illustration: "doorway",
     title: "You’re sensing something important",
     kind: "info",
     subtitle:
@@ -81,6 +94,7 @@ export const quizSteps: QuizStep[] = [
   },
   {
     id: "goalInsight",
+    illustration: "compass",
     title: "Grow into your fullest self",
     kind: "info",
     subtitle:
@@ -109,6 +123,7 @@ export const quizSteps: QuizStep[] = [
   },
   {
     id: "placeInsight",
+    illustration: "meditation",
     title: "You’re drawn to sacred places",
     kind: "info",
     subtitle:
@@ -171,10 +186,11 @@ export const quizSteps: QuizStep[] = [
   },
   {
     id: "lifestyleInsight",
+    illustration: "wave",
     title: "The ocean calls to your soul",
     kind: "info",
     subtitle:
-      "Your surroundings can help you feel balanced, creative, and at peace. Your map explores the places that resonate with your preferred way of life.",
+      "Water is healing for you. Your Moon and Neptune lines often pass through coastal regions that match your inner rhythm. Near the ocean, you feel balanced, creative, and at peace.",
     art: "neptune",
   },
   {
@@ -251,10 +267,11 @@ export const quizSteps: QuizStep[] = [
   },
   {
     id: "homeInsight",
+    illustration: "home",
     title: "You carry peace within you",
     kind: "info",
     subtitle:
-      "Home is a feeling as well as a place. Your map explores locations where that inner calm could be supported, and where the environment aligns with what matters to you.",
+      "You know that home is a feeling, not just a place. Your map highlights locations where that inner calm is supported, places where the environment aligns with how you already feel inside.",
     art: "moon",
   },
   {
@@ -270,24 +287,11 @@ export const quizSteps: QuizStep[] = [
     subtitle: "This sets the foundation for your map",
   },
   {
-    id: "birthTime",
-    title: "What time were you born?",
-    kind: "time",
-    subtitle:
-      "Your local birth time helps position your planetary lines accurately.",
-  },
-  {
-    id: "name",
-    title: "What should we call you?",
-    kind: "name",
-    subtitle: "Let’s make this journey yours.",
-  },
-  {
     id: "planetInsight",
     title: "Your planetary lines tell a story",
     kind: "info",
     subtitle:
-      "Neptune explores spirituality, intuition, and dreams. Uranus explores change, awakening, and freedom. Your report will explain these energies alongside the other planetary lines in your birth chart.",
+      "When your map is revealed, the Neptune and Uranus lines highlight the energies shaping your path based on what we know about you.",
     art: "neptune",
   },
 ];
@@ -295,62 +299,183 @@ export function personalizedStep(step: QuizStep, answers: Answers): QuizStep {
   const index = (id: string) =>
     quizSteps.find((s) => s.id === id)?.options?.indexOf(String(answers[id])) ??
     -1;
-  const variant: Record<string, string[]> = {
-    feelingInsight: [
-      "Build on the place you call home",
-      "You’re sensing something important",
-      "A new perspective can open new doors",
-      "Your sense of belonging matters",
-    ],
-    goalInsight: [
-      "Grow into your fullest self",
-      "Explore places where connection comes naturally",
-      "Find room for your ambition",
-      "Your next chapter starts with curiosity",
-      "Make space for new possibilities",
-    ],
-    placeInsight: [
-      "You’re drawn to sacred places",
-      "Find a rhythm that energizes you",
-      "Make room for peace",
-      "Connection makes a place meaningful",
-      "Some places speak to your intuition",
-      "Your possibilities can grow with you",
-    ],
-    lifestyleInsight: [
-      "You come alive in the city",
-      "The ocean calls to your soul",
-      "Find perspective in the mountains",
-      "You feel grounded in nature",
-      "Your curiosity is your compass",
-      "A world of culture is calling",
-    ],
-    homeInsight: [
-      "Your roots are part of your story",
-      "Connection makes a home",
-      "You carry peace within you",
-      "There is room to find your place",
-      "Home begins with you",
-    ],
+  // The earlier choice controls both copy fields. Lifestyle also selects
+  // city, landscape, or wave artwork; the other insight illustrations are shared.
+  const contextualCopy: Record<
+    string,
+    {
+      source: string;
+      copy: Pick<QuizStep, "title" | "subtitle" | "illustration">[];
+    }
+  > = {
+    feelingInsight: {
+      source: "currentFeeling",
+      copy: [
+        {
+          title: "You’re in a good place!",
+          subtitle:
+            "It’s wonderful that you feel at home where you are. Your map can highlight other places that may also support happiness for travel, future plans, or simple curiosity.",
+        },
+        {
+          title: "You’re sensing something important",
+          subtitle:
+            "That feeling of “something missing” is your intuition speaking. Your map reveals places where you can feel more complete, energized, and aligned.",
+        },
+        {
+          title: "Change is calling you",
+          subtitle:
+            "Feeling stuck often means you’ve outgrown your surroundings. Your map reveals places where energy returns, inspiration sparks, and life feels lighter again.",
+        },
+        {
+          title: "Not everyone belongs where they’re born",
+          subtitle:
+            "Some people feel “off” their entire lives until they find the place that fits them. Belonging isn’t always given. Sometimes, it’s discovered.",
+        },
+      ],
+    },
+    goalInsight: {
+      source: "insight",
+      copy: [
+        {
+          title: "Grow into your fullest self",
+          subtitle:
+            "You’ll uncover places where growth feels natural and supported — not forced. The right surroundings can shape how you feel, think, and grow.",
+        },
+        {
+          title: "Let your love blossom in the right place",
+          subtitle:
+            "You’ll uncover where connection flows more effortlessly. In supportive places, you attract people who see you clearly and connect with you deeply.",
+        },
+        {
+          title: "Where opportunities find you",
+          subtitle:
+            "You’ll uncover places where progress feels easier and more natural. There, your skills are recognized, opportunities come to you, and your career starts to reflect your true potential.",
+        },
+        {
+          title: "Discover places that energize you",
+          subtitle:
+            "You’ll uncover destinations that affect you differently. Some places naturally inspire you, refresh your spirit, and leave a lasting impression.",
+        },
+        {
+          title: "This journey is still for you",
+          subtitle:
+            "You’ll uncover how different places support you across all areas of life. Often, what you discover feels unexpected — yet deeply relevant.",
+        },
+      ],
+    },
+    placeInsight: {
+      source: "reason",
+      copy: [
+        {
+          title: "You’re drawn to sacred places",
+          subtitle:
+            "You’re naturally moved by beauty because certain landscapes feel deeply aligned with you. These places offer more than scenery — they restore, inspire, and help you feel whole.",
+        },
+        {
+          title: "You thrive on dynamic energy",
+          subtitle:
+            "You’re energized by places with movement and momentum. In the right environments, the pace feels natural, motivating, engaging, and alive.",
+        },
+        {
+          title: "Your soul seeks sanctuary",
+          subtitle:
+            "You’re drawn to places where you can breathe deeply and hear your own thoughts. In the right environments, stress fades and you reconnect with yourself.",
+        },
+        {
+          title: "Connection is your compass",
+          subtitle:
+            "You come alive around the right people. In supportive communities, you feel seen, welcomed, and able to grow into yourself.",
+        },
+        {
+          title: "You’re sensing cosmic alignment",
+          subtitle:
+            "That unexplainable feeling is your energy recognizing certain places. It’s not magic — it’s alignment. Your map helps explain what you’ve been sensing all along.",
+        },
+        {
+          title: "You sense where you can flourish",
+          subtitle:
+            "You have a natural instinct for places where you can thrive. In the right locations, opportunities feel natural, your talents are valued, and success flows with less effort.",
+        },
+      ],
+    },
+    lifestyleInsight: {
+      source: "lifestyle",
+      copy: [
+        {
+          title: "Cities light you up!",
+          subtitle:
+            "Urban environments energize you. Your Mercury and Mars lines often pass through major cities that match your pace and drive. You thrive where things are moving and opportunities emerge.",
+          illustration: "city",
+        },
+        {
+          title: "The ocean calls to your soul",
+          subtitle:
+            "Water is healing for you. Your Moon and Neptune lines often pass through coastal regions that match your inner rhythm. Near the ocean, you feel balanced, creative, and at peace.",
+          illustration: "wave",
+        },
+        {
+          title: "You’re drawn to higher ground",
+          subtitle:
+            "Mountains elevate your spirit. Your Saturn and Uranus lines often cross mountain regions where distance, clarity, and perspective help you see life more clearly and breathe freely.",
+          illustration: "landscape",
+        },
+        {
+          title: "Nature is your sanctuary",
+          subtitle:
+            "You’re grounded by green spaces and open land. In these environments, life slows down, your thoughts become clearer, and living feels natural rather than forced.",
+          illustration: "landscape",
+        },
+        {
+          title: "Your spirit is meant to roam",
+          subtitle:
+            "You’re not meant to stay in one place for long. Following your curiosity, exploring freely, and embracing movement is where you truly thrive.",
+          illustration: "wave",
+        },
+        {
+          title: "Culture feeds your soul",
+          subtitle:
+            "You come alive in diverse, sophisticated environments. Places rich in art, ideas, and global energy give you the stimulation and inspiration you crave.",
+          illustration: "city",
+        },
+      ],
+    },
+    homeInsight: {
+      source: "home",
+      copy: [
+        {
+          title: "Your roots run deep",
+          subtitle:
+            "There’s beauty in honoring where you came from. Your map will also reveal other places that can feel like home, places where that same sense of comfort and belonging can grow, wherever life takes you.",
+        },
+        {
+          title: "Love is your anchor",
+          subtitle:
+            "The people you care about shape what “home” means to you. Your map highlights places where those connections feel supported, where bonds deepen and a shared sense of belonging can grow.",
+        },
+        {
+          title: "You carry peace within you",
+          subtitle:
+            "You know that home is a feeling, not just a place. Your map highlights locations where that inner calm is supported, places where the environment aligns with how you already feel inside.",
+        },
+        {
+          title: "Your search is about to end",
+          subtitle:
+            "Some people are born where they belong — others must discover it. Your map points the way forward, revealing places where your true sense of home can finally take shape.",
+        },
+        {
+          title: "You’ve found the deepest truth",
+          subtitle:
+            "You know that home is a state of being. Still, some places make it easier to access that inner peace — environments where you feel fully supported and most yourself.",
+        },
+      ],
+    },
   };
-  const source: Record<string, string> = {
-    feelingInsight: "currentFeeling",
-    goalInsight: "insight",
-    placeInsight: "reason",
-    lifestyleInsight: "lifestyle",
-    homeInsight: "home",
-  };
-  const title = variant[step.id]?.[index(source[step.id])];
-  return title
-    ? {
-        ...step,
-        title,
-        subtitle:
-          step.id === "feelingInsight" && index("currentFeeling") !== 1
-            ? "Your experience of a place is personal. Your map offers another perspective on the environments that could support your goals, relationships, and sense of belonging."
-            : step.subtitle,
-      }
-    : step;
+  const context = contextualCopy[step.id];
+  if (context) {
+    const copy = context.copy[index(context.source)];
+    return copy ? { ...step, ...copy } : step;
+  }
+  return step;
 }
 export function sanitizeAnswers(input: unknown): Answers {
   if (!input || typeof input !== "object" || Array.isArray(input)) return {};
@@ -378,6 +503,15 @@ export function sanitizeAnswers(input: unknown): Answers {
         out[step.id] = clean;
     }
   }
+  // Preserve valid times from older saved sessions/orders; new quizzes do not ask for one.
+  const legacyName = (input as Answers).name;
+  if (typeof legacyName === "string" && legacyName.trim().length > 0 && legacyName.trim().length <= 80) {
+    out.name = legacyName.trim();
+  }
+  const legacyTime = (input as Answers).birthTime;
+  if (typeof legacyTime === "string" && (legacyTime === "unknown" || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(legacyTime))) {
+    out.birthTime = legacyTime;
+  }
   for (const key of ["reflection0", "reflection1"]) {
     const value = (input as Answers)[key];
     if (value === "Yes" || value === "No") out[key] = value;
@@ -398,11 +532,19 @@ export function completeAnswers(answers: Answers, now = new Date()): boolean {
     parsed.getUTCFullYear() < 1900
   )
     return false;
-  return (
-    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(answers.birthTime)) ||
-    answers.birthTime === "unknown"
-  );
+  return true;
 }
+
+/** Missing birth times use the existing illustrative noon-report path. */
+export function reportBirthTime(answers: Answers) {
+  const value = answers.birthTime;
+  if (typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    const [hour, minute] = value.split(":").map(Number);
+    return { hour, minute, approximate: false };
+  }
+  return { hour: 12, minute: 0, approximate: true };
+}
+
 export const planets = [
   {
     id: "moon",

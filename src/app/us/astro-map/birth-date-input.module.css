@@ -1,0 +1,33 @@
+.field {
+  display: flex;
+  align-items: center;
+  min-height: 60px;
+  width: 100%;
+  padding: 16px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: #111018;
+  color: var(--ink);
+  font: 18px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-kerning: none;
+  letter-spacing: 0;
+}
+.field:focus-within {
+  outline: 3px solid #d4af37;
+  outline-offset: 4px;
+}
+.segment { position: relative; }
+.field .segment input[type="text"] {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.segment input::placeholder { color: #a1a1aa; opacity: 1; }
+.separator { flex: none; width: 1ch; color: #a1a1aa; }
+.mask { position: absolute; inset: 0; color: #a1a1aa; white-space: pre; pointer-events: none; }
+.entered { visibility: hidden; }

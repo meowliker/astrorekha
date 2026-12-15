@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { database, json } from "@/lib/astro-map/server";
 import { reconcileOrder } from "@/lib/astro-map/payments";
+import { flushMapTracking } from "@/lib/astro-map/tracking-server";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 export async function GET(request: NextRequest) {
@@ -39,7 +40,8 @@ export async function GET(request: NextRequest) {
         }
       }),
     );
-    return json({ checked, failures }, failures ? 503 : 200);
+    const tracking = await flushMapTracking();
+    return json({ checked, failures, tracking }, failures ? 503 : 200);
   } catch {
     return json({ error: "Astro Map reconciliation unavailable" }, 503);
   }

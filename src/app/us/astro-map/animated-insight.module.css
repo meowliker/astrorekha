@@ -1,0 +1,322 @@
+.content {
+  text-align: center;
+}
+.meditationTitle {
+  text-wrap: balance;
+}
+.meditationFigure {
+  animation: meditationSettle 1.6s ease-out both;
+  transform-origin: 160px 310px;
+}
+.meditationHead {
+  transform-origin: 160px 105px;
+  animation: meditationNod 1.6s ease-in-out both;
+}
+.meditationLeftArm {
+  transform-origin: 110px 125px;
+  animation: leftPrayer 1.5s 0.1s ease-in-out both;
+}
+.meditationRightArm {
+  transform-origin: 210px 125px;
+  animation: rightPrayer 1.5s 0.1s ease-in-out both;
+}
+.meditationSparkles {
+  animation: starReveal 1s 0.45s both;
+}
+@keyframes meditationSettle {
+  from {
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes meditationNod {
+  0% {
+    transform: translateY(2px) rotate(-4deg);
+  }
+  60% {
+    transform: translateY(1px) rotate(1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes leftPrayer {
+  from {
+    transform: rotate(9deg);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes rightPrayer {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: none;
+  }
+}
+.artwork {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 410 / 218;
+  border: 1px solid #ffffff14;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(110deg, #251934, #1b1525 55%, #241a39);
+}
+.artwork svg {
+  width: 40%;
+  height: auto;
+  overflow: visible;
+}
+.artwork .mapCompass {
+  width: 56%;
+}
+.foldedMap {
+  transform-origin: 175px 160px;
+  animation: unfoldMap 0.8s ease-out both;
+}
+.compass {
+  transform-origin: 306px 215px;
+  animation: compassEnter 1s 0.2s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.compassNeedle {
+  transform-origin: 306px 215px;
+  transform: rotate(38deg);
+  animation: findDirection 1.8s 0.4s ease-out both;
+}
+.routeReveal {
+  stroke-dasharray: 1;
+  animation: traceRoute 1.2s 0.65s ease-in-out both;
+}
+.mapPin {
+  animation: starReveal 0.5s 0.6s both;
+}
+.mapDestination {
+  animation: starReveal 0.5s 1.6s both;
+}
+@keyframes unfoldMap {
+  from {
+    opacity: 0;
+    transform: scaleX(0.5) scaleY(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes compassEnter {
+  from {
+    opacity: 0;
+    transform: translate(-40px, 0) scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes findDirection {
+  0% {
+    transform: rotate(-200deg);
+  }
+  70% {
+    transform: rotate(52deg);
+  }
+  100% {
+    transform: rotate(38deg);
+  }
+}
+@keyframes traceRoute {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.content .title {
+  max-width: 380px;
+  margin: 26px auto 12px;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.8px;
+}
+.content .description {
+  color: #b8b4c3;
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 0;
+}
+.path {
+  animation: pathReveal 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.door {
+  transform-origin: 166px 164px;
+  animation: doorReveal 0.65s 0.55s ease-out both;
+}
+.cloud {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: cloudReveal 0.55s ease-out both;
+}
+.cloudLeft {
+  animation-delay: 0.8s;
+}
+.cloudRight {
+  animation-delay: 0.95s;
+}
+.stars {
+  animation: starReveal 0.85s 1.1s ease-out both;
+}
+@keyframes pathReveal {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes doorReveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scaleY(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cloudReveal {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes starReveal {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (max-width: 700px) {
+  .content .title {
+    font-size: 28px;
+    margin-top: 24px;
+  }
+  .content .description {
+    font-size: 16px;
+  }
+}
+.artwork .lifestyleScene {
+  width: 100%;
+  align-self: end;
+  overflow: hidden;
+}
+.sceneSky {
+  animation: sceneFade 0.8s ease-out both;
+}
+.waveBack {
+  animation: waveRoll 1.6s ease-out both;
+  transform-origin: 205px 218px;
+}
+.waveCrest {
+  animation: waveRoll 1.8s ease-out both;
+  transform-origin: 205px 218px;
+}
+.sceneRise,
+.houseRise {
+  animation: sceneRise 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.sceneForeground {
+  animation: sceneRise 1s 0.2s ease-out both;
+}
+.sceneClouds {
+  animation: sceneFade 1s 0.3s both;
+}
+.palm {
+  transform-origin: 272px 218px;
+  animation: palmSettle 1.4s 0.25s ease-out both;
+}
+.windowLights {
+  animation: starReveal 0.9s 0.6s both;
+}
+.sceneSparkles {
+  animation: starReveal 1s 0.45s both;
+}
+.homeHeart {
+  transform-origin: 212px 107px;
+  animation: heartRise 1.3s 0.2s ease-out both;
+}
+@keyframes sceneFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sceneRise {
+  from {
+    transform: translateY(130px);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes waveRoll {
+  0% {
+    transform: translate(-18px, 40px) scale(0.76);
+  }
+  65% {
+    transform: translate(3px, -2px) scale(1.02);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes palmSettle {
+  from {
+    transform: rotate(-14deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes heartRise {
+  0% {
+    opacity: 0;
+    transform: translateY(35px) scale(0.4);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .artwork * {
+    animation: none;
+  }
+}

@@ -23,6 +23,312 @@ Module._resolveFilename = function (name, parent, ...args) {
   );
 };
 const catalog = require("../src/lib/astro-map/catalog");
+test("offer countdown lasts ten minutes, survives reloads, and stays at zero", () => {
+  const { offerDeadline, offerSecondsRemaining, formatOfferCountdown } = require("../src/lib/astro-map/offer-countdown");
+  const start = 1_800_000_000_000;
+  const deadline = offerDeadline(null, start);
+  assert.equal(formatOfferCountdown(offerSecondsRemaining(deadline, start)), "10:00");
+  const reload = start + 124_000;
+  assert.equal(offerDeadline(String(deadline), reload), deadline);
+  assert.equal(formatOfferCountdown(offerSecondsRemaining(deadline, reload)), "07:56");
+  assert.equal(formatOfferCountdown(offerSecondsRemaining(deadline, deadline - 1)), "00:01");
+  for (const now of [deadline, deadline + 1, deadline + 86_400_000]) {
+    assert.equal(offerDeadline(String(deadline), now), deadline);
+    assert.equal(formatOfferCountdown(offerSecondsRemaining(deadline, now)), "00:00");
+  }
+  for (const invalid of ["bad", "NaN", "-100", "0", String(start + 999_000)]) {
+    assert.equal(offerDeadline(invalid, start), deadline);
+  }
+});
+test("birthplace defaults detect available cities and otherwise stay in the US", () => {
+  const { suggestedBirthPlace, DEFAULT_US_PLACE } = require("../src/lib/astro-map/location-default");
+  const { GET } = require("../src/app/api/us/astro-map/location/route");
+  assert.deepEqual(suggestedBirthPlace(new Headers()), { place: DEFAULT_US_PLACE, source: "fallback" });
+  const headers = new Headers({ "x-vercel-ip-city": "San%20Francisco", "x-vercel-ip-country": "US", "x-vercel-ip-country-region": "CA" });
+  assert.deepEqual(suggestedBirthPlace(headers), { place: "San Francisco, CA, United States", source: "detected" });
+  headers.set("x-vercel-ip-city", "Mumbai");
+  headers.set("x-vercel-ip-country", "IN");
+  headers.set("x-vercel-ip-country-region", "MH");
+  assert.equal(suggestedBirthPlace(headers).place, "Mumbai, MH, India");
+  for (const city of ["", "%E0%A4", "%00bad"]) {
+    headers.set("x-vercel-ip-city", city);
+    assert.equal(suggestedBirthPlace(headers).place, DEFAULT_US_PLACE);
+  }
+  headers.set("x-vercel-ip-city", "Paris");
+  headers.delete("x-vercel-ip-country");
+  assert.equal(suggestedBirthPlace(headers).source, "fallback");
+  const response = GET({ headers });
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.equal(response.headers.get("vercel-cdn-cache-control"), "no-store");
+});
+test("birth-date sections pad, advance, reject invalid values, and handle leap days", () => {
+  const { editBirthDatePart: edit, birthDatePartsToIso: iso } = require("../src/lib/astro-map/birth-date-input");
+  let result = edit(["", "", ""], 0, "6");
+  assert.deepEqual(result, { parts: ["06", "", ""], focus: 1 });
+  result = edit(result.parts, 1, "4");
+  assert.deepEqual(result, { parts: ["06", "04", ""], focus: 2 });
+  result = edit(result.parts, 2, "1990");
+  assert.equal(iso(result.parts), "1990-06-04");
+  assert.equal(edit(["", "", ""], 0, "1").focus, 0);
+  assert.equal(edit(["1", "", ""], 0, "12").focus, 1);
+  assert.equal(edit(["12", "", ""], 1, "3").focus, 1);
+  assert.equal(edit(["12", "3", ""], 1, "31").focus, 2);
+  for (const month of ["00", "13", "60"]) assert.equal(edit(["", "", ""], 0, month), null);
+  for (const day of ["00", "32", "60"]) assert.equal(edit(["12", "", ""], 1, day), null);
+  assert.equal(edit(["04", "", ""], 1, "31"), null);
+  assert.equal(edit(["02", "", "1990"], 1, "29"), null);
+  assert.equal(iso(["02", "29", "2000"]), "2000-02-29");
+  assert.equal(iso(["02", "29", "1900"]), "");
+  assert.deepEqual(edit(["02", "29", "2000"], 2, "2001"), { parts: ["02", "", "2001"], focus: 1 });
+  assert.deepEqual(edit(["06", "04", "1990"], 1, ""), { parts: ["06", "", "1990"], focus: 1 });
+  assert.equal(iso(["06", "04", "199"]), "");
+});
+test("birth-date zodiac preview uses Western boundaries, validates dates, and wraps neighbors", () => {
+  const { birthDateZodiacPreview, previewSigns } = require("../src/lib/astro-map/zodiac-preview");
+  const boundaries = [
+    ["03-21", "Aries", "Pisces"], ["04-20", "Taurus", "Aries"],
+    ["05-21", "Gemini", "Taurus"], ["06-21", "Cancer", "Gemini"],
+    ["07-23", "Leo", "Cancer"], ["08-23", "Virgo", "Leo"],
+    ["09-23", "Libra", "Virgo"], ["10-23", "Scorpio", "Libra"],
+    ["11-22", "Sagittarius", "Scorpio"], ["12-22", "Capricorn", "Sagittarius"],
+    ["01-20", "Aquarius", "Capricorn"], ["02-19", "Pisces", "Aquarius"],
+  ];
+  for (const year of [1900, 1990, 2000, 2026, 2100]) {
+    for (const [monthDay, expected, previousDaySign] of boundaries) {
+      const value = `${year}-${monthDay}`;
+      const result = birthDateZodiacPreview(value);
+      assert.equal(result.current.name, expected);
+      const before = new Date(`${value}T12:00:00Z`);
+      before.setUTCDate(before.getUTCDate() - 1);
+      assert.equal(birthDateZodiacPreview(before.toISOString().slice(0, 10)).current.name, previousDaySign);
+      const index = previewSigns.indexOf(result.current);
+      assert.equal(result.previous, previewSigns[(index + 11) % 12]);
+      assert.equal(result.next, previewSigns[(index + 1) % 12]);
+      assert.ok(fs.existsSync(path.join(__dirname, "../public", result.current.image)));
+    }
+  }
+  assert.equal(birthDateZodiacPreview("1990-06-15").current.name, "Gemini");
+  assert.equal(birthDateZodiacPreview("1990-01-01").current.name, "Capricorn");
+  assert.equal(birthDateZodiacPreview("1990-12-31").current.name, "Capricorn");
+  for (const value of ["", "1990-06", "1990-02-30", "1900-02-29", "1990-13-01", "1990-00-15", "1990-06-00", "1899-06-15", "1990-6-15", "not-a-date"])
+    assert.equal(birthDateZodiacPreview(value), null);
+  assert.equal(birthDateZodiacPreview("2000-02-29").current.name, "Pisces");
+});
+test("insight pages personalize both copy fields from the relevant answer, independently of agreement", () => {
+  const groups = [
+    [
+      "lifestyleInsight",
+      "lifestyle",
+      [
+        [
+          "Vibrant city energy",
+          "Cities light you up!",
+          "Mercury and Mars",
+          "city",
+        ],
+        [
+          "Peaceful coastal living",
+          "The ocean calls to your soul",
+          "Moon and Neptune",
+          "wave",
+        ],
+        [
+          "Mountain serenity",
+          "You’re drawn to higher ground",
+          "Saturn and Uranus",
+          "landscape",
+        ],
+        [
+          "Nature and countryside",
+          "Nature is your sanctuary",
+          "green spaces",
+          "landscape",
+        ],
+        [
+          "Nomadic and adventurous",
+          "Your spirit is meant to roam",
+          "exploring freely",
+          "wave",
+        ],
+        [
+          "Cosmopolitan and cultural",
+          "Culture feeds your soul",
+          "art, ideas",
+          "city",
+        ],
+      ],
+    ],
+    [
+      "homeInsight",
+      "home",
+      [
+        [
+          "Home is where I grew up",
+          "Your roots run deep",
+          "honoring where you came from",
+          "home",
+        ],
+        [
+          "Home is where my loved ones are",
+          "Love is your anchor",
+          "bonds deepen",
+          "home",
+        ],
+        [
+          "Home is wherever I feel at peace",
+          "You carry peace within you",
+          "how you already feel inside",
+          "home",
+        ],
+        [
+          "Home is something I’m still searching for",
+          "Your search is about to end",
+          "true sense of home",
+          "home",
+        ],
+        [
+          "Home is within me",
+          "You’ve found the deepest truth",
+          "home is a state of being",
+          "home",
+        ],
+      ],
+    ],
+    [
+      "placeInsight",
+      "reason",
+      [
+        [
+          "The natural beauty and scenery",
+          "You’re drawn to sacred places",
+          "landscapes feel deeply aligned",
+        ],
+        [
+          "The energy and pace of the place",
+          "You thrive on dynamic energy",
+          "movement and momentum",
+        ],
+        [
+          "The calmness and peace",
+          "Your soul seeks sanctuary",
+          "breathe deeply",
+        ],
+        [
+          "The people and community",
+          "Connection is your compass",
+          "supportive communities",
+        ],
+        [
+          "Something I can’t quite explain",
+          "You’re sensing cosmic alignment",
+          "unexplainable feeling",
+        ],
+        [
+          "The opportunities and possibilities",
+          "You sense where you can flourish",
+          "your talents are valued",
+        ],
+      ],
+    ],
+    [
+      "feelingInsight",
+      "currentFeeling",
+      [
+        [
+          "Happy and comfortable",
+          "You’re in a good place!",
+          "travel, future plans",
+        ],
+        [
+          "Fine, but something’s missing",
+          "You’re sensing something important",
+          "intuition speaking",
+        ],
+        ["Stuck or uninspired", "Change is calling you", "inspiration sparks"],
+        [
+          "Like I don’t belong here at all",
+          "Not everyone belongs where they’re born",
+          "Belonging isn’t always given",
+        ],
+      ],
+    ],
+    [
+      "goalInsight",
+      "insight",
+      [
+        [
+          "Where I can grow and feel truly fulfilled",
+          "Grow into your fullest self",
+          "growth feels natural",
+        ],
+        [
+          "Where I’m most likely to find real love",
+          "Let your love blossom in the right place",
+          "connection flows",
+        ],
+        [
+          "Where new career opportunities open up",
+          "Where opportunities find you",
+          "your skills are recognized",
+        ],
+        [
+          "Places that feel right for me to explore",
+          "Discover places that energize you",
+          "destinations",
+        ],
+        [
+          "Something else",
+          "This journey is still for you",
+          "all areas of life",
+        ],
+      ],
+    ],
+  ];
+  for (const [stepId, source, cases] of groups) {
+    const step = catalog.quizSteps.find((s) => s.id === stepId);
+    const original = { ...step };
+    const bodies = new Set();
+    for (const [answer, title, phrase, illustration] of cases) {
+      for (const wrongPlace of catalog.agreement) {
+        const result = catalog.personalizedStep(step, {
+          [source]: answer,
+          wrongPlace,
+        });
+        assert.equal(result.title, title);
+        assert.ok(result.subtitle.includes(phrase));
+        assert.equal(result.id, step.id);
+        assert.equal(result.kind, "info");
+        assert.equal(
+          result.art,
+          step.art,
+          "changing answers must not change the illustration",
+        );
+        assert.equal(result.illustration, illustration || step.illustration);
+        bodies.add(result.subtitle);
+      }
+    }
+    assert.equal(
+      bodies.size,
+      cases.length,
+      "every answer needs its own description",
+    );
+    assert.deepEqual(
+      step,
+      original,
+      "personalization must not mutate the shared catalog",
+    );
+    assert.deepEqual(catalog.personalizedStep(step, {}), original);
+    assert.deepEqual(
+      catalog.personalizedStep(step, { [source]: "invalid" }),
+      original,
+    );
+    const firstAnswer = cases[0];
+    assert.equal(
+      catalog.personalizedStep(step, { [source]: firstAnswer[0] }).title,
+      firstAnswer[1],
+    );
+  }
+});
 function fullAnswers() {
   return Object.fromEntries(
     catalog.quizSteps
@@ -35,20 +341,27 @@ function fullAnswers() {
             ? s.options[0]
             : {
                 birthDate: "1990-06-15",
-                birthTime: "10:30",
                 birthPlace: "New York, NY, United States",
-                name: "Taylor",
               }[s.id],
       ]),
   );
 }
-test("complete quiz validates real adult dates, all options, time and multi-select limits", () => {
+test("preparation stages pause at each reflection and fill sequentially", () => {
+  const { preparationLimit, preparationPercent } = require("../src/lib/astro-map/preparation");
+  let progress = 0;
+  for (let tick = 0; tick < 400; tick++) progress = Math.min(preparationLimit(0), progress + 1);
+  assert.deepEqual([0, 1, 2].map((stage) => preparationPercent(progress, stage)), [70, 0, 0]);
+  for (let tick = 0; tick < 400; tick++) progress = Math.min(preparationLimit(1), progress + 1);
+  assert.deepEqual([0, 1, 2].map((stage) => preparationPercent(progress, stage)), [100, 50, 0]);
+  for (let tick = 0; tick < 400; tick++) progress = Math.min(preparationLimit(2), progress + 1);
+  assert.deepEqual([0, 1, 2].map((stage) => preparationPercent(progress, stage)), [100, 100, 100]);
+});
+test("complete quiz validates adult dates and options without requiring birth time or name", () => {
   const a = fullAnswers();
   assert.equal(catalog.completeAnswers(catalog.sanitizeAnswers(a)), true);
   for (const change of [
     { birthDate: "2026-02-31" },
     { birthDate: "2020-01-01" },
-    { birthTime: "25:00" },
     { goals: [] },
     { goals: ["Career advancement", "Career advancement"] },
     { gender: "invalid" },
@@ -64,7 +377,20 @@ test("complete quiz validates real adult dates, all options, time and multi-sele
     ),
     true,
   );
-  assert.equal(catalog.ASTRO_MAP_PRICE, 3700);
+  assert.equal(catalog.quizSteps.some((step) => step.id === "birthTime"), false);
+  const birthplaceIndex = catalog.quizSteps.findIndex((step) => step.id === "birthPlace");
+  assert.deepEqual(catalog.quizSteps.slice(birthplaceIndex).map((step) => step.id), ["birthPlace", "planetInsight"]);
+  assert.equal(catalog.quizSteps.some((step) => step.id === "name"), false);
+  assert.equal(catalog.sanitizeAnswers({ ...a, name: " Taylor " }).name, "Taylor");
+  assert.equal(catalog.sanitizeAnswers({ ...a, birthTime: "25:00" }).birthTime, undefined);
+  assert.equal(catalog.sanitizeAnswers({ ...a, birthTime: "10:30" }).birthTime, "10:30");
+  assert.deepEqual(catalog.reportBirthTime(a), { hour: 12, minute: 0, approximate: true });
+  assert.deepEqual(catalog.reportBirthTime({ ...a, birthTime: "10:30" }), { hour: 10, minute: 30, approximate: false });
+  assert.equal(catalog.ASTRO_MAP_PRICE, 2700);
+  assert.equal(catalog.ASTRO_MAP_ORIGINAL_PRICE, 5200);
+  assert.equal(catalog.ASTRO_MAP_ORIGINAL_PRICE - catalog.ASTRO_MAP_PRICE, 2500);
+  assert.equal(catalog.ASTRO_MAP_DISCOUNT_PERCENT, 48);
+  assert.equal(catalog.ASTRO_MAP_PROMO_CODE, "ASTRO48");
   assert.equal(
     catalog.sanitizeAnswers({ ...a, attacker: "bad" }).attacker,
     undefined,
@@ -210,6 +536,7 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
         "utf8",
       ),
     );
+    await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215180000_astro_map_tracking.sql"), "utf8"));
     const q = async (sql, values = []) => (await db.query(sql, values)).rows;
     const sid = "11111111-1111-4111-8111-111111111111",
       id = "us_am_" + "a".repeat(20),
@@ -437,8 +764,33 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
       )[0].n,
       1,
     );
+    // Schema move preserves data, read paths and server-side functions.
+    assert.equal((await q(`select count(*)::int n from "astro-map".us_astro_map_orders`))[0].n, (await q('select count(*)::int n from public.us_astro_map_orders'))[0].n);
+    assert.equal((await q(`select count(*)::int n from "astro-map".tracking_events where order_id=$1 and event='purchase'`, [automatic]))[0].n, 1);
+    assert.equal((await q(`select count(*)::int n from "astro-map".tracking_deliveries where event_id=$1`, [automatic]))[0].n, 2);
+    // Stage insert is idempotent both before and after the coordinated final cutover.
+    await q("select record_us_astro_map_stage($1,'landing','')", [sid]);
+    await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/release/astro-map-schema-cutover.sql"), "utf8"));
+    await q("select record_us_astro_map_stage($1,'landing','')", [sid]);
+    assert.equal((await q("select count(*)::int n from us_astro_map_events where session_id=$1 and event='landing'", [sid]))[0].n, 1);
+    await q("select set_us_astro_map_cost('2026-12-14',500,100,'fixture','Anay')");
+    assert.equal((await q("select us_astro_map_dashboard('2026-12-14','2026-12-14') value"))[0].value.gross, 3700);
+    const eventId = 'am_' + 'd'.repeat(64);
+    await q("select record_us_astro_map_tracking($1,$2,'offer','','/us/astro-map/offer',2700)", [eventId,sid]);
+    await q("select record_us_astro_map_tracking($1,$2,'offer','','/us/astro-map/offer',2700)", [eventId,sid]);
+    assert.equal((await q(`select count(*)::int n from "astro-map".tracking_events where event_id=$1`,[eventId]))[0].n,1);
+    const claims = await q("select claim_us_astro_map_tracking('meta',20) job");
+    assert.ok(claims.length > 0);
+    assert.equal((await q("select claim_us_astro_map_tracking('meta',20) job")).length,0);
+    const claimedEvent=claims[0].job;
+    await q("select finish_us_astro_map_tracking($1,'meta',$2,'accepted',null)",[claimedEvent.event_id,'00000000-0000-4000-8000-000000000000']);
+    assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'sending');
+    await q("select finish_us_astro_map_tracking($1,'meta',$2,'accepted',null)",[claimedEvent.event_id,claimedEvent.lease_id]);
+    assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'accepted');
     await db.exec("set role anon");
     await assert.rejects(q("select * from us_astro_map_orders"));
+    await assert.rejects(q(`select * from "astro-map".tracking_events`));
+    await assert.rejects(q("select claim_us_astro_map_tracking('meta',1)"));
     await assert.rejects(
       q("select us_astro_map_dashboard('2026-12-14','2026-12-14')"),
     );
@@ -452,6 +804,12 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
 });
 
 test("checkout rejects preview and cross-origin requests; server owns price and duplicate order identity", async (t) => {
+  const previousSecret = process.env.US_SOULMATE_RECEIPT_SECRET;
+  process.env.US_SOULMATE_RECEIPT_SECRET = "checkout-test-fixture-".repeat(3);
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.US_SOULMATE_RECEIPT_SECRET;
+    else process.env.US_SOULMATE_RECEIPT_SECRET = previousSecret;
+  });
   const { NextRequest } = require("next/server");
   const server = require("../src/lib/astro-map/server");
   const payments = require("../src/lib/astro-map/payments");
@@ -467,7 +825,7 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
     checkoutCalls = 0,
     duplicate = false,
     fingerprintChanged = false;
-  t.mock.method(server, "readSession", async () => session);
+  t.mock.method(server, "startSession", async () => ({ session, cookie: null }));
   t.mock.method(
     require("../src/lib/us-soulmate-stripe"),
     "stripeCheckoutConfig",
@@ -475,10 +833,11 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
   );
   t.mock.method(payments, "createCheckout", async (order) => {
     checkoutCalls++;
-    assert.equal(order.amount_cents, 3700);
-    return { receiptUrl: payments.receiptPath(order.id), amount: 3700 };
+    assert.equal(order.amount_cents, 2700);
+    return { receiptUrl: payments.receiptPath(order.id), amount: 2700 };
   });
   t.mock.method(server, "database", () => ({
+    async rpc() { return { data: {} }; },
     from(table) {
       assert.ok(["us_astro_map_orders", "us_astro_map_events"].includes(table));
       let insert = false;
@@ -526,7 +885,8 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
   let response = await POST(req());
   assert.equal(response.status, 200);
   assert.equal(stored.customer_email, session.customer_email);
-  assert.equal(stored.amount_cents, 3700);
+  assert.equal(stored.customer_name, "Astro Map customer");
+  assert.equal(stored.amount_cents, 2700);
   assert.ok(
     response.cookies.getAll().every((c) => c.name.startsWith("ar_am_receipt_")),
   );
@@ -696,7 +1056,7 @@ test("calculated report includes all planetary angles, accurate segment distance
     longitude: -74.006,
     timezone: -4,
   };
-  const report = buildMapReport(raw, birth, fullAnswers());
+  const report = buildMapReport(raw, birth, { ...fullAnswers(), birthTime: "10:30" });
   assert.equal(report.lines.length, 40);
   assert.ok(report.cityHighlights.length > 0);
   assert.ok(report.cityHighlights.every((c) => c.distanceKm <= 700));
@@ -722,6 +1082,9 @@ test("calculated report includes all planetary angles, accurate segment distance
     ...fullAnswers(),
     birthTime: "unknown",
   });
+  const withoutTime = buildMapReport(raw, { ...birth, hour: 12, minute: 0 }, fullAnswers());
+  assert.equal(withoutTime.approximate, true);
+  assert.deepEqual(withoutTime.cityHighlights, []);
   assert.equal(unknown.approximate, true);
   assert.deepEqual(unknown.cityHighlights, []);
   assert.throws(
@@ -729,7 +1092,7 @@ test("calculated report includes all planetary angles, accurate segment distance
       buildMapReport({ lines: raw.lines.slice(0, 1) }, birth, fullAnswers()),
     /Incomplete/,
   );
-  for (const r of [report, unknown]) {
+  for (const r of [report, unknown, withoutTime]) {
     const pdf = await renderMapReport(r, "us_am_" + "d".repeat(20));
     assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
     assert.ok(pdf.length > 5000 && pdf.length < 3145728);
@@ -838,26 +1201,29 @@ test("automatic worker resumes saved calculations after storage failure, validat
     calls++;
     const b = JSON.parse(options.body);
     if (url.endsWith("/calculate")) {
-      assert.equal(b.hour, 10);
+      assert.equal(b.hour, 12);
+      assert.equal(b.minute, 0);
       return Response.json({
         success: true,
         chart: {
           birth_data: {
             latitude: 40.7128,
             longitude: -74.006,
-            julian_day: 2448058.104167,
+            julian_day: 2448058.166667,
           },
         },
       });
     }
     assert.equal(url, "https://json.astrologyapi.com/v1/acg/travel");
     assert.equal(b.tzone, -4);
-    assert.equal(b.min, 30);
+    assert.equal(b.min, 0);
     return Response.json(require("./fixtures/astro-map-provider.json"));
   });
   assert.equal((await runReportGeneration()).failures, 1);
   assert.equal(job.stage, "pdf");
   assert.ok(job.checkpoint.report);
+  assert.equal(job.checkpoint.report.approximate, true);
+  assert.deepEqual(job.checkpoint.report.cityHighlights, []);
   assert.equal(calls, 2);
   job.lease_id = "lease2";
   job.attempts++;
@@ -985,4 +1351,101 @@ test("automatically approved reports attach the verified private PDF and record 
   assert.equal(patches.at(-1).provider_message_id, "fixture-provider-id");
   await runDeliveries();
   assert.equal(sends, 1);
+});
+
+test("Astro Map attribution keeps only its own campaign and GA identities", () => {
+  const { readMapAttribution } = require("../src/lib/astro-map/attribution");
+  const original = process.env.NEXT_PUBLIC_US_MAIN_GA_ID;
+  process.env.NEXT_PUBLIC_US_MAIN_GA_ID = "G-MAPTEST";
+  try {
+    const at = new Date().toISOString();
+    const cookies = new Map(Object.entries({
+      ar_us_astro_map_utm_first: JSON.stringify({ landing_path: "/us/astro-map", captured_at: at, utm_source: "facebook", utm_campaign: "map-first" }),
+      ar_us_astro_map_utm_last: JSON.stringify({ landing_path: "/us/astro-map/quiz", captured_at: at, utm_source: "google", utm_campaign: "map-last", fbclid: "map-click", gclid: "map-google-click", campaign_id: "123", adset_id: "456", ad_id: "789" }),
+      astro_map_ga: "GA1.1.123456.987654",
+      astro_map_ga_MAPTEST: "GS2.1.s1797333600$o1$g1$t1797333601",
+      _ga: "GA1.1.111.222", _fbc: "fb.1.123.other-funnel", _fbp: "fb.1.1797333600000.987654321",
+    }));
+    const request = { cookies: { get: k => cookies.has(k) ? { value: cookies.get(k) } : undefined }, headers: new Headers({ "user-agent": "test-browser" }), nextUrl: new URL("https://astrorekha.com/api/us/astro-map/session") };
+    const a = readMapAttribution(request, { referrer: "https://example.com/private?email=hidden@example.com" });
+    assert.equal(a.firstTouch.utm_campaign, "map-first");
+    assert.equal(a.lastTouch.utm_campaign, "map-last");
+    assert.equal(a.lastTouch.gclid, "map-google-click");
+    assert.equal(a.lastTouch.ad_id, "789");
+    assert.equal(a.gaClientId, "123456.987654");
+    assert.equal(a.gaSessionId, "1797333600");
+    assert.equal(a.fbc, `fb.1.${Date.parse(at)}.map-click`);
+    assert.equal(a.landingReferrer, "https://example.com");
+    cookies.delete("astro_map_ga");
+    cookies.set("ar_us_astro_map_utm_last", JSON.stringify({ landing_path: "/us/soulmate", captured_at: at, fbclid: "wrong" }));
+    const b = readMapAttribution(request);
+    assert.equal(b.gaClientId, undefined);
+    assert.equal(b.lastTouch, null);
+    assert.equal(b.fbc, undefined);
+    cookies.set("ar_us_astro_map_utm_last", JSON.stringify({ landing_path: "/us/astro-map", captured_at: "2020-01-01T00:00:00Z", fbclid: "expired" }));
+    assert.equal(readMapAttribution(request).lastTouch, null);
+  } finally {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_US_MAIN_GA_ID; else process.env.NEXT_PUBLIC_US_MAIN_GA_ID = original;
+  }
+});
+
+test("verified purchase payloads use exact captured USD amount, stable order IDs and no birth data", () => {
+  const { mapTrackingPayload } = require("../src/lib/astro-map/tracking-server");
+  const { eventMapping } = require("../src/lib/astro-map/tracking-events");
+  const job = { event_id: "us_am_test", email: " Test@Example.com ", event: {
+    event_id: "us_am_test", event: "purchase", order_id: "us_am_test", step: "", page_path: "/us/astro-map/payment", created_at: "2026-12-15T10:00:00Z", environment: "production", amount_cents: 2700,
+    attribution: { gaClientId: "123.456", gaSessionId: "1797328800", fbc: "fb.1.1797328800000.click", lastTouch: { utm_source: "facebook", utm_medium: "paid", utm_campaign: "map" } },
+    answers: { birthDate: "1990-06-15", birthPlace: "Secret city" },
+  } };
+  const payload = mapTrackingPayload(job);
+  assert.equal(payload.meta.event_id, job.event_id);
+  assert.equal(payload.meta.custom_data.value, 27);
+  assert.equal(payload.meta.custom_data.currency, "USD");
+  assert.equal(payload.ga.events[0].params.transaction_id, job.event_id);
+  assert.equal(payload.ga.events[0].params.funnel, "us_astro_map");
+  assert.equal(payload.ga.events[0].params.items[0].item_id, "astro_map_report");
+  assert.equal(payload.ga.events[0].params.value, 27);
+  assert.equal(payload.ga.client_id, "123.456");
+  assert.match(payload.meta.user_data.em[0], /^[a-f0-9]{64}$/);
+  assert.doesNotMatch(JSON.stringify(payload), /Test@Example|1990-06-15|Secret city/);
+  assert.equal(eventMapping.page_view.ga, "astro_map_page_view", "shared GA stream owns automatic standard page_view");
+  assert.deepEqual(mapTrackingPayload(job), payload);
+  const historical = mapTrackingPayload({ ...job, event: { ...job.event, amount_cents: 3700 } });
+  assert.equal(historical.ga.events[0].params.value, 37);
+  assert.equal(historical.ga.events[0].params.coupon, undefined);
+});
+
+test("tracking dispatcher excludes previews, waits for new Meta configuration and preserves retry event IDs", async () => {
+  const server = require("../src/lib/astro-map/server");
+  const { flushMapTracking } = require("../src/lib/astro-map/tracking-server");
+  const originalDb = server.database, originalFetch = global.fetch;
+  const keys = ["VERCEL_ENV", "NEXT_PUBLIC_ASTRO_MAP_META_PIXEL_ID", "ASTRO_MAP_META_CAPI_ACCESS_TOKEN", "NEXT_PUBLIC_US_MAIN_GA_ID", "US_MAIN_GA4_API_SECRET"];
+  const originalEnv = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const calls = [], sent = [];
+  const job = { event_id: "us_am_tracking_test", lease_id: "test-lease", provider: "meta", attempts: 1, email: "test@example.com", event: { event_id: "us_am_tracking_test", event: "purchase", order_id: "us_am_tracking_test", step: "", page_path: "/us/astro-map/payment", created_at: new Date().toISOString(), environment: "production", amount_cents: 2700, attribution: {} } };
+  try {
+    keys.forEach(k => delete process.env[k]);
+    server.database = () => ({ rpc: async (name, args) => { calls.push([name, args]); return { data: name === "claim_us_astro_map_tracking" ? [job] : null }; } });
+    global.fetch = async (url, options) => { sent.push([url, JSON.parse(options.body)]); return new Response(JSON.stringify({ events_received: 1 }), { status: 200 }); };
+    process.env.VERCEL_ENV = "preview";
+    assert.deepEqual(await flushMapTracking(), { accepted: 0, deferred: 0 });
+    assert.equal(calls.length, 0);
+    process.env.VERCEL_ENV = "production";
+    await flushMapTracking();
+    assert.equal(calls.length, 0, "no fallback to another funnel's pixel");
+    process.env.NEXT_PUBLIC_ASTRO_MAP_META_PIXEL_ID = "123456789";
+    process.env.ASTRO_MAP_META_CAPI_ACCESS_TOKEN = "fake-unit-test-token";
+    await flushMapTracking();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0][1].data[0].event_id, job.event_id);
+    assert.equal(calls.at(-1)[1].p_status, "accepted");
+    global.fetch = async () => new Response("unavailable", { status: 503 });
+    await flushMapTracking();
+    assert.equal(calls.at(-1)[1].p_status, "retry");
+    assert.equal(calls.at(-1)[1].p_event, job.event_id);
+    assert.equal(calls.at(-1)[1].p_lease, job.lease_id);
+  } finally {
+    server.database = originalDb; global.fetch = originalFetch;
+    for (const k of keys) { if (originalEnv[k] === undefined) delete process.env[k]; else process.env[k] = originalEnv[k]; }
+  }
 });

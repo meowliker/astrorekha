@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { parseTouch } from "@/lib/order-attribution";
+import { readMapAttribution } from "./attribution";
 import { validUuid, type Answers } from "./catalog";
 
 export const SESSION_COOKIE = "ar_us_astro_map_session";
@@ -52,36 +52,16 @@ export async function readSession(
   if (error) throw new Error("Session unavailable");
   return data;
 }
-export async function startSession(request: NextRequest) {
+export async function startSession(request: NextRequest, context?: unknown) {
   const session = await readSession(request);
-  if (session) {
-    const lastTouch = parseTouch(
-      request.cookies.get("ar_us_astro_map_utm_last")?.value,
-    );
-    if (
-      lastTouch &&
-      JSON.stringify(lastTouch) !==
-        JSON.stringify(session.attribution.lastTouch)
-    ) {
-      session.attribution = { ...session.attribution, lastTouch };
-      const saved = await database()
-        .from("us_astro_map_sessions")
-        .update({ attribution: session.attribution })
-        .eq("id", session.id);
-      if (saved.error) throw new Error("Attribution unavailable");
-    }
+  const attribution = readMapAttribution(request, context);
+  if (session && session.environment === environment(request)) {
+    const saved = await database().rpc("merge_us_astro_map_attribution", { p_session: session.id, p_attribution: attribution });
+    if (saved.error) throw new Error("Attribution unavailable");
+    session.attribution = saved.data;
     return { session, cookie: null };
   }
-  const id = crypto.randomUUID(),
-    token = crypto.randomBytes(32).toString("hex");
-  const attribution = {
-    firstTouch: parseTouch(
-      request.cookies.get("ar_us_astro_map_utm_first")?.value,
-    ),
-    lastTouch: parseTouch(
-      request.cookies.get("ar_us_astro_map_utm_last")?.value,
-    ),
-  };
+  const id = crypto.randomUUID(), token = crypto.randomBytes(32).toString("hex");
   const { data, error } = await database()
     .from("us_astro_map_sessions")
     .insert({

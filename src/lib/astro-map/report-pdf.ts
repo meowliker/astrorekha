@@ -189,7 +189,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
   heading("Accuracy and perspective");
   text(
     report.approximate
-      ? "You selected an unknown birth time. We used 12:00 noon at your birthplace only to illustrate the method. A different time can shift the lines substantially. City rankings have been omitted; do not use this map for location decisions. Retrieve a birth record if you want a time-specific reading."
+      ? "No birth time was provided. We used 12:00 noon at your birthplace only to illustrate the method. A different time can shift the lines substantially. City rankings have been omitted; do not use this map for location decisions. Retrieve a birth record if you want a time-specific reading."
       : "The map uses your supplied local birth time, resolved birthplace coordinates and historical UTC offset. Errors in birth time can move lines significantly (roughly 1 degree of longitude per 4 minutes). Verify the information on the cover before using this reading.",
   );
   text(

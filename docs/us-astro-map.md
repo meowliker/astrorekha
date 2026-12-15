@@ -1,21 +1,21 @@
 # US Astro Map
 
-Customer entry: `/us/astro-map`. Price: **$37 USD total, one-time**. The report is an automatically generated PDF delivered by email within 24 hours. There is no subscription, trial, tax add-on, or paid upsell.
+Customer entry: `/us/astro-map`. Price: **$27 USD total, one-time**, displayed against $52 with promo code **ASTRO48** (48% rounded discount; $25 savings). The report is an automatically generated PDF delivered by email within 24 hours. There is no subscription, trial, tax add-on, or paid upsell.
 
 ## Customer flow and reference
 
 The implementation follows the Hint Astro Map funnel inspected in Chrome: globe landing, planetary introduction, preference questions and agreement scales, conditional insights, birth details, progress/reflection screens, email gate, planetary offer cards, inline card checkout, FAQ, and payment receipt.
 
-Visual thesis: the main app’s near-black surfaces, white typography, crimson actions, gold branding and purple accents carry the journey. The globe spins anticlockwise on a tilted axis; animated geographic lines and city labels share that transform and disappear behind the Earth. Content proceeds from the globe promise to questions, individual planetary insights, and the report offer. Motion is limited to the globe, question entrances, and action feedback, with reduced-motion support.
+Visual thesis: the main app’s near-black surfaces, white typography, crimson actions, gold branding and purple accents carry the journey. The globe and its geographic lines rotate on a tilted axis while the four category labels remain fixed. Content proceeds from the globe promise to questions, individual planetary insights, and the report offer. Motion is limited to the globe, question entrances, and action feedback, with reduced-motion support.
 
-Branding, legal links, support contact, offer, and delivery promises belong to AstroRekha. Hint’s subscription terms, countdown, discount, press logos, and customer testimonials are not reused. Name and optional exact birth time are collected for report preparation. Unknown birth time is supported with explicit limitations. The progress screen organizes preferences; it does not claim to have calculated a finished map before payment.
+Branding, legal links, support contact, offer, and delivery promises belong to AstroRekha. The quiz collects birth date and place; it no longer asks for name or birth time. Western zodiac previews use month/day. After birthplace, the planetary introduction leads to the three-stage preparation flow, email gate, ASTRO48 promo, and offer. The offer countdown lasts ten minutes and stops at 00:00. Planet cards advance every nine seconds; the benefit carousel advances one card at a time. Unknown birth time is handled explicitly inside the generated report.
 
 Globe reference assets captured from the inspected page:
 
 - `public/astro-map/globe.webp`: https://hint.app/_next/static/media/globe-poster-420.9a4c201d.webp
 - `public/astro-map/earth.webp`: https://hint.app/_next/static/media/earth_real_2k.b60571c2.webp
 
-The globe is an illustration, not the buyer’s computed map. Planet graphics and avatars are implemented locally.
+The offer globe and blurred email preview are presentation assets. Downloaded zodiac and planet assets live under `public/astro-map/zodiac` and `public/astro-map/planets`. Paid report calculation remains separate.
 
 ## Payment configuration
 
@@ -67,9 +67,9 @@ Payment reconciliation runs every five minutes to recover missed webhooks and co
 
 ## Isolation and reporting
 
-Nine `us_astro_map_*` tables contain sessions, events, orders, assets, invoices, deliveries, costs, report generation jobs, and audit entries. No records are inserted into main, US main, India soulmate, or US soulmate tables. The existing consolidated profit report intentionally does not include Astro Map.
+The private `"astro-map"` schema holds sessions, orders, assets, invoices, deliveries, report jobs, audit entries, and the tracking event/delivery outbox. Legacy event and cost tables remain in `public` until the post-release cutover described below. No records are inserted into main, US main, India soulmate, or US soulmate tables. The existing consolidated profit report intentionally does not include Astro Map.
 
-The funnel has separate session and attribution cookies, browser draft keys, order prefixes, receipt cookies, storage, API routes, permissions, and invoice sequence. Site-wide GA, Meta, GTM, Clarity, Vercel analytics and speed insights do not mount on these customer routes; it records its own first-party events. There is no reuse of another funnel’s advertising pixel or conversion destination.
+The funnel has separate session and attribution cookies, browser draft keys, order prefixes, receipt cookies, storage, API routes, permissions, and invoice sequence. Site-wide marketing components do not mount on these customer routes. Astro Map owns its GA4 and Meta loaders. GA4 uses the existing US main property with `funnel=us_astro_map`, separate `astro_map` GA cookies, and item ID `astro_map_report`. Meta uses only the new Astro Map pixel configuration; there is no fallback to another funnel’s pixel.
 
 Tracking groups this funnel’s sessions and paid orders by its own UTM source/campaign. Analytics shows unique saved sessions, step completion, leads, checkout and paid conversion. The 30-day session cookie makes repeated visits within that session a single visitor. Funnel stages use the session creation cohort; sales use payment dates. All reporting date boundaries are UTC, as labeled in the UI.
 
@@ -92,3 +92,42 @@ npm run build
 The tests execute the real migration in PGlite and cover isolation, permissions, immutable orders/invoices, paid-only report approval, duplicate callbacks, delivery leases, uncertain send recovery, preview exclusion, fees/refunds/costs, server-owned checkout totals, idempotency, and shared-webhook routing. Browser QA covers every quiz step, refresh persistence, unknown birth time, email submission, desktop/mobile layout, Stripe field rendering, and disabled preview payment. No real charge or customer email is generated by these tests.
 
 Provider references: [Stripe fulfillment](https://docs.stripe.com/checkout/fulfillment), [Brevo transactional event lookup](https://sendinblue.readme.io/reference/getemaileventreport-1).
+
+
+## Attribution and conversion delivery
+
+Configuration:
+
+- `NEXT_PUBLIC_US_MAIN_GA_ID` and `US_MAIN_GA4_API_SECRET`: existing GA4 destination.
+- Astro Map's dedicated Meta pixel is `3057696694605958`, configured as the default in `tracking-config.ts`. `NEXT_PUBLIC_ASTRO_MAP_META_PIXEL_ID` can override it. On December 15, the owner confirmed saving `ASTRO_MAP_META_CAPI_ACCESS_TOKEN` as a Production secret in Vercel. Its value and live provider acceptance have not been independently verified. Never expose the CAPI token in client configuration. Both the pixel code and saved server secret require a new application deployment to become live.
+- Production-only delivery: the actual `astrorekha.com` host for browser tags, and production sessions plus `VERCEL_ENV=production` for server events. Local/preview rows are never sent to advertising providers.
+
+First/last campaign touch is captured under `ar_us_astro_map_utm_*`, including UTMs, campaign/ad set/ad IDs, fbclid, gclid, gbraid and wbraid. First touch is retained; last touch changes on a new campaign arrival. Order attribution is frozen at checkout. GA identities use only this funnel’s prefixed cookies; Meta click identity comes only from this funnel’s captured fbclid. Birth details, quiz responses and raw email never enter GA/Meta event parameters. Meta lead/purchase matching uses SHA-256 email.
+
+| Milestone | GA4 | Meta |
+| --- | --- | --- |
+| Page/quiz screen | astro_map_page_view | PageView |
+| Landing | view_item | ViewContent |
+| Quiz start / step / completion | astro_map_quiz_start / astro_map_quiz_step / astro_map_quiz_complete | AstroMapQuizStart / AstroMapQuizStep / AstroMapQuizComplete |
+| Saved email and terms | generate_lead | Lead |
+| Promo / offer | view_promotion / astro_map_offer_view | AstroMapPromoView / AstroMapOfferView |
+| Open card checkout | begin_checkout | InitiateCheckout |
+| Validated payment method | add_payment_info | AddPaymentInfo |
+| Created Stripe checkout / checkout error | astro_map_checkout_created / astro_map_checkout_error | AstroMapCheckoutCreated / AstroMapCheckoutError |
+| Verified captured payment | purchase | Purchase |
+
+GA's existing stream has Enhanced Measurement history tracking enabled (verified December 15, 2026). It owns standard `page_view`; the separate `astro_map_page_view` event records explicit funnel screens, so the app does not manually duplicate standard pageviews. The config sets `funnel=us_astro_map` on automatic events too. The shared property's **Funnel** event-scoped custom dimension was created and verified on December 15. Filter **Funnel exactly matches us_astro_map** (and item ID for product reports) for Astro Map reporting. Property-wide totals naturally include every funnel; existing saved reports and Google Ads imports are not silently rewritten. Dimension population depends on subsequent traffic and GA processing.
+
+Non-purchase GA events are browser-owned. Purchase is server-only, after Stripe verification, using the stable order ID as `transaction_id`. Meta browser and server events share an event ID for deduplication. A database trigger atomically creates exactly one purchase event and provider delivery jobs on the first production/live paid transition. No Purchase fires from clicking Pay, opening the return URL, or a browser-provided success flag.
+
+The durable outbox uses leased claims, bounded retry backoff, and conditional lease acknowledgements. The existing payment reconciliation cron also flushes deliveries. Missing Meta configuration leaves events pending, never reroutes them. Missing matching identities are blocked; events outside provider acceptance windows expire rather than being timestamped as new. Provider acceptance is recorded separately from report attribution: GA's HTTP acceptance does not guarantee inclusion in reports. Browser blocking/consent restrictions and provider attribution rules can cause differences from first-party totals.
+
+## Database release sequence
+
+`20261215180000_astro_map_tracking.sql` creates the private schema/outbox, migrates seven core tables, and keeps public service-only compatibility views for the deployed app. It accepts $27 new orders and preserves $37 historical order snapshots. It creates stable RPCs for legacy stage/cost upserts. Existing permissions and RLS remain service-only; the private schema is not exposed through PostgREST.
+
+After the updated application is deployed, run `supabase/release/astro-map-schema-cutover.sql` to move the final legacy event/cost tables into the schema. **Do not run this cutover before deployment**: old code still uses PostgREST upserts, which cannot target compatibility views. The cutover is intentionally outside automatic migrations.
+
+No live test payments, marketing conversions, report emails, or application deployment are part of local verification. The successful-payment page remains the existing receipt pending the user's next design instructions.
+
+December 15 verification: the schema migration was applied and recorded in the linked Astro Rekha project; all six pre-existing sessions were preserved, with no orders present. New tables have RLS enabled and deny anon access, and public compatibility reads succeed. Local-only API smoke checks verified answer writes and stable IDs on event replay; those QA records have no provider delivery jobs. Stripe read-only inspection confirmed charges enabled and all four required live webhook event subscriptions. GA4 debug Measurement Protocol validation returned zero errors without collecting a conversion. The 84 automated checks, TypeScript, targeted ESLint and production build passed. The build used a temporary disabled webpack cache because the host disk was full; the configuration was restored. No application deployment or final event/cost cutover has been performed.

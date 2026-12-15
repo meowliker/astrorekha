@@ -192,13 +192,9 @@ async function handlePOST(request: NextRequest) {
       )
     )
       return json({ error: "Enter a date and nonnegative USD costs." }, 400);
-    const result = await db.from("us_astro_map_costs").upsert({
-      day: body.day,
-      ad_spend_cents: body.adSpend,
-      fulfillment_cents: body.fulfillment,
-      note: String(body.note || "").slice(0, 1000),
-      updated_by: actor.id,
-      updated_at: new Date().toISOString(),
+    const result = await db.rpc("set_us_astro_map_cost", {
+      p_day: body.day, p_ad: body.adSpend, p_fulfillment: body.fulfillment,
+      p_note: String(body.note || "").slice(0, 1000), p_actor: actor.id,
     });
     if (result.error) throw new Error("Unable to save costs");
     const audit = await db.from("us_astro_map_audit").insert({
