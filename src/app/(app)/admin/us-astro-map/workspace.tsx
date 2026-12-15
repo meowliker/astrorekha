@@ -28,7 +28,7 @@ type Order = {
   refunded_cents: number;
   birth_details_required?: boolean;
   birth_details_confirmed_at?: string | null;
-  birth_details?: { birthDate: string; birthPlace: string; birthTime: string; unknownTime: boolean } | null;
+  birth_details?: { fullName?: string; birthDate: string; birthPlace: string; birthTime: string; unknownTime: boolean } | null;
   us_astro_map_report_jobs?: {
     status: string;
     stage: string;
@@ -910,7 +910,7 @@ function OrderDetail({ id, close }: { id: string; close: () => void }) {
                 automatically. Files and jobs stay private in this workspace.
               </p>
               {awaitingBirthDetails(data.order) && <p className="mb-4 rounded-lg bg-amber-500/10 p-4 text-sm text-amber-200">Waiting for the customer to confirm their birth details. Their payment confirmation email includes a secure link to complete this step. Report generation and report delivery are blocked until confirmation.</p>}
-              {data.order.birth_details && <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm"><p className="mb-2 font-medium">Confirmed report inputs · {dateTime(data.order.birth_details_confirmed_at || null)}</p><p>{data.order.birth_details.birthPlace}</p><p>{data.order.birth_details.birthDate} · {data.order.birth_details.birthTime}{data.order.birth_details.unknownTime ? " (time unknown; noon default)" : ""}</p></div>}
+              {data.order.birth_details && <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm"><p className="mb-2 font-medium">Confirmed report inputs · {dateTime(data.order.birth_details_confirmed_at || null)}</p>{data.order.birth_details.fullName && <p>Full name: {data.order.birth_details.fullName}</p>}<p>{data.order.birth_details.birthPlace}</p><p>{data.order.birth_details.birthDate} · {data.order.birth_details.birthTime}{data.order.birth_details.unknownTime ? " (time unknown; noon default)" : ""}</p></div>}
               {data.generation && (
                 <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm">
                   <p className="font-medium">

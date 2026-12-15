@@ -789,9 +789,10 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'accepted');
     // New checkout inputs are durable, payment-gated and atomically release exactly one report job.
     await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215190000_astro_map_birth_confirmation.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215200000_astro_map_confirmed_full_name.sql"), "utf8"));
     const confirmedOrder = "us_am_" + "9".repeat(20);
     await q("insert into us_astro_map_orders(id,session_id,checkout_key,checkout_fingerprint,customer_name,customer_email,answers,amount_cents,payment_mode,environment,birth_details_required) values($1,$2,'99999999-9999-4999-8999-999999999999','fp','QA','qa@example.invalid',$3,2700,'live','production',true)", [confirmedOrder,sid,JSON.stringify(fullAnswers())]);
-    const details = { birthPlace:"Chicago, Illinois, United States",birthDate:"1992-02-29",birthTime:"23:47",unknownTime:false };
+    const details = { fullName:"Taylor Morgan", birthPlace:"Chicago, Illinois, United States",birthDate:"1992-02-29",birthTime:"23:47",unknownTime:false };
     const confirmDetails = (value=details) => q("select confirm_us_astro_map_birth_details($1,$2) saved",[confirmedOrder,JSON.stringify(value)]);
     await assert.rejects(confirmDetails(), /Eligible paid order/);
     await q("update us_astro_map_orders set payment_status='paid',paid_at=now()-interval '1 minute',delivery_due_at=now()+interval '24 hours',stripe_payment_id='pi_confirm',stripe_charge_id='ch_confirm' where id=$1",[confirmedOrder]);
@@ -801,6 +802,7 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     const waitingClaim = await q("select * from claim_us_astro_map_report()");
     assert.ok(waitingClaim.every(row=>row.order_id!==confirmedOrder));
     await q("delete from us_astro_map_report_jobs where order_id=$1",[confirmedOrder]);
+    await assert.rejects(confirmDetails({...details,fullName:''}),/Invalid birth details/);
     await assert.rejects(confirmDetails({...details,birthDate:'1992-02-30'}),/Invalid birth details/);
     await assert.rejects(confirmDetails({...details,birthTime:'24:00'}),/Invalid birth details/);
     await assert.rejects(confirmDetails({...details,unknownTime:true}),/Invalid birth details/);
@@ -1502,8 +1504,11 @@ test("tracking dispatcher excludes previews, waits for new Meta configuration an
 
 test("confirmed birth inputs preserve the purchase snapshot and never infer a known birth time", () => {
   const {parseBirthDetails,confirmedReportAnswers,needsBirthDetails}=require('../src/lib/astro-map/birth-details');
-  const values={birthPlace:'  New York, NY, United States  ',birthDate:'1990-06-15',birthTime:'00:35',unknownTime:false};
+  const values={fullName:"  Taylor Morgan  ",birthPlace:'  New York, NY, United States  ',birthDate:'1990-06-15',birthTime:'00:35',unknownTime:false};
   const valid=parseBirthDetails(values);
+  assert.equal(valid.fullName,'Taylor Morgan');
+  assert.equal(parseBirthDetails({...values,fullName:''}),null);
+  assert.equal(parseBirthDetails({...values,fullName:'<script>'}),null);
   assert.equal(valid.birthTime,'00:35');
   assert.equal(valid.birthPlace,'New York, NY, United States');
   assert.equal(parseBirthDetails({...values,birthTime:'',unknownTime:false}),null);
@@ -1517,7 +1522,10 @@ test("confirmed birth inputs preserve the purchase snapshot and never infer a kn
   assert.throws(()=>confirmedReportAnswers(order),/not been confirmed/);
   order.birth_details_confirmed_at=new Date().toISOString();order.birth_details=valid;
   const merged=confirmedReportAnswers(order);
+  assert.equal(merged.name,'Taylor Morgan');
   assert.equal(merged.birthTime,'00:35');
+  const legacy={...order,birth_details:{...valid}};delete legacy.birth_details.fullName;
+  assert.equal(confirmedReportAnswers(legacy).birthTime,'00:35');
   assert.notEqual(order.answers.birthTime,'00:35');
   order.birth_details=unknown;
   assert.equal(catalog.reportBirthTime(confirmedReportAnswers(order)).approximate,true);
@@ -1539,7 +1547,7 @@ test("birth-details API requires its order receipt, verified payment, and a comm
     committed||={confirmedAt:new Date().toISOString(),birthDetails:args.p_details};
     return {data:committed};
   }}));
-  const details={birthPlace:'Chicago, Illinois, United States',birthDate:'1990-06-15',birthTime:'12:30',unknownTime:false};
+  const details={fullName:'Taylor Morgan',birthPlace:'Chicago, Illinois, United States',birthDate:'1990-06-15',birthTime:'12:30',unknownTime:false};
   const request=(body,receiptId=id,origin='https://astrorekha.com')=>new NextRequest('https://astrorekha.com/api/us/astro-map/payment/birth-details',{method:'POST',headers:{origin,'content-type':'application/json',cookie:`ar_am_receipt_${id}=${payments.receiptCookie(receiptId).value}`},body:JSON.stringify(body)});
   assert.equal((await POST(request({order:id,details},id,'https://evil.example'))).status,403);
   assert.equal((await POST(request({order:id,details},other))).status,403);
@@ -1572,4 +1580,17 @@ test("secure email access is order-bound, expires, and exchanges into an HttpOnl
   const response=await POST(req('https://astrorekha.com',token));assert.equal(response.status,200);
   const cookie=response.cookies.get(`ar_am_receipt_${id}`);assert.equal(cookie.httpOnly,true);
   assert.equal(payments.validReceipt(id,cookie.value),true);
+});
+
+test("typed birth time and Eastern delivery labels handle noon, midnight and daylight saving", () => {
+  const {parseTypedBirthTime,deliveryTimeLabel,birthDetailsDraft}=require('../src/lib/astro-map/birth-details');
+  assert.equal(parseTypedBirthTime('12:00 AM'),'00:00');
+  assert.equal(parseTypedBirthTime('12:00 pm'),'12:00');
+  assert.equal(parseTypedBirthTime('9:30 PM'),'21:30');
+  assert.equal(parseTypedBirthTime('14:30'),'14:30');
+  for(const invalid of ['24:00','9:99 AM','13:30 PM','bad']) assert.equal(parseTypedBirthTime(invalid),null);
+  assert.match(deliveryTimeLabel('2026-12-16T18:00:00Z'),/1:00 PM EST/);
+  assert.match(deliveryTimeLabel('2026-07-16T18:00:00Z'),/2:00 PM EDT/);
+  const draft=birthDetailsDraft({answers:{birthDate:'1990-06-15',birthPlace:'Chicago, Illinois, United States'}});
+  assert.equal(draft.birthDate,'1990-06-15');assert.equal(draft.birthPlace,'Chicago, Illinois, United States');assert.equal(draft.fullName,'');
 });

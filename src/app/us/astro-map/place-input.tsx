@@ -59,7 +59,7 @@ export function PlaceInput({ value, onChange, autoDetect = true }: { value: stri
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(
-          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=20&language=en&format=json`,
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query.split(",")[0].trim())}&count=20&language=en&format=json`,
           { signal: controller.signal },
         );
         if (!response.ok) throw new Error("Place search unavailable");
@@ -101,6 +101,7 @@ export function PlaceInput({ value, onChange, autoDetect = true }: { value: stri
   function choose(place: Place) {
     edited.current = true;
     onChange(place.label);
+    setQuery(place.label);
     setOpen(false);
     setActive(-1);
   }
@@ -124,9 +125,9 @@ export function PlaceInput({ value, onChange, autoDetect = true }: { value: stri
             setActive(-1);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => { setQuery(value.trim()); setOpen(true); }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") { setOpen(false); setActive(-1); }
+            if (event.key === "Escape" && open) { event.stopPropagation(); event.preventDefault(); setOpen(false); setActive(-1); }
             if ((event.key === "ArrowDown" || event.key === "ArrowUp") && options.length) {
               event.preventDefault();
               setOpen(true);

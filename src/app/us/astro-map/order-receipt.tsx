@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, CheckCheck, Clock3, Copy, LoaderCircle, Mail, MapPin, ShieldCheck, X } from "lucide-react";
 import { ASTRO_MAP_PATH, money, validOrderId } from "@/lib/astro-map/catalog";
-import { parseBirthDetails, type BirthDetails } from "@/lib/astro-map/birth-details";
+import { parseBirthDetails, parseTypedBirthTime, typedBirthTime, deliveryTimeLabel, type BirthDetails } from "@/lib/astro-map/birth-details";
 import { BirthDateInput } from "./birth-date-input";
 import { PlaceInput } from "./place-input";
 import shared from "./astro-map.module.css";
@@ -114,14 +114,14 @@ export function OrderReceipt() {
           <Mail size={21} aria-hidden="true" /><div><span className={styles.label}>Delivery email</span><strong>{data.customerEmail}</strong></div>
         </div>
         {confirmed && data.refundedCents === 0 && <div className={styles.delivery}>
-          <Clock3 size={21} aria-hidden="true" /><div><span className={styles.label}>{sent ? "Report delivery" : "Expected within 24 hours"}</span><strong>{sent ? "Sent to your email" : data.deliveryDueAt ? `By ${new Date(data.deliveryDueAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}` : "We’ll email you when it’s ready"}</strong></div>
+          <Clock3 size={21} aria-hidden="true" /><div><span className={styles.label}>{sent ? "Report delivery" : "Expected within 24 hours"}</span><strong>{sent ? "Sent to your email" : data.deliveryDueAt ? `By ${deliveryTimeLabel(data.deliveryDueAt)}` : "We’ll email you when it’s ready"}</strong></div>
         </div>}
         {confirmed && data.detailsConfirmedAt && data.birthDetails && <div className={styles.savedDetails}>
-          <p><ShieldCheck size={17} /> Birth details securely saved</p>
-          <dl><div><dt>Place of birth</dt><dd>{data.birthDetails.birthPlace}</dd></div><div><dt>Date of birth</dt><dd>{dateLabel(data.birthDetails.birthDate)}</dd></div><div><dt>Time of birth</dt><dd>{timeLabel(data.birthDetails)}</dd></div></dl>
+          <p><ShieldCheck size={17} /> Your details are securely saved</p>
+          <dl>{data.birthDetails.fullName && <div><dt>Full name</dt><dd>{data.birthDetails.fullName}</dd></div>}<div><dt>Place of birth</dt><dd>{data.birthDetails.birthPlace}</dd></div><div><dt>Date of birth</dt><dd>{dateLabel(data.birthDetails.birthDate)}</dd></div><div><dt>Time of birth</dt><dd>{timeLabel(data.birthDetails)}</dd></div></dl>
         </div>}
       </div>}
-      {needsDetails && <button className={`${shared.primary} ${styles.action}`} onClick={() => setModal(true)}>Confirm birth details <ArrowRight size={18} /></button>}
+      {needsDetails && <button className={`${shared.primary} ${styles.action}`} onClick={() => setModal(true)}>Confirm your details <ArrowRight size={18} /></button>}
       {!paid && <button className={`${shared.primary} ${styles.action}`} disabled={checking} onClick={() => setRetry(n => n + 1)}>{checking ? "Checking payment…" : "Check payment status"}</button>}
       {data?.status === "failed" && <a className={styles.returnLink} href={`${ASTRO_MAP_PATH}/checkout`} onClick={() => sessionStorage.removeItem("ar_us_astro_map_checkout")}>Return to checkout</a>}
       {error && <p className={styles.error} role="alert">{error}</p>}
@@ -141,10 +141,11 @@ function BirthConfirmation({ orderId, initial, onClose, onSaved, onReload }: {
   const [details, setDetails] = useState<BirthDetails>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(draftKey(orderId)) || "null");
-      if (saved?.savedAt > Date.now() - 7 * 86400000 && typeof saved.details?.birthPlace === "string" && typeof saved.details?.birthDate === "string" && typeof saved.details?.birthTime === "string" && typeof saved.details?.unknownTime === "boolean") return saved.details;
+      if (saved?.savedAt > Date.now() - 7 * 86400000 && typeof saved.details?.birthPlace === "string" && typeof saved.details?.birthDate === "string" && typeof saved.details?.birthTime === "string" && typeof saved.details?.unknownTime === "boolean") return { ...saved.details, fullName: saved.details.fullName || initial.fullName || "" };
     } catch { /* Fall back to the purchased quiz snapshot. */ }
     return initial;
   });
+  const [timeText, setTimeText] = useState(() => typedBirthTime(details.birthTime));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -167,7 +168,7 @@ function BirthConfirmation({ orderId, initial, onClose, onSaved, onReload }: {
     event.preventDefault();
     if (submitting.current) return;
     const canonical = parseBirthDetails(details);
-    if (!canonical) { setError("Check your birth date and birthplace, and enter your birth time or choose the default-time option."); return; }
+    if (!canonical) { setError("Enter your full name, check your birth date and birthplace, and enter your birth time or choose the default-time option."); return; }
     submitting.current = true; setBusy(true); setError("");
     try {
       // Retry the same immutable payload; the server returns the original save on replay.
@@ -195,28 +196,19 @@ function BirthConfirmation({ orderId, initial, onClose, onSaved, onReload }: {
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : "Unable to save. Please try again."); }
     finally { submitting.current = false; if (alive.current) setBusy(false); }
   }
-  const [h, m] = details.birthTime.split(":");
-  const hour = h && /\d/.test(h) ? String(Number(h) % 12 || 12) : "";
-  const period = h && Number(h) >= 12 ? "PM" : "AM";
-  function setTime(newHour: string, minute: string, ampm: string) {
-    change({ birthTime: newHour ? `${String(Number(newHour) % 12 + (ampm === "PM" ? 12 : 0)).padStart(2, "0")}:${minute || "00"}` : "" });
-  }
   return <dialog ref={dialog} className={styles.modal} aria-labelledby="birth-confirmation-title" aria-describedby="birth-confirmation-description" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <button className={styles.close} type="button" aria-label="Finish later" disabled={busy} onClick={onClose}><X size={22} /></button>
     <div className={styles.modalMark}><MapPin size={23} /></div>
-    <h2 id="birth-confirmation-title" tabIndex={-1}>Confirm your birth details</h2>
+    <h2 id="birth-confirmation-title" tabIndex={-1}>Confirm your details</h2>
     <p id="birth-confirmation-description" className={styles.modalIntro}>We’ll use these details to create your personalized report. Please check everything before confirming.</p>
     <form onSubmit={submit}>
       <fieldset disabled={busy} className={styles.fields}>
+        <div><label htmlFor="full-name">Full name <span>*</span></label><input className={styles.textInput} id="full-name" name="name" autoComplete="name" required maxLength={120} placeholder="Enter your full name" value={details.fullName || ""} onChange={e => change({ fullName: e.target.value })} /><small className={styles.fieldHint}>Enter the full name to use for your numerology report.</small></div>
         <div><label htmlFor="birth-place">Place of birth <span>*</span></label><PlaceInput value={details.birthPlace} autoDetect={false} onChange={birthPlace => change({ birthPlace })} /></div>
         <div><label htmlFor="birth-date">Date of birth <span>*</span></label><BirthDateInput value={details.birthDate} onChange={birthDate => change({ birthDate })} /></div>
         <div><label id="birth-time-label">Time of birth {!details.unknownTime && <span>*</span>}</label>
-          <div className={styles.time} role="group" aria-labelledby="birth-time-label">
-            <select aria-label="Birth hour" disabled={details.unknownTime} value={details.unknownTime ? "12" : hour} onChange={e => setTime(e.target.value, m || "00", period)}><option value="">hh</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)}>{String(i + 1).padStart(2, "0")}</option>)}</select>
-            <span aria-hidden="true">:</span>
-            <select aria-label="Birth minute" disabled={details.unknownTime} value={details.unknownTime ? "00" : m || "00"} onChange={e => setTime(hour || "12", e.target.value, period)}>{Array.from({ length: 60 }, (_, i) => <option key={i} value={String(i).padStart(2, "0")}>{String(i).padStart(2, "0")}</option>)}</select>
-            <select aria-label="AM or PM" disabled={details.unknownTime} value={details.unknownTime ? "PM" : period} onChange={e => setTime(hour || "12", m || "00", e.target.value)}><option>AM</option><option>PM</option></select>
-          </div>
+          <input className={styles.textInput} aria-labelledby="birth-time-label" aria-describedby="birth-time-help" type="text" autoComplete="off" placeholder="hh:mm AM/PM" maxLength={12} disabled={details.unknownTime} value={details.unknownTime ? "12:00 PM" : timeText} onChange={e => { setTimeText(e.target.value); change({ birthTime: parseTypedBirthTime(e.target.value) || e.target.value }); }} />
+          <small id="birth-time-help" className={styles.fieldHint}>Local birth time, e.g. 9:30 AM or 14:30.</small>
         </div>
         <label className={styles.unknown}><input type="checkbox" role="switch" checked={details.unknownTime} onChange={e => change({ unknownTime: e.target.checked })} /><span className={styles.toggle} aria-hidden="true" /><span>I don’t know my birth time.<small>Use the default time of 12:00 PM.</small></span></label>
       </fieldset>
