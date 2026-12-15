@@ -6,34 +6,34 @@ import styles from "./why-astrorekha.module.css";
 
 const benefits = [
   {
-    title: "A map with you at the center",
-    description: "Your birth date and birthplace shape your personal astrocartography map. Explore the planetary lines that connect your story with places around the world.",
-    category: "Your personal map",
+    title: "A Fresh Perspective on Moving",
+    description: "The location insights gave me a fresh perspective on the places I’ve been considering for a move. It was fun to see how different cities connected with the themes I’m looking for in this next chapter.",
+    category: "Lena Morris",
   },
   {
-    title: "Explore what matters to you",
-    description: "Love, career, belonging, or a fresh start—your goals give your journey direction. Discover location themes that speak to the life you want to explore.",
-    category: "Love, career & personal growth",
+    title: "A Fun Way to Plan a Trip",
+    description: "I’ve always wondered why certain places feel energizing while others feel more peaceful. The personalized map gave me interesting ideas to reflect on as I plan future trips.",
+    category: "Marcus Reed",
   },
   {
-    title: "Make sense of your planetary lines",
-    description: "Go beyond the lines on a map. Read what each planet represents and explore its connection to relationships, work, home, and personal growth.",
-    category: "Planetary line explanations",
+    title: "Helped Me Think About My Next Chapter",
+    description: "This helped me look at my upcoming move from a new angle. I enjoyed exploring the themes associated with different locations and thinking about what kind of environment might suit me best.",
+    category: "Emily Carter",
   },
   {
-    title: "A new perspective on places",
-    description: "Revisit a city you love or explore somewhere you have never been. Use your map to discover new travel ideas and reflect on where you could feel more connected.",
-    category: "Location insights",
+    title: "A More Personal Travel Guide",
+    description: "I used the location insights while planning a longer trip, and they made comparing destinations feel more personal. It was a thoughtful way to explore what I’m hoping to experience.",
+    category: "Sophie Turner",
   },
   {
-    title: "Yours to keep and revisit",
-    description: "Receive your personal PDF report by email. Save it, read it at your own pace, and return to your map whenever a new destination catches your imagination.",
-    category: "Delivered to your inbox",
+    title: "Made Me Curious About New Places",
+    description: "The map sparked my curiosity about places I’d never considered living. I liked having a personal starting point for researching cities and imagining what life there might be like.",
+    category: "Daniel Brooks",
   },
   {
-    title: "One payment. Your whole journey.",
-    description: "Get your personalized Astro Map report with a single purchase. There is no subscription or recurring charge—just your guide, ready to explore whenever you are.",
-    category: "No subscription",
+    title: "Thought-Provoking Location Insights",
+    description: "I found the location insights easy to explore and surprisingly thought-provoking. They helped me put words to the different qualities I’m drawn to when choosing where to travel or settle.",
+    category: "Ava Bennett",
   },
 ];
 
