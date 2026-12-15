@@ -73,3 +73,5 @@
 .modal h2:focus { outline: none; }
 
 .modal input:focus-visible, .modal button:focus-visible { outline-color: #e51148; }
+
+.modal input[role="combobox"]:not([type="checkbox"]) { border-radius: 16px; }

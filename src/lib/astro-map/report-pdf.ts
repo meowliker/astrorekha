@@ -143,6 +143,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
     y += 9;
   }
   const b = report.birthData;
+  const defaultTime = `${b.hour % 12 || 12}:${String(b.minute).padStart(2, "0")} ${b.hour >= 12 ? "PM" : "AM"}`;
   page("A world of possibilities", `${name},\nfind your place.`);
   text("YOUR PERSONALIZED ASTROCARTOGRAPHY REPORT", 11, "#D4AF37");
   const overview = await mapImage(report.featuredLines, report.cityHighlights);
@@ -153,7 +154,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
   );
   text(
     report.approximate
-      ? "Birth time unknown: exploratory noon chart. Precise locations cannot be inferred."
+      ? `Birth time unknown: exploratory ${defaultTime} chart. Precise locations cannot be inferred.`
       : `Local birth time: ${String(b.hour).padStart(2, "0")}:${String(b.minute).padStart(2, "0")} | UTC${b.timezone >= 0 ? "+" : ""}${b.timezone}`,
   );
   text(`Your priorities: ${report.goals.join(", ")}.`, 11, "#D4AF37");
@@ -189,7 +190,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
   heading("Accuracy and perspective");
   text(
     report.approximate
-      ? "No birth time was provided. We used 12:00 noon at your birthplace only to illustrate the method. A different time can shift the lines substantially. City rankings have been omitted; do not use this map for location decisions. Retrieve a birth record if you want a time-specific reading."
+      ? `No birth time was provided. We used ${defaultTime} at your birthplace only to illustrate the method. A different time can shift the lines substantially. City rankings have been omitted; do not use this map for location decisions. Retrieve a birth record if you want a time-specific reading.`
       : "The map uses your supplied local birth time, resolved birthplace coordinates and historical UTC offset. Errors in birth time can move lines significantly (roughly 1 degree of longitude per 4 minutes). Verify the information on the cover before using this reading.",
   );
   text(
@@ -200,7 +201,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
   page(
     "02 / The world view",
     report.approximate
-      ? "Your illustrative noon map"
+      ? "Your illustrative map"
       : "Your selected planetary lines",
   );
   doc.addImage(new Uint8Array(overview), "PNG", 18, y, 174, 87);
@@ -225,7 +226,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
     );
   else
     text(
-      "ILLUSTRATIVE ONLY: these are noon positions, not confirmed lines for your birth moment.",
+      "ILLUSTRATIVE ONLY: these are default-time positions, not confirmed lines for your birth moment.",
       11,
       "#D4AF37",
     );
@@ -251,7 +252,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
   if (report.approximate) {
     page("04 / Location exploration", "Explore without false precision");
     text(
-      "Because your birth time is unknown, this report intentionally does not name your best cities or calculate a personal city ranking. Noon lines are examples of how the system works, not recommendations for where you should move.",
+      "Because your birth time is unknown, this report intentionally does not name your best cities or calculate a personal city ranking. Default-time lines are examples of how the system works, not recommendations for where you should move.",
     );
     heading("Build your own shortlist");
     text(
@@ -311,7 +312,7 @@ export async function renderMapReport(report: MapReport, orderId: string) {
         ic = report.lines.find((l) => l.planet === planet && l.angle === "IC")!;
       text(
         report.approximate
-          ? `${planet} positions shown on your noon chart are illustrative. The same planet can express differently through identity (AC), partnership (DC), vocation (MC) and home (IC).`
+          ? `${planet} positions shown on your default-time chart are illustrative. The same planet can express differently through identity (AC), partnership (DC), vocation (MC) and home (IC).`
           : `Your ${planet} MC meridian is near ${mc.points[0].lng.toFixed(1)} degrees longitude; the IC meridian is near ${ic.points[0].lng.toFixed(1)} degrees. AC and DC curves change longitude with latitude. These positions come from your calculated birth map.`,
         10,
         "#A1A1AA",

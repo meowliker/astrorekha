@@ -23,7 +23,7 @@ export function parseBirthDetails(value: unknown, now = new Date(), requireName 
   const adult = new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate()));
   if (date > adult) return null;
   if (!input.unknownTime && (typeof input.birthTime !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime))) return null;
-  return { ...(fullName ? { fullName } : {}), birthPlace, birthDate, birthTime: input.unknownTime ? "12:00" : input.birthTime as string, unknownTime: input.unknownTime };
+  return { ...(fullName ? { fullName } : {}), birthPlace, birthDate, birthTime: input.unknownTime ? (!requireName && typeof input.birthTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime) ? input.birthTime : "00:30") : input.birthTime as string, unknownTime: input.unknownTime };
 }
 
 export type BirthDetailsOrder = {
@@ -40,7 +40,7 @@ export function confirmedReportAnswers(order: BirthDetailsOrder): Answers {
   if (!order.birth_details_confirmed_at) return order.answers; // Previously fulfilled orders keep their original inputs.
   const details = parseBirthDetails(order.birth_details, new Date(), false);
   if (!details) throw new Error("Birth details are invalid");
-  return { ...order.answers, ...(details.fullName ? { name: details.fullName } : {}), birthDate: details.birthDate, birthPlace: details.birthPlace, birthTime: details.unknownTime ? "unknown" : details.birthTime };
+  return { ...order.answers, ...(details.fullName ? { name: details.fullName } : {}), birthDate: details.birthDate, birthPlace: details.birthPlace, birthTime: details.birthTime, birthTimeUnknown: details.unknownTime ? "true" : "false" };
 }
 export function birthDetailsDraft(order: BirthDetailsOrder) {
   if (order.birth_details_confirmed_at && order.birth_details) return order.birth_details;
@@ -49,8 +49,8 @@ export function birthDetailsDraft(order: BirthDetailsOrder) {
     fullName: typeof order.answers.name === "string" ? order.answers.name : "",
     birthPlace: String(order.answers.birthPlace || ""),
     birthDate: String(order.answers.birthDate || ""),
-    birthTime: typeof time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : "",
-    unknownTime: time === "unknown",
+    birthTime: typeof time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : "00:30",
+    unknownTime: !(typeof time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)),
   };
 }
 

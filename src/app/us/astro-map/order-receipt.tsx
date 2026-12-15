@@ -25,7 +25,7 @@ type OrderStatus = {
 const draftKey = (id: string) => `ar_am_birth_confirmation_${id}`;
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 function timeLabel(details: BirthDetails) {
-  if (details.unknownTime) return "12:00 PM · birth time unknown";
+  if (details.unknownTime) return `${typedBirthTime(details.birthTime)} · birth time unknown`;
   const [h, m] = details.birthTime.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
@@ -203,14 +203,13 @@ function BirthConfirmation({ orderId, initial, onClose, onSaved, onReload }: {
     <p id="birth-confirmation-description" className={styles.modalIntro}>We’ll use these details to create your personalized report. Please check everything before confirming.</p>
     <form onSubmit={submit}>
       <fieldset disabled={busy} className={styles.fields}>
-        <div><label htmlFor="full-name">Full name <span>*</span></label><input className={styles.textInput} id="full-name" name="name" autoComplete="name" required maxLength={120} placeholder="Enter your full name" value={details.fullName || ""} onChange={e => change({ fullName: e.target.value })} /><small className={styles.fieldHint}>Enter the full name to use for your numerology report.</small></div>
+        <div><label htmlFor="full-name">Full name <span>*</span></label><input className={styles.textInput} id="full-name" name="name" autoComplete="name" required maxLength={120} placeholder="Enter your full name" value={details.fullName || ""} onChange={e => change({ fullName: e.target.value })} /></div>
         <div><label htmlFor="birth-place">Place of birth <span>*</span></label><PlaceInput value={details.birthPlace} autoDetect={false} onChange={birthPlace => change({ birthPlace })} /></div>
         <div><label htmlFor="birth-date">Date of birth <span>*</span></label><BirthDateInput value={details.birthDate} onChange={birthDate => change({ birthDate })} /></div>
         <div><label id="birth-time-label">Time of birth {!details.unknownTime && <span>*</span>}</label>
-          <input className={styles.textInput} aria-labelledby="birth-time-label" aria-describedby="birth-time-help" type="text" autoComplete="off" placeholder="hh:mm AM/PM" maxLength={12} disabled={details.unknownTime} value={details.unknownTime ? "12:00 PM" : timeText} onChange={e => { setTimeText(e.target.value); change({ birthTime: parseTypedBirthTime(e.target.value) || e.target.value }); }} />
-          <small id="birth-time-help" className={styles.fieldHint}>Local birth time, e.g. 9:30 AM or 14:30.</small>
+          <input className={styles.textInput} aria-labelledby="birth-time-label" type="text" autoComplete="off" placeholder="hh:mm AM/PM" maxLength={12} disabled={details.unknownTime} value={details.unknownTime ? "12:30 AM" : timeText} onChange={e => { setTimeText(e.target.value); change({ birthTime: parseTypedBirthTime(e.target.value) || e.target.value }); }} />
         </div>
-        <label className={styles.unknown}><input type="checkbox" role="switch" checked={details.unknownTime} onChange={e => change({ unknownTime: e.target.checked })} /><span className={styles.toggle} aria-hidden="true" /><span>I don’t know my birth time.<small>Use the default time of 12:00 PM.</small></span></label>
+        <label className={styles.unknown}><input type="checkbox" role="switch" checked={details.unknownTime} onChange={e => change({ unknownTime: e.target.checked })} /><span className={styles.toggle} aria-hidden="true" /><span>I don’t know my birth time.<small>Use the default time of 12:30 AM.</small></span></label>
       </fieldset>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {conflict ? <button className={shared.primary} type="button" onClick={onReload}>View saved details</button> : <button className={`${shared.primary} ${styles.confirm}`} disabled={busy} type="submit">{busy ? <><LoaderCircle size={19} className={styles.spinner} /> Saving your details…</> : <>Confirm details <ArrowRight size={19} /></>}</button>}

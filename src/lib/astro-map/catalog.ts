@@ -540,7 +540,7 @@ export function reportBirthTime(answers: Answers) {
   const value = answers.birthTime;
   if (typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
     const [hour, minute] = value.split(":").map(Number);
-    return { hour, minute, approximate: false };
+    return { hour, minute, approximate: answers.birthTimeUnknown === "true" };
   }
   return { hour: 12, minute: 0, approximate: true };
 }

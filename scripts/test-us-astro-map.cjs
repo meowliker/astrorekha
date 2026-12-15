@@ -790,6 +790,7 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     // New checkout inputs are durable, payment-gated and atomically release exactly one report job.
     await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215190000_astro_map_birth_confirmation.sql"), "utf8"));
     await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215200000_astro_map_confirmed_full_name.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215210000_astro_map_unknown_time_default.sql"), "utf8"));
     const confirmedOrder = "us_am_" + "9".repeat(20);
     await q("insert into us_astro_map_orders(id,session_id,checkout_key,checkout_fingerprint,customer_name,customer_email,answers,amount_cents,payment_mode,environment,birth_details_required) values($1,$2,'99999999-9999-4999-8999-999999999999','fp','QA','qa@example.invalid',$3,2700,'live','production',true)", [confirmedOrder,sid,JSON.stringify(fullAnswers())]);
     const details = { fullName:"Taylor Morgan", birthPlace:"Chicago, Illinois, United States",birthDate:"1992-02-29",birthTime:"23:47",unknownTime:false };
@@ -807,7 +808,8 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     await assert.rejects(confirmDetails({...details,birthTime:'24:00'}),/Invalid birth details/);
     await assert.rejects(confirmDetails({...details,unknownTime:true}),/Invalid birth details/);
     await db.exec('begin');
-    await confirmDetails();
+    const defaultSaved=await confirmDetails({...details,unknownTime:true,birthTime:"00:30"});
+    assert.equal(defaultSaved[0].saved.birthDetails.birthTime,"00:30");
     await db.exec('rollback');
     assert.equal((await q("select birth_details_confirmed_at from us_astro_map_orders where id=$1",[confirmedOrder]))[0].birth_details_confirmed_at,null);
     assert.equal((await q("select count(*)::int n from us_astro_map_report_jobs where order_id=$1",[confirmedOrder]))[0].n,0);
@@ -1516,7 +1518,7 @@ test("confirmed birth inputs preserve the purchase snapshot and never infer a kn
   assert.equal(parseBirthDetails({...values,birthDate:'2020-01-01'}),null);
   assert.equal(parseBirthDetails({...values,birthPlace:'<script>'}),null);
   const unknown=parseBirthDetails({...values,birthTime:'bad',unknownTime:true});
-  assert.equal(unknown.birthTime,'12:00');
+  assert.equal(unknown.birthTime,'00:30');
   const order={answers:fullAnswers(),birth_details_required:true,birth_details_confirmed_at:null};
   assert.equal(needsBirthDetails(order),true);
   assert.throws(()=>confirmedReportAnswers(order),/not been confirmed/);
@@ -1528,7 +1530,9 @@ test("confirmed birth inputs preserve the purchase snapshot and never infer a kn
   assert.equal(confirmedReportAnswers(legacy).birthTime,'00:35');
   assert.notEqual(order.answers.birthTime,'00:35');
   order.birth_details=unknown;
-  assert.equal(catalog.reportBirthTime(confirmedReportAnswers(order)).approximate,true);
+  assert.deepEqual(catalog.reportBirthTime(confirmedReportAnswers(order)),{hour:0,minute:30,approximate:true});
+  order.birth_details={...unknown,birthTime:'12:00'};
+  assert.deepEqual(catalog.reportBirthTime(confirmedReportAnswers(order)),{hour:12,minute:0,approximate:true});
 });
 
 test("birth-details API requires its order receipt, verified payment, and a committed save", async t => {
@@ -1592,5 +1596,5 @@ test("typed birth time and Eastern delivery labels handle noon, midnight and day
   assert.match(deliveryTimeLabel('2026-12-16T18:00:00Z'),/1:00 PM EST/);
   assert.match(deliveryTimeLabel('2026-07-16T18:00:00Z'),/2:00 PM EDT/);
   const draft=birthDetailsDraft({answers:{birthDate:'1990-06-15',birthPlace:'Chicago, Illinois, United States'}});
-  assert.equal(draft.birthDate,'1990-06-15');assert.equal(draft.birthPlace,'Chicago, Illinois, United States');assert.equal(draft.fullName,'');
+  assert.equal(draft.birthDate,'1990-06-15');assert.equal(draft.birthPlace,'Chicago, Illinois, United States');assert.equal(draft.fullName,'');assert.equal(draft.unknownTime,true);assert.equal(draft.birthTime,'00:30');
 });

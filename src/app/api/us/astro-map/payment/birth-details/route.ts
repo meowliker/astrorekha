@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
       return json({ error: "Open the secure order link in your confirmation email to save your details." }, 403);
     }
     const details = parseBirthDetails(body.details);
-    if (!details) return json({ error: "Enter your full name and check your birthplace, birth date and time. If you don’t know the time, choose the 12:00 PM option." }, 400);
+    if (!details) return json({ error: "Enter your full name and check your birthplace, birth date and time. If you don’t know the time, choose the 12:30 AM option." }, 400);
     const order = await getOrder(id);
     if (!order) return json({ error: "Order not found." }, 404);
     if (order.payment_status !== "paid" || order.refunded_cents > 0) return json({ error: "A confirmed, nonrefunded payment is required." }, 409);
