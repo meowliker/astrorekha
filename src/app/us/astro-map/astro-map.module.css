@@ -251,6 +251,12 @@
   object-fit: contain;
   transition: opacity 0.4s;
 }
+.plainGlobePoster {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, transparent 40%, #07060a99 100%),
+    url("/astro-map/earth.webp") center / auto 100%;
+}
 .mapLabel {
   position: absolute;
   display: flex;

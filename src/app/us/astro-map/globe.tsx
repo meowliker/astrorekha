@@ -40,11 +40,18 @@ const places = [
     color: "#fb4972",
   },
 ];
-export function Globe({ locked = false }: { locked?: boolean }) {
+export function Globe({
+  locked = false,
+  showAnnotations = true,
+}: {
+  locked?: boolean;
+  showAnnotations?: boolean;
+}) {
   const mount = useRef<HTMLDivElement>(null),
     labels = useRef<(HTMLDivElement | null)[]>([]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    setReady(false);
     let disposed = false,
       frame = 0,
       cleanup = () => {};
@@ -94,7 +101,7 @@ export function Globe({ locked = false }: { locked?: boolean }) {
               Math.cos((lat * Math.PI) / 180) *
               Math.sin((lon * Math.PI) / 180),
           );
-        const arcs = places.map((place) => {
+        const arcs = (showAnnotations ? places : []).map((place) => {
           const points = Array.from({ length: 173 }, (_, i) =>
             geo(86 - i, place.lon),
           );
@@ -213,53 +220,67 @@ ${shader.fragmentShader}`.replace(
       cancelAnimationFrame(frame);
       cleanup();
     };
-  }, []);
+  }, [showAnnotations]);
   return (
     <div
       className={styles.globe}
       role="img"
-      aria-label="Illustrative globe rotating on a tilted axis, with planetary lines and geographically anchored city labels"
+      aria-label={
+        showAnnotations
+          ? "Illustrative globe rotating on a tilted axis, with planetary lines and geographically anchored city labels"
+          : "Earth rotating on a tilted axis"
+      }
     >
       <div className={styles.globeHalo} />
-      <Image
-        src="/astro-map/globe.webp"
-        width={420}
-        height={420}
-        alt=""
-        priority
-        className={styles.globePoster}
-        style={{ opacity: ready ? 0 : 1 }}
-      />
+      {showAnnotations ? (
+        <Image
+          src="/astro-map/globe.webp"
+          width={420}
+          height={420}
+          alt=""
+          priority
+          className={styles.globePoster}
+          style={{ opacity: ready ? 0 : 1 }}
+        />
+      ) : (
+        <div
+          className={`${styles.globePoster} ${styles.plainGlobePoster}`}
+          aria-hidden="true"
+          style={{ opacity: ready ? 0 : 1 }}
+        />
+      )}
       <div
         ref={mount}
         className={styles.globeCanvas}
         style={{ opacity: ready ? 1 : 0 }}
       />
-      <div
-        aria-hidden="true"
-        className={styles.geoLabels}
-        style={{ opacity: ready ? 1 : 0 }}
-      >
-        {places.map((place, i) => (
-          <div
-            key={place.city}
-            ref={(el) => {
-              labels.current[i] = el;
-            }}
-            className={styles.geoAnchor}
-            style={{ "--line-color": place.color } as CSSProperties}
-          >
-            <span className={styles.geoPin} />
-            <span className={styles.geoPill}>
-              <span>{place.city}</span>
-              <strong>
-                {locked ? "✧ " : ""}
-                {place.goal}
-              </strong>
-            </span>
-          </div>
-        ))}
-      </div>
+      {showAnnotations && (
+        <div
+          aria-hidden="true"
+          className={styles.geoLabels}
+          style={{ opacity: ready ? 1 : 0 }}
+        >
+          {places.map((place, i) => (
+            <div
+              key={place.city}
+              ref={(el) => {
+                labels.current[i] = el;
+              }}
+              className={styles.geoAnchor}
+              style={{ "--line-color": place.color } as CSSProperties}
+            >
+              <span className={styles.geoPin} />
+              <span className={styles.geoPill}>
+                <span>{place.city}</span>
+                <strong>
+                  {locked ? "✧ " : ""}
+                  {place.goal}
+                </strong>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

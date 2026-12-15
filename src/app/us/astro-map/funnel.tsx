@@ -575,7 +575,7 @@ export function AstroMapFunnel({
             </button>
           </div>
           <div className={styles.reviewGlobe}>
-            <Globe />
+            <Globe showAnnotations={false} />
           </div>
         </main>
       )}
