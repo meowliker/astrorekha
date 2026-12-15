@@ -103,7 +103,7 @@ async function handleGET(request: NextRequest) {
     let query = db
       .from("us_astro_map_orders")
       .select(
-        "id,customer_name,customer_email,amount_cents,payment_status,review_status,paid_at,created_at,delivery_due_at,refunded_cents,us_astro_map_report_jobs(status,stage,last_error)",
+        "id,customer_name,customer_email,amount_cents,payment_status,review_status,paid_at,created_at,delivery_due_at,refunded_cents,birth_details_required,birth_details_confirmed_at,us_astro_map_report_jobs(status,stage,last_error)",
         { count: "exact" },
       )
       .eq("environment", "production")

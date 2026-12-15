@@ -8,6 +8,7 @@ import {
   type Answers,
 } from "./catalog";
 import { database } from "./server";
+import type { BirthDetails } from "./birth-details";
 import { scheduleMapTracking } from "./tracking-server";
 export { stripeCheckoutConfig };
 type StripeSession = {
@@ -56,6 +57,9 @@ export type MapOrder = {
   stripe_charge_id: string | null;
   review_status: string;
   refunded_cents: number;
+  birth_details_required?: boolean;
+  birth_details?: BirthDetails | null;
+  birth_details_confirmed_at?: string | null;
 };
 export const receiptPath = (id: string) => `/us/astro-map/payment?order=${id}`;
 function receiptToken(id: string) {

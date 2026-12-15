@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { database } from "./server";
+import { confirmedReportAnswers } from "./birth-details";
 import { getOrder } from "./payments";
 import { ASTRO_MAP_BUCKET, completeAnswers, reportBirthTime } from "./catalog";
 import { buildMapReport, type MapReport } from "./report";
@@ -47,15 +48,16 @@ export async function runReportGeneration() {
       order.review_status !== "pending"
     )
       throw new Error("Order no longer eligible");
-    if (!completeAnswers(order.answers))
+    const answers = confirmedReportAnswers(order);
+    if (!completeAnswers(answers))
       throw new Error("Birth information is incomplete");
     if (!job.checkpoint.birth) {
       const engine = process.env.ASTRO_ENGINE_URL;
       if (!engine) throw new Error("Birth calculation service not configured");
-      const [year, month, day] = String(order.answers.birthDate)
+      const [year, month, day] = String(answers.birthDate)
         .split("-")
         .map(Number);
-      const { hour, minute } = reportBirthTime(order.answers);
+      const { hour, minute } = reportBirthTime(answers);
       const response = await fetch(`${engine.replace(/\/$/, "")}/calculate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -66,7 +68,7 @@ export async function runReportGeneration() {
           hour,
           minute,
           second: 0,
-          place: order.answers.birthPlace,
+          place: answers.birthPlace,
         }),
         signal: AbortSignal.timeout(45000),
         cache: "no-store",
@@ -104,7 +106,7 @@ export async function runReportGeneration() {
           day,
           hour,
           minute,
-          place: String(order.answers.birthPlace),
+          place: String(answers.birthPlace),
           latitude: b.latitude,
           longitude: b.longitude,
           timezone,
@@ -142,7 +144,7 @@ export async function runReportGeneration() {
       if (!response.ok)
         throw new Error(`Planetary map service returned ${response.status}`);
       await checkpoint(job, "pdf", {
-        report: buildMapReport(await response.json(), b, order.answers),
+        report: buildMapReport(await response.json(), b, answers),
       });
     }
     const pdf = await renderMapReport(job.checkpoint.report!, order.id);

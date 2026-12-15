@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { jsPDF } from "jspdf";
 import { ASTRO_MAP_BUCKET, money } from "./catalog";
 import { database } from "./server";
+import { needsBirthDetails } from "./birth-details";
+import { receiptAccessUrl } from "./receipt-access";
 import { getOrder } from "./payments";
 type Delivery = {
   id: string;
@@ -57,7 +59,7 @@ export async function invoicePdf(orderId: string) {
   doc.setFontSize(10);
   doc.text("One-time purchase. No recurring subscription.", 20, 184);
   doc.text(
-    "Your personalized PDF report will be delivered by email within 24 hours.",
+    "Delivery: within 24 hours of confirming your birth details.",
     20,
     193,
   );
@@ -191,7 +193,7 @@ export async function runDeliveries() {
         order.environment !== "production" ||
         order.payment_mode !== "live" ||
         order.refunded_cents > 0 ||
-        (job.kind === "report" && order.review_status !== "approved")
+        (job.kind === "report" && (order.review_status !== "approved" || needsBirthDetails(order)))
       ) {
         await patch(job, { status: "cancelled" });
         continue;
@@ -201,6 +203,9 @@ export async function runDeliveries() {
           ? await reportAttachment(order.id)
           : await invoicePdf(order.id);
       const report = job.kind === "report";
+      const awaitingDetails = needsBirthDetails(order);
+      const orderLink = order.birth_details_required ? receiptAccessUrl(order.id) : null;
+      const confirmation = `We’ve received your ${money(order.amount_cents)} payment for your personalized Astro Map report. Your payment receipt is attached. ${awaitingDetails ? "Please confirm your birth details using the secure link below so we can prepare your report. We’ll deliver your order within 24 hours after you confirm them." : "We’ll send your personalized report to this email address within 24 hours."}`;
       const payload = {
         sender: {
           email: process.env.BREVO_SENDER_EMAIL || "team@astrorekha.com",
@@ -210,7 +215,7 @@ export async function runDeliveries() {
         subject: report
           ? "Your personalized Astro Map report is here"
           : "Your AstroRekha Astro Map order is confirmed",
-        htmlContent: `<div style="font-family:Arial,sans-serif;color:#17213a;max-width:600px;margin:auto"><h1 style="color:#E11D48">AstroRekha</h1><h2>${report ? "Your world, through a new lens" : "Thank you for your order"}</h2><p>${report ? "Your personalized Astro Map report is attached as a PDF. Download it to explore your planetary lines and location insights." : "We’ve received your $37.00 payment for your personalized Astro Map report. Your payment receipt is attached. We’ll send your personalized report to this email address within 24 hours."}</p><p>Order reference: ${order.id}</p><p>Questions? Reply to this email.</p><p>With warmth,<br>AstroRekha</p><p style="font-size:12px;color:#666">For entertainment and self-reflection. Astrological insights are not a substitute for professional advice.</p></div>`,
+        htmlContent: `<div style="font-family:Arial,sans-serif;color:#17213a;max-width:600px;margin:auto"><h1 style="color:#E11D48">AstroRekha</h1><h2>${report ? "Your world, through a new lens" : "Thank you for your order"}</h2><p>${report ? "Your personalized Astro Map report is attached as a PDF. Download it to explore your planetary lines and location insights." : confirmation}</p>${orderLink ? `<p><a href="${orderLink}" style="display:inline-block;background:#E11D48;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none">${awaitingDetails ? "Confirm your birth details" : "View your order"}</a></p><p style="font-size:12px;color:#666">This private order link is valid for 30 days. Please don’t share it.</p>` : ""}<p>Order reference: ${order.id}</p><p>Questions? Reply to this email.</p><p>With warmth,<br>AstroRekha</p><p style="font-size:12px;color:#666">For entertainment and self-reflection. Astrological insights are not a substitute for professional advice.</p></div>`,
         attachment: [
           {
             name: attachment.filename,

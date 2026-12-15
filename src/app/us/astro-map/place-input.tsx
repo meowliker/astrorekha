@@ -8,7 +8,7 @@ import styles from "./astro-map.module.css";
 type Place = { name: string; detail: string; label: string };
 type SearchResult = { query: string; options: Place[]; failed: boolean };
 
-export function PlaceInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function PlaceInput({ value, onChange, autoDetect = true }: { value: string; onChange: (value: string) => void; autoDetect?: boolean }) {
   const [query, setQuery] = useState(value.trim());
   const [result, setResult] = useState<SearchResult | null>(null);
   const [open, setOpen] = useState(false);
@@ -25,7 +25,7 @@ export function PlaceInput({ value, onChange }: { value: string; onChange: (valu
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
   useEffect(() => {
-    if (edited.current) return;
+    if (!autoDetect || edited.current) return;
     let cancelled = false;
     const controller = new AbortController();
     const applyDefault = (place: string) => {
@@ -48,7 +48,7 @@ export function PlaceInput({ value, onChange }: { value: string; onChange: (valu
       }
     })();
     return () => { cancelled = true; clearTimeout(timeout); controller.abort(); };
-  }, []);
+  }, [autoDetect]);
 
   useEffect(() => {
     if (query.length < 2) return;

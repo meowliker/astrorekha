@@ -26,6 +26,9 @@ type Order = {
   paid_at: string | null;
   delivery_due_at: string | null;
   refunded_cents: number;
+  birth_details_required?: boolean;
+  birth_details_confirmed_at?: string | null;
+  birth_details?: { birthDate: string; birthPlace: string; birthTime: string; unknownTime: boolean } | null;
   us_astro_map_report_jobs?: {
     status: string;
     stage: string;
@@ -33,6 +36,8 @@ type Order = {
   } | null;
   answers?: Record<string, string | string[]>;
 };
+const awaitingBirthDetails = (order: Order) => order.birth_details_required && !order.birth_details_confirmed_at;
+const reportDue = (order: Order) => awaitingBirthDetails(order) ? null : order.birth_details_confirmed_at ? new Date(Date.parse(order.birth_details_confirmed_at) + 24 * 3600000).toISOString() : order.delivery_due_at;
 type Delivery = {
   id: string;
   kind: string;
@@ -399,13 +404,11 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                         </span>
                       </td>
                       <td className="px-4 py-4">
-                        {o.us_astro_map_report_jobs?.status ||
-                          (o.review_status === "approved"
-                            ? "ready"
-                            : "Awaiting payment")}
+                        {o.payment_status === "paid" && awaitingBirthDetails(o) ? "Awaiting birth details" : o.us_astro_map_report_jobs?.status ||
+                          (o.review_status === "approved" ? "ready" : "Awaiting payment")}
                       </td>
                       <td className="px-4 py-4 text-xs text-white/60">
-                        {dateTime(o.delivery_due_at)}
+                        {dateTime(reportDue(o))}
                       </td>
                       <td className="px-4 py-4">
                         <button
@@ -874,7 +877,7 @@ function OrderDetail({ id, close }: { id: string; close: () => void }) {
               <div className="text-sm text-white/55">
                 <p>Created: {dateTime(data.order.created_at)}</p>
                 <p>Paid: {dateTime(data.order.paid_at)}</p>
-                <p>Report due: {dateTime(data.order.delivery_due_at)}</p>
+                <p>Report due: {dateTime(reportDue(data.order))}</p>
               </div>
             </div>
             <div className="mb-7 flex flex-wrap gap-2">
@@ -902,10 +905,12 @@ function OrderDetail({ id, close }: { id: string; close: () => void }) {
             </h3>
             <div className="mb-7 rounded-xl border border-white/10 p-5">
               <p className="mb-4 text-sm text-white/60">
-                Payment automatically starts the birth calculation, planetary
-                map and PDF generation. A validated report is emailed
+                Generation starts after verified payment and confirmed birth details.
+                It calculates the planetary map and creates the PDF. A validated report is emailed
                 automatically. Files and jobs stay private in this workspace.
               </p>
+              {awaitingBirthDetails(data.order) && <p className="mb-4 rounded-lg bg-amber-500/10 p-4 text-sm text-amber-200">Waiting for the customer to confirm their birth details. Their payment confirmation email includes a secure link to complete this step. Report generation and report delivery are blocked until confirmation.</p>}
+              {data.order.birth_details && <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm"><p className="mb-2 font-medium">Confirmed report inputs · {dateTime(data.order.birth_details_confirmed_at || null)}</p><p>{data.order.birth_details.birthPlace}</p><p>{data.order.birth_details.birthDate} · {data.order.birth_details.birthTime}{data.order.birth_details.unknownTime ? " (time unknown; noon default)" : ""}</p></div>}
               {data.generation && (
                 <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm">
                   <p className="font-medium">

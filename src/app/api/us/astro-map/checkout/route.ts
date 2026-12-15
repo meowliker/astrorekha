@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
       attribution: session.attribution,
       environment: session.environment,
       amount_cents: ASTRO_MAP_PRICE,
+      birth_details_required: true,
       currency: "USD",
       payment_mode: mode,
     };

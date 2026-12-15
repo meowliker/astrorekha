@@ -49,6 +49,7 @@ import { JourneyStrip } from "./journey-strip";
 import { PlanetCards } from "./planet-cards";
 import { CheckoutSummary } from "./checkout-summary";
 import { WhyAstroRekha } from "./why-astrorekha";
+import { OrderReceipt } from "./order-receipt";
 import { StripeFields, type PayAction } from "./stripe-fields";
 import styles from "./astro-map.module.css";
 
@@ -225,6 +226,7 @@ export function AstroMapFunnel({
     const key = `${page}:${stepIndex}`;
     if (!hydrated || lastTrackedPage.current === key) return;
     lastTrackedPage.current = key;
+    if (page === "payment") return;
     trackMapEvent("page_view", { step: page === "quiz" ? quizSteps[stepIndex]?.id : undefined, eventKey: newMapEventId() });
     if (page === "promo-code") trackMapEvent("promo_view");
   }, [page, stepIndex, hydrated]);
@@ -1012,7 +1014,7 @@ export function AstroMapFunnel({
           )}
         </>
       )}
-      {page === "payment" && <Receipt />}
+      {page === "payment" && <OrderReceipt />}
       {!hydrated &&
         page !== "welcome" &&
         page !== "review" &&
@@ -1022,118 +1024,5 @@ export function AstroMapFunnel({
           </p>
         )}
     </div>
-  );
-}
-function Receipt() {
-  const params = useSearchParams(),
-    id = params.get("order") || "",
-    [data, setData] = useState<{
-      status: string;
-      amount: number;
-      deliveryDueAt: string;
-      reportStatus: string;
-      refundedCents: number;
-    } | null>(null),
-    [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let active = true,
-      timer: ReturnType<typeof setTimeout>,
-      tries = 0;
-    const controller = new AbortController();
-    async function check() {
-      try {
-        const r = await fetch(
-          `/api/us/astro-map/payment/status?order=${encodeURIComponent(id)}`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const value = await r.json();
-        if (!r.ok) throw new Error(value.error || "Unable to check payment.");
-        if (!active) return;
-        setData(value);
-        setError("");
-        if (
-          value.status !== "paid" &&
-          value.status !== "failed" &&
-          ++tries < 12
-        )
-          timer = setTimeout(check, 5000);
-      } catch (e) {
-        if (active)
-          setError(e instanceof Error ? e.message : "Unable to check payment.");
-      }
-    }
-    void check();
-    return () => {
-      active = false;
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [id, retry]);
-  const paid = data?.status === "paid";
-  return (
-    <main className={styles.receipt}>
-      <div className={styles.receiptIcon}>
-        {paid ? <Check size={36} /> : <Clock3 size={36} />}
-      </div>
-      <h1>
-        {paid
-          ? "Your Astro Map journey has begun"
-          : data?.status === "failed"
-            ? "Your payment wasn’t completed"
-            : "Checking your payment"}
-      </h1>
-      {paid ? (
-        <>
-          <p>Thank you. Your {money(data.amount)} payment is confirmed.</p>
-          <p>
-            {data.refundedCents > 0
-              ? "A refund has been recorded for this order. Contact us with any questions."
-              : data.reportStatus === "delivered"
-                ? "Your Astro Map report has been delivered to your email."
-                : data.reportStatus === "accepted"
-                  ? "Your report email has been sent. Please check your inbox and spam folder."
-                  : `Your personalized report will arrive by email within 24 hours${data.deliveryDueAt ? ` (by ${new Date(data.deliveryDueAt).toLocaleString("en-US")})` : ""}.`}
-          </p>
-          <p>
-            Your order confirmation and payment receipt will also be emailed to
-            you.
-          </p>
-        </>
-      ) : (
-        <>
-          <p>
-            Payment is confirmed securely with Stripe. You can safely check
-            again.
-          </p>
-          <button
-            className={styles.primary}
-            onClick={() => setRetry((n) => n + 1)}
-          >
-            Check payment status
-          </button>
-          {data?.status === "failed" && (
-            <a
-              className={styles.textButton}
-              href={`${ASTRO_MAP_PATH}/checkout`}
-              onClick={() =>
-                sessionStorage.removeItem("ar_us_astro_map_checkout")
-              }
-            >
-              Return to checkout
-            </a>
-          )}
-        </>
-      )}
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-      <p className={styles.orderReference}>Order reference: {id}</p>
-      <p>
-        <a href="mailto:team@astrorekha.com">Contact support</a>
-      </p>
-    </main>
   );
 }

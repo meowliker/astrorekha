@@ -787,8 +787,45 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'sending');
     await q("select finish_us_astro_map_tracking($1,'meta',$2,'accepted',null)",[claimedEvent.event_id,claimedEvent.lease_id]);
     assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'accepted');
+    // New checkout inputs are durable, payment-gated and atomically release exactly one report job.
+    await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215190000_astro_map_birth_confirmation.sql"), "utf8"));
+    const confirmedOrder = "us_am_" + "9".repeat(20);
+    await q("insert into us_astro_map_orders(id,session_id,checkout_key,checkout_fingerprint,customer_name,customer_email,answers,amount_cents,payment_mode,environment,birth_details_required) values($1,$2,'99999999-9999-4999-8999-999999999999','fp','QA','qa@example.invalid',$3,2700,'live','production',true)", [confirmedOrder,sid,JSON.stringify(fullAnswers())]);
+    const details = { birthPlace:"Chicago, Illinois, United States",birthDate:"1992-02-29",birthTime:"23:47",unknownTime:false };
+    const confirmDetails = (value=details) => q("select confirm_us_astro_map_birth_details($1,$2) saved",[confirmedOrder,JSON.stringify(value)]);
+    await assert.rejects(confirmDetails(), /Eligible paid order/);
+    await q("update us_astro_map_orders set payment_status='paid',paid_at=now()-interval '1 minute',delivery_due_at=now()+interval '24 hours',stripe_payment_id='pi_confirm',stripe_charge_id='ch_confirm' where id=$1",[confirmedOrder]);
+    assert.equal((await q("select count(*)::int n from us_astro_map_report_jobs where order_id=$1",[confirmedOrder]))[0].n,0);
+    await assert.rejects(q("select register_us_astro_map_asset($1,$2,$3,12000,'QA')",[confirmedOrder,confirmedOrder+'/test.pdf','a'.repeat(64)]), /Birth details must be confirmed/);
+    await q("insert into us_astro_map_report_jobs(order_id) values($1)",[confirmedOrder]);
+    const waitingClaim = await q("select * from claim_us_astro_map_report()");
+    assert.ok(waitingClaim.every(row=>row.order_id!==confirmedOrder));
+    await q("delete from us_astro_map_report_jobs where order_id=$1",[confirmedOrder]);
+    await assert.rejects(confirmDetails({...details,birthDate:'1992-02-30'}),/Invalid birth details/);
+    await assert.rejects(confirmDetails({...details,birthTime:'24:00'}),/Invalid birth details/);
+    await assert.rejects(confirmDetails({...details,unknownTime:true}),/Invalid birth details/);
+    await db.exec('begin');
+    await confirmDetails();
+    await db.exec('rollback');
+    assert.equal((await q("select birth_details_confirmed_at from us_astro_map_orders where id=$1",[confirmedOrder]))[0].birth_details_confirmed_at,null);
+    assert.equal((await q("select count(*)::int n from us_astro_map_report_jobs where order_id=$1",[confirmedOrder]))[0].n,0);
+    const [saveOne,saveTwo] = await Promise.all([confirmDetails(),confirmDetails()]);
+    assert.deepEqual(saveOne,saveTwo);
+    assert.deepEqual(saveOne[0].saved.birthDetails,details);
+    assert.equal((await q("select count(*)::int n from us_astro_map_report_jobs where order_id=$1",[confirmedOrder]))[0].n,1);
+    assert.equal((await q("select count(*)::int n from us_astro_map_audit where order_id=$1 and action='confirm_birth_details'",[confirmedOrder]))[0].n,1);
+    assert.equal((await q("select count(*)::int n from us_astro_map_invoices where order_id=$1",[confirmedOrder]))[0].n,1);
+    assert.deepEqual((await q("select answers from us_astro_map_orders where id=$1",[confirmedOrder]))[0].answers,fullAnswers());
+    await assert.rejects(confirmDetails({...details,birthTime:'11:00'}), /already confirmed/);
+    await assert.rejects(q("update us_astro_map_orders set birth_details_confirmed_at=null,birth_details=null where id=$1",[confirmedOrder]),/immutable/);
+    await assert.rejects(q("update us_astro_map_orders set birth_details_required=false where id=$1",[confirmedOrder]),/immutable/);
+    const readyClaim = await q("select * from claim_us_astro_map_report()");
+    assert.ok(readyClaim.some(row=>row.order_id===confirmedOrder));
+    await q("update us_astro_map_orders set refunded_cents=1 where id=$1",[confirmedOrder]);
+    await assert.rejects(confirmDetails(), /Eligible paid order/);
     await db.exec("set role anon");
     await assert.rejects(q("select * from us_astro_map_orders"));
+    await assert.rejects(q("select confirm_us_astro_map_birth_details($1,$2)",[confirmedOrder,JSON.stringify(details)]));
     await assert.rejects(q(`select * from "astro-map".tracking_events`));
     await assert.rejects(q("select claim_us_astro_map_tracking('meta',1)"));
     await assert.rejects(
@@ -950,9 +987,11 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
   const previous = {
     VERCEL_ENV: process.env.VERCEL_ENV,
     BREVO_API_KEY: process.env.BREVO_API_KEY,
+    US_SOULMATE_RECEIPT_SECRET: process.env.US_SOULMATE_RECEIPT_SECRET,
   };
   process.env.VERCEL_ENV = "production";
   process.env.BREVO_API_KEY = "fixture";
+  process.env.US_SOULMATE_RECEIPT_SECRET = "email-recovery-fixture-".repeat(3);
   t.after(() => {
     for (const [k, v] of Object.entries(previous)) {
       if (v === undefined) delete process.env[k];
@@ -976,6 +1015,9 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
     refunded_cents: 0,
     customer_name: "QA",
     customer_email: "qa@example.invalid",
+    amount_cents: 2700,
+    birth_details_required: true,
+    birth_details_confirmed_at: null,
   }));
   t.mock.method(server, "database", () => ({
     async rpc(name) {
@@ -1017,7 +1059,7 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
               snapshot: {
                 name: "QA",
                 email: "qa@example.invalid",
-                amount_cents: 3700,
+                amount_cents: 2700,
               },
             },
           };
@@ -1028,6 +1070,14 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "https://api.brevo.com/v3/smtp/email");
     assert.equal(JSON.parse(options.body).to[0].email, "qa@example.invalid");
+    const html = JSON.parse(options.body).htmlContent;
+    assert.match(html, /\$27\.00 payment/);
+    assert.match(html, /within 24 hours after you confirm/);
+    const recovery = new URL(html.match(/href="([^"]+)"/)[1]);
+    assert.equal(recovery.searchParams.get("order"), job.order_id);
+    assert.equal(recovery.searchParams.has("access"), false);
+    const token = new URLSearchParams(recovery.hash.slice(1)).get("access");
+    assert.equal(require("../src/lib/astro-map/receipt-access").validReceiptAccess(job.order_id, token), true);
     requests++;
     throw new Error("timeout after submission");
   });
@@ -1448,4 +1498,78 @@ test("tracking dispatcher excludes previews, waits for new Meta configuration an
     server.database = originalDb; global.fetch = originalFetch;
     for (const k of keys) { if (originalEnv[k] === undefined) delete process.env[k]; else process.env[k] = originalEnv[k]; }
   }
+});
+
+test("confirmed birth inputs preserve the purchase snapshot and never infer a known birth time", () => {
+  const {parseBirthDetails,confirmedReportAnswers,needsBirthDetails}=require('../src/lib/astro-map/birth-details');
+  const values={birthPlace:'  New York, NY, United States  ',birthDate:'1990-06-15',birthTime:'00:35',unknownTime:false};
+  const valid=parseBirthDetails(values);
+  assert.equal(valid.birthTime,'00:35');
+  assert.equal(valid.birthPlace,'New York, NY, United States');
+  assert.equal(parseBirthDetails({...values,birthTime:'',unknownTime:false}),null);
+  assert.equal(parseBirthDetails({...values,birthDate:'1990-02-30'}),null);
+  assert.equal(parseBirthDetails({...values,birthDate:'2020-01-01'}),null);
+  assert.equal(parseBirthDetails({...values,birthPlace:'<script>'}),null);
+  const unknown=parseBirthDetails({...values,birthTime:'bad',unknownTime:true});
+  assert.equal(unknown.birthTime,'12:00');
+  const order={answers:fullAnswers(),birth_details_required:true,birth_details_confirmed_at:null};
+  assert.equal(needsBirthDetails(order),true);
+  assert.throws(()=>confirmedReportAnswers(order),/not been confirmed/);
+  order.birth_details_confirmed_at=new Date().toISOString();order.birth_details=valid;
+  const merged=confirmedReportAnswers(order);
+  assert.equal(merged.birthTime,'00:35');
+  assert.notEqual(order.answers.birthTime,'00:35');
+  order.birth_details=unknown;
+  assert.equal(catalog.reportBirthTime(confirmedReportAnswers(order)).approximate,true);
+});
+
+test("birth-details API requires its order receipt, verified payment, and a committed save", async t => {
+  const {NextRequest}=require('next/server');
+  const server=require('../src/lib/astro-map/server'),payments=require('../src/lib/astro-map/payments');
+  const {POST}=require('../src/app/api/us/astro-map/payment/birth-details/route');
+  const id='us_am_'+'8'.repeat(20),other='us_am_'+'7'.repeat(20);
+  const oldSecret=process.env.US_SOULMATE_RECEIPT_SECRET;process.env.US_SOULMATE_RECEIPT_SECRET='receipt-fixture-'.repeat(4);
+  t.after(()=>{if(oldSecret===undefined)delete process.env.US_SOULMATE_RECEIPT_SECRET;else process.env.US_SOULMATE_RECEIPT_SECRET=oldSecret;});
+  let status='paid',refunded=0,fail=false,committed=null,calls=0;
+  t.mock.method(payments,'getOrder',async()=>({payment_status:status,refunded_cents:refunded}));
+  t.mock.method(server,'database',()=>({async rpc(name,args){
+    calls++;assert.equal(name,'confirm_us_astro_map_birth_details');assert.equal(args.p_order,id);
+    assert.equal(args.p_details.customer_email,undefined);
+    if(fail)return {error:{code:'XX000'}};
+    committed||={confirmedAt:new Date().toISOString(),birthDetails:args.p_details};
+    return {data:committed};
+  }}));
+  const details={birthPlace:'Chicago, Illinois, United States',birthDate:'1990-06-15',birthTime:'12:30',unknownTime:false};
+  const request=(body,receiptId=id,origin='https://astrorekha.com')=>new NextRequest('https://astrorekha.com/api/us/astro-map/payment/birth-details',{method:'POST',headers:{origin,'content-type':'application/json',cookie:`ar_am_receipt_${id}=${payments.receiptCookie(receiptId).value}`},body:JSON.stringify(body)});
+  assert.equal((await POST(request({order:id,details},id,'https://evil.example'))).status,403);
+  assert.equal((await POST(request({order:id,details},other))).status,403);
+  assert.equal(calls,0);
+  assert.equal((await POST(request({order:id,details:{...details,birthTime:'60:60'}}))).status,400);
+  status='pending';assert.equal((await POST(request({order:id,details}))).status,409);
+  status='paid';refunded=1;assert.equal((await POST(request({order:id,details}))).status,409);refunded=0;
+  fail=true;assert.equal((await POST(request({order:id,details}))).status,503);assert.equal(committed,null);
+  fail=false;const first=await POST(request({order:id,details:{...details,customer_email:'attacker@example.invalid'}}));assert.equal(first.status,200);
+  const second=await POST(request({order:id,details}));assert.deepEqual(await first.json(),await second.json());
+});
+
+test("secure email access is order-bound, expires, and exchanges into an HttpOnly receipt cookie", async t => {
+  const {NextRequest}=require('next/server');
+  const {createReceiptAccess,validReceiptAccess}=require('../src/lib/astro-map/receipt-access');
+  const payments=require('../src/lib/astro-map/payments');
+  const {POST}=require('../src/app/api/us/astro-map/payment/access/route');
+  const old=process.env.US_SOULMATE_RECEIPT_SECRET;process.env.US_SOULMATE_RECEIPT_SECRET='receipt-access-fixture-'.repeat(3);
+  t.after(()=>{if(old===undefined)delete process.env.US_SOULMATE_RECEIPT_SECRET;else process.env.US_SOULMATE_RECEIPT_SECRET=old;});
+  const id='us_am_'+'6'.repeat(20),other='us_am_'+'5'.repeat(20),now=Date.now();
+  const token=createReceiptAccess(id,now);
+  assert.equal(validReceiptAccess(id,token,now),true);
+  assert.equal(validReceiptAccess(other,token,now),false);
+  assert.equal(validReceiptAccess(id,token,now+31*86400000),false);
+  assert.equal(validReceiptAccess(id,token+'0',now),false);
+  t.mock.method(payments,'getOrder',async()=>({payment_status:'paid'}));
+  const req=(origin,tokenValue)=>new NextRequest('https://astrorekha.com/api/us/astro-map/payment/access',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({order:id,token:tokenValue})});
+  assert.equal((await POST(req('https://evil.example',token))).status,403);
+  assert.equal((await POST(req('https://astrorekha.com','bad'))).status,403);
+  const response=await POST(req('https://astrorekha.com',token));assert.equal(response.status,200);
+  const cookie=response.cookies.get(`ar_am_receipt_${id}`);assert.equal(cookie.httpOnly,true);
+  assert.equal(payments.validReceipt(id,cookie.value),true);
 });

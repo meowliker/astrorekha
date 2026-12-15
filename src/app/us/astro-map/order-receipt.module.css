@@ -1,0 +1,74 @@
+.receipt { max-width: 720px; margin: 0 auto; padding: 64px 24px 56px; text-align: center; animation: enter .5s ease both; }
+.seal { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 24px; color: #d4af37; border: 1px solid #d4af3740; border-radius: 50%; background: #d4af370d; }
+.receipt .eyebrow { color: #d4af37; font-size: 12px; font-weight: 600; letter-spacing: .16em; margin: 0 0 14px; }
+.receipt h1 { font-size: clamp(30px, 4vw, 46px); font-weight: 500; letter-spacing: -.035em; line-height: 1.14; margin: 0 auto 18px; max-width: 590px; }
+.receipt .lead { color: #b5b3c0; font-size: 17px; line-height: 1.65; max-width: 540px; margin: 0 auto 32px; }
+.order { text-align: left; border: 1px solid #ffffff1c; background: #111018; border-radius: 22px; padding: 28px; }
+.orderTop { display: flex; justify-content: space-between; align-items: start; gap: 20px; padding-bottom: 16px; border-bottom: 1px solid #ffffff15; }
+.label { display: block; color: #a1a1aa; font-size: 12px; letter-spacing: .025em; margin-bottom: 7px; }
+.orderId { display: flex; align-items: center; gap: 8px; }
+.orderId code { font-size: 12px; overflow-wrap: anywhere; }
+.orderId button { display: grid; place-items: center; border: 0; color: #b8b2c6; background: transparent; cursor: pointer; padding: 6px; border-radius: 6px; }
+.orderId button:hover { background: #ffffff10; color: white; }
+.copyStatus { font-size: 11px; color: #d4af37; }
+.amount { text-align: right; flex-shrink: 0; }
+.amount strong { font-size: 25px; font-weight: 600; }
+.delivery { display: flex; align-items: center; gap: 16px; margin: 23px 0 0; }
+.delivery > svg { color: #9d7be9; flex-shrink: 0; }
+.delivery strong { font-weight: 400; font-size: 15px; overflow-wrap: anywhere; }
+.savedDetails { margin-top: 24px; padding-top: 20px; border-top: 1px solid #ffffff15; }
+.savedDetails > p { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c6bbdf; margin: 0 0 16px; }
+.savedDetails dl { display: grid; gap: 12px; margin: 0; }
+.savedDetails dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; font-size: 13px; line-height: 1.5; }
+.savedDetails dt { color: #a1a1aa; }
+.savedDetails dd { margin: 0; overflow-wrap: anywhere; }
+.receipt .action { width: 100%; margin-top: 24px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.receipt .nextStep { font-size: 14px; color: #a1a1aa; line-height: 1.65; max-width: 490px; margin: 24px auto; }
+.receipt .support { font-size: 13px; color: #a1a1aa; margin-top: 28px; }
+.support a, .returnLink { color: #fb7185; text-underline-offset: 3px; }
+.returnLink { display: inline-block; margin: 22px 0; }
+.modal { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 32px; border: 1px solid #ffffff24; border-radius: 26px; background: #111018; color: #f5f2ff; box-shadow: 0 30px 120px #0009; overflow-y: auto; }
+.modal[open] { animation: enter .25s ease both; }
+.modal::backdrop { background: #07060ca8; backdrop-filter: blur(9px); }
+.close { position: absolute; top: 19px; right: 19px; display: grid; place-items: center; height: 36px; width: 36px; background: transparent; border: 0; border-radius: 50%; color: #a1a1aa; cursor: pointer; }
+.close:hover { color: white; background: #ffffff0c; }
+.close:disabled { opacity: .4; cursor: wait; }
+.modalMark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #d4af3712; color: #d4af37; margin-bottom: 18px; }
+.modal h2 { font-size: 28px; font-weight: 500; letter-spacing: -.035em; line-height: 1.2; margin: 0 28px 13px 0; }
+.modal .modalIntro { color: #a9a6b5; font-size: 15px; line-height: 1.6; margin: 0 0 26px; }
+.fields { border: 0; padding: 0; margin: 0; display: grid; gap: 20px; min-width: 0; }
+.fields > div > label { display: block; font-size: 13px; margin-bottom: 8px; color: #c1bdce; }
+.fields > div > label > span { color: #fb7185; }
+.fields:disabled { opacity: .65; }
+.time { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 10px 16px; border: 1px solid #ffffff1f; border-radius: 16px; background: #111018; }
+.time select { color-scheme: dark; background: transparent; border: 0; padding: 8px 4px; color: #f5f2ff; font: inherit; font-size: 17px; min-width: 58px; cursor: pointer; }
+.time select:disabled { color: #8a8796; cursor: default; }
+.time select:last-child { margin-left: auto; }
+.time select option { background: #111018; }
+.unknown { display: flex; position: relative; align-items: center; gap: 12px; cursor: pointer; font-size: 13px; line-height: 1.4; color: #ded9e8; }
+.modal .unknown input { z-index: 1; cursor: pointer; position: absolute; opacity: 0; width: 44px; height: 26px; margin: 0; }
+.unknown small { display: block; color: #a1a1aa; font-size: 12px; margin-top: 3px; }
+.toggle { flex: 0 0 44px; height: 26px; border-radius: 20px; background: #35313f; position: relative; transition: background .2s; }
+.toggle::after { content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; top: 3px; left: 3px; background: #e6e1ef; transition: transform .2s; }
+.unknown input:checked + .toggle { background: #e51148; }
+.unknown input:checked + .toggle::after { transform: translateX(18px); }
+.unknown input:focus-visible + .toggle { outline: 2px solid #d4af37; outline-offset: 4px; }
+.modal .confirm { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 28px; }
+.modal .secure { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 11px; color: #8e899d; margin: 14px 0 0; }
+.error { padding: 12px 14px; background: #e5114810; border-radius: 10px; color: #fca5b6; font-size: 13px; line-height: 1.5; margin: 16px 0; }
+.spinner { animation: spin 1s linear infinite; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media(max-width: 600px) {
+  .receipt { padding: 36px 20px; }
+  .order { padding: 20px; }
+  .orderTop { flex-direction: column; gap: 12px; }
+  .amount { display: flex; align-items: center; justify-content: space-between; text-align: left; width: 100%; }
+  .amount .label { margin: 0; }
+  .modal { padding: 25px 20px; border-radius: 22px; }
+  .modal h2 { font-size: 25px; }
+  .savedDetails dl > div { grid-template-columns: 90px 1fr; }
+}
+@media(prefers-reduced-motion: reduce) { .receipt, .modal[open], .spinner { animation: none; } .toggle, .toggle::after { transition: none; } }
+
+.modal h2:focus { outline: none; }

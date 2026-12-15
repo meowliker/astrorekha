@@ -1,5 +1,6 @@
 "use client";
 import Script from "next/script";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { astroMapGaId, astroMapPixelId, trackingProduction } from "@/lib/astro-map/tracking-config";
 
@@ -7,8 +8,12 @@ import { configureMapGa } from "@/lib/astro-map/tracking-client";
 
 export function AstroMapMarketing() {
   const [live, setLive] = useState(false);
-  useEffect(() => { setLive(trackingProduction(location.hostname)); configureMapGa(); }, []);
-  if (!live) return null;
+  const privateOrder = usePathname()?.startsWith("/us/astro-map/payment");
+  useEffect(() => {
+    if (privateOrder) { setLive(false); return; }
+    setLive(trackingProduction(location.hostname)); configureMapGa();
+  }, [privateOrder]);
+  if (!live || privateOrder) return null;
   const pixel = astroMapPixelId(), ga = astroMapGaId();
   return <>
     {/^[0-9]+$/.test(pixel) && <Script id="astro-map-pixel" strategy="afterInteractive">{`
