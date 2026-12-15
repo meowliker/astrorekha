@@ -26,6 +26,7 @@ import {
   type Answers,
 } from "@/lib/astro-map/catalog";
 import { Globe, Planet } from "./globe";
+import { IntroMap } from "./intro-map";
 import { StripeFields, type PayAction } from "./stripe-fields";
 import styles from "./astro-map.module.css";
 
@@ -554,29 +555,56 @@ export function AstroMapFunnel({
       )}
       {page === "review" && (
         <main className={`${styles.review} ${styles.enter}`}>
-          <div className={styles.reviewCopy}>
-            <p className={styles.eyebrow}>WHAT WE’LL MAP FOR YOU</p>
-            <h1 ref={heading} tabIndex={-1}>
-              10 planetary lines are written in your birth chart
-            </h1>
-            <div className={styles.lineCaption}>
-              <span>☾</span>
-              <div>
-                <strong>Your Moon line</strong>
-                <p>Places that feel like home</p>
-              </div>
-            </div>
-            <p>
-              A few questions is all it takes to explore where each line falls
-              on Earth.
-            </p>
+          <IntroMap />
+          <h1 ref={heading} tabIndex={-1}>
+            Some places suit you
+            <br />
+            more than others
+          </h1>
+          <ul
+            className={styles.introLines}
+            aria-label="What planetary lines can reveal"
+          >
+            {[
+              {
+                id: "venus",
+                name: "Venus",
+                detail: "Places that bring you love",
+              },
+              {
+                id: "moon",
+                name: "Moon",
+                detail: "Places that feel like home",
+              },
+              {
+                id: "jupiter",
+                name: "Jupiter",
+                detail: "Places that bring luck",
+              },
+              {
+                id: "sun",
+                name: "Sun",
+                detail: "Places to shine and feel confident",
+              },
+            ].map((line) => (
+              <li key={line.id} className={styles[`intro${line.name}`]}>
+                <span className={styles.introPlanet}>
+                  <Planet kind={line.id} />
+                </span>
+                <strong>{line.name} line</strong>
+                <span>{line.detail}</span>
+              </li>
+            ))}
+          </ul>
+          <div className={styles.introContinue}>
+            <p>Let’s see where happiness awaits</p>
             <button className={styles.primary} onClick={() => go("quiz")}>
               Continue
             </button>
           </div>
-          <div className={styles.reviewGlobe}>
-            <Globe showAnnotations={false} />
-          </div>
+          <p className={styles.introFootnote}>
+            Your birth chart. A world of possibilities.
+          </p>
         </main>
       )}
       {page === "quiz" && hydrated && !analyzing && (
