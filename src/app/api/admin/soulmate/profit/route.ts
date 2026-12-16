@@ -2,6 +2,7 @@ import { recentProfitWindow } from "@/lib/profit-window";
 import { withPlatformFees } from "@/lib/platform-fee-response";
 import { withTopUpCharges } from "@/lib/profit-topup-response";
 import { refreshRegionalProfit } from "@/lib/profit-refresh-jobs";
+import { indiaRevenueGstPaise } from "@/lib/profit-sheet-gst";
 import { googleProfitResponse, googleCombinedSoulmateTax } from "@/lib/google-profit-sheet";
 import { readGoogleSpend, googleSpendForDay } from "@/lib/google-ads-reporting";
 import {withAdminAccess} from "@/lib/admin-access";
@@ -49,9 +50,10 @@ async function handleGET(request: NextRequest) {
       const adsInr = adSource === "google" ? cost ? Math.round(cost.total * 100) : null : known ? saved!.adsInr : null;
       const adGst = adSource === "google" ? cost ? -Math.round(cost.indian * 18) : null : known ? saved!.adGst : null;
       const revenue = day.received - day.refund;
+      const salesGst = indiaRevenueGstPaise(revenue);
       return { ...saved, date: day.date, orders: day.orders, bundles: day.bundleOrders, received: day.received, refund: day.refund, revenue,
-        salesGst: day.salesTax, adsUsd: adSource === "google" ? cost ? Math.round(cost.total * 100 / Number(result.exchangeRate)) : null : known ? saved!.adsUsd : null, adsInr, adGst, balance: null, balanceCapturedAt: null,
-        profit: adsInr === null || adGst === null ? null : revenue - day.salesTax - adsInr - adGst,
+        salesGst, adsUsd: adSource === "google" ? cost ? Math.round(cost.total * 100 / Number(result.exchangeRate)) : null : known ? saved!.adsUsd : null, adsInr, adGst, balance: null, balanceCapturedAt: null,
+        profit: adsInr === null || adGst === null ? null : revenue - salesGst - adsInr - adGst,
         roas: adsInr ? revenue / adsInr : null, accounts: adSource === "meta" && known ? saved!.accounts : [], stale: adSource === "meta" ? !saved || saved.stale : false };
     });
     return json({ ...result, rows, adSource, missing: adSource === "meta" ? result.missing : [], warnings: google?.warnings || [] });

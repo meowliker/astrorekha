@@ -23,27 +23,32 @@ function calculate(row, mode) {
     assert.equal(d.date,row.date);
     assert.ok(Number.isSafeInteger(d.salesGst) && Number.isSafeInteger(d.revenue));
     assert.ok(d.accounts.every(a=>a.accountId && ['INR','USD'].includes(a.currency) && Number.isSafeInteger(a.adsInr)));
-    const {adGst,profit} = applySoulmateAdCredit(d);
+    const {salesGst,adGst,profit} = applySoulmateAdCredit(d);
     assert.ok(Number.isSafeInteger(profit) && adGst <= 0, row.date);
-    if (d.adGst === adGst && d.profit === profit) return {};
-    return {data:{...d,adGst,profit}};
+    if (d.salesGst === salesGst && d.adGst === adGst && d.profit === profit) return {};
+    return {data:{...d,salesGst,adGst,profit}};
   }
-  if (incompleteProfitSnapshot(row,mode) || row.indian_ad_spend_inr == null || !Array.isArray(row.indian_ad_accounts)) return null;
-  const accounts = row.indian_ad_accounts;
+  const eligible = row.date >= INDIAN_AD_GST_START_DATE;
+  // Old partial days can still have their derived figures recalculated. Never
+  // promote them to complete snapshots or infer any missing ad spend.
+  if (row.source === 'meta_balance_snapshot' || row.invalid ||
+    (eligible && (incompleteProfitSnapshot(row,mode) || row.indian_ad_spend_inr == null || !Array.isArray(row.indian_ad_accounts)))) return null;
+  const accounts = eligible ? row.indian_ad_accounts : [];
   assert.ok(accounts.every(a=>a.accountId && Number.isFinite(a.spendInr)));
-  assert.ok(same(row.indian_ad_spend_inr,accounts.reduce((sum,a)=>sum+a.spendInr,0)),row.date);
+  if (eligible) assert.ok(same(row.indian_ad_spend_inr,accounts.reduce((sum,a)=>sum+a.spendInr,0)),row.date);
   assert.ok(Number.isFinite(row.revenue) && Number.isFinite(row.ads_cost_inr));
-  const {gst} = calculateProfitSheetGst(row.revenue,.18,directIndianSpend(accounts),row.sales_gst_paise);
+  const {gst} = calculateProfitSheetGst(row.revenue,.18,directIndianSpend(accounts));
   const net = row.revenue-gst-row.ads_cost_inr;
-  if (same(gst,row.gst) && same(net,row.net_revenue)) return {};
-  return {gst,net_revenue:net,profit_percent:row.revenue>0 ? net/row.revenue*100 : 0};
+  const percent = row.revenue>0 ? net/row.revenue*100 : 0;
+  if (same(gst,row.gst) && same(net,row.net_revenue) && same(percent,row.profit_percent)) return {};
+  return {gst,net_revenue:net,profit_percent:percent};
 }
 
 async function run(db, apply) {
   const plans = [];
   for (const [table,mode] of tables) {
     const end = reportingToday(mode);
-    const {data,error} = await db.from(table).select('*').gte('date',INDIAN_AD_GST_START_DATE)
+    const {data,error} = await db.from(table).select('*')
       .lte('date',end).order('date');
     if (error || !data?.length || data.length>=1000) throw Error('Check coverage for '+table);
     const skipped = [];
@@ -59,7 +64,7 @@ async function run(db, apply) {
     console.log(table,{checked:data.length,changed,skipped});
   }
   if (!apply) return plans.length;
-  for (const {table,mode,row,patch} of plans) {
+  async function update({table,mode,row,patch}) {
     let query = db.from(table).update(patch).eq('date',row.date).eq('synced_at',row.synced_at);
     if (row.data) query = query.eq('config_revision',row.config_revision);
     else query = query.eq('updated_at',row.updated_at);
@@ -70,6 +75,7 @@ async function run(db, apply) {
     assert.deepEqual({...data,updated_at:row.updated_at},{...expected,updated_at:row.updated_at});
     assert.deepEqual(calculate(data,mode),{});
   }
+  for (let i=0;i<plans.length;i+=6) await Promise.all(plans.slice(i,i+6).map(update));
   console.log('Verified writes',plans.length);
   return plans.length;
 }

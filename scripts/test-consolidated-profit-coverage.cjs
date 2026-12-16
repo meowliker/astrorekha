@@ -45,7 +45,7 @@ test('an inaccessible historical account blocks only dates inside its configured
  }finally{[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials,meta.fetchMetaTrackingAccount]=originals;}
 });
 
-test('India sales tax follows orders for both Google and Meta while ad GST remains separate',async t=>{
+test('India sales GST uses 18% of revenue after refunds for both Google and Meta while ad GST remains separate',async t=>{
  const finance=require('../src/lib/admin-source-finance'),google=require('../src/lib/google-ads-reporting');
  const normal=require('../src/lib/normal-meta-campaigns'),soul=require('../src/lib/soulmate-tracking-data');
  const originals=[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials];
@@ -61,10 +61,10 @@ test('India sales tax follows orders for both Google and Meta while ad GST remai
   const r=await require('../src/lib/consolidated-profit-data').loadConsolidatedProfit(db,'india',date,date);
   for(const funnel of ['astrorekha','soulmate']) {
    const p=r.rows[0].contributions.find(x=>x.key===funnel+':google');
-   assert.equal(p.salesTax,1525.42);assert.equal(p.adTax,-720);assert.equal(p.values.gst,805.42);assert.equal(p.values.profit,5194.58);
+   assert.equal(p.salesTax,1800);assert.equal(p.adTax,-720);assert.equal(p.values.gst,1080);assert.equal(p.values.profit,4920);
    assert.equal(p.values.received,12000);assert.equal(p.values.refund,2000);assert.equal(p.values.orders,2);
   }
-  const meta=r.rows[0].contributions.find(x=>x.key==='soulmate:meta');assert.equal(meta.salesTax,1525.42);
+  const meta=r.rows[0].contributions.find(x=>x.key==='soulmate:meta');assert.equal(meta.salesTax,1800);
   assert.equal(r.total.values.gst,r.rows[0].contributions.reduce((n,p)=>n+p.values.gst,0));
  }finally{[finance.readAdSourceFinance,google.readConsolidatedGoogleContext,normal.normalMetaCredentials,soul.soulmateTrackingCredentials]=originals;}
 });

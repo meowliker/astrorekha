@@ -6,7 +6,7 @@ import { acquisitionTags, acquisitionTouch, type AcquisitionFunnel } from './adm
 import { googleAccountDate, googleOrderAccount, readGoogleProfitContext, validateGoogleRange } from './google-ads-reporting';
 import { readAdSourceFinance, type SourceFinanceDay } from './admin-source-finance';
 import { cachedProfitReport } from './profit-report-cache';
-import { calculateProfitSheetGst } from './profit-sheet-gst';
+import { calculateProfitSheetGst, indiaRevenueGstPaise } from './profit-sheet-gst';
 import { retainVerifiedGoogleProfit } from './google-profit-retention';
 import { googleProfitRegion } from './google-profit-region';
 import { SUPERPROFILE_REPORTING_NOTE } from './superprofile-finance';
@@ -25,7 +25,7 @@ export function googleProfitRow(day: SourceFinanceDay, costMicros: number | null
   if (funnel === 'astrorekha') {
     const revenue = (day.received - day.refund) / 100;
     const indianAdSpendInr = account.currency === 'INR' ? inr || 0 : 0;
-    const calc = calculateProfitSheetGst(revenue, .18, indianAdSpendInr, day.salesTax);
+    const calc = calculateProfitSheetGst(revenue, .18, indianAdSpendInr);
     const known = inr !== null && attributionComplete;
     const profit = known ? Math.round((revenue-inr!-calc.gst)*100)/100 : null;
     return {date:day.date, day:new Date(day.date).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'}),
@@ -40,18 +40,19 @@ export function googleProfitRow(day: SourceFinanceDay, costMicros: number | null
   const adsInr = spend===null?null:Math.round(spend*100);
   const adGst = spend===null?null:usd?0:account.currency==='INR'?-Math.round(spend*18):0;
   const revenue = day.received-day.refund;
-  return {date:day.date,orders:day.orders,bundles:day.bundleOrders,received:day.received,refund:day.refund,revenue,salesGst:usd?0:day.salesTax,
+  const salesGst = usd ? 0 : indiaRevenueGstPaise(revenue);
+  return {date:day.date,orders:day.orders,bundles:day.bundleOrders,received:day.received,refund:day.refund,revenue,salesGst,
     adsInr,adsUsd:dollars===null?null:Math.round(dollars*100),adGst,balance:null,balanceCapturedAt:null,
-    profit:adsInr===null||adGst===null||!attributionComplete?null:revenue-(usd?0:day.salesTax)-adsInr-adGst,
+    profit:adsInr===null||adGst===null||!attributionComplete?null:revenue-salesGst-adsInr-adGst,
     roas:adsInr&&attributionComplete?revenue/adsInr:null,accounts:[],stale:false};
 }
 
 
-/** The ledger already includes order tax for every source. Only apply the Google ad credit. Amounts are paise. */
-export function googleCombinedSoulmateTax(saved: {salesGst:number;adGst:number|null;stale?:boolean},
+/** Use combined revenue once, including all sources. Only apply the Google ad credit. Amounts are paise. */
+export function googleCombinedSoulmateTax(saved: {revenue:number|null;salesGst:number;adGst:number|null;stale?:boolean},
   indianSpend: number | null) {
   return {
-    salesGst: saved.salesGst,
+    salesGst: saved.revenue == null ? saved.salesGst : indiaRevenueGstPaise(saved.revenue),
     adGst: indianSpend===null || saved.adGst===null || saved.stale ? null : saved.adGst-Math.round(indianSpend*18),
   };
 }
@@ -69,9 +70,7 @@ export function normalizeGoogleIndiaProfitReport(report: Record<string, unknown>
     const divisor = main ? 1 : 100;
     const cost = account.rows?.find(day=>day.date===row.date)?.costMicros;
     const taxableSpend = account.currency==='INR' ? cost!=null ? cost/1e6 : spend!=null ? spend/divisor : 0 : 0;
-    const salesPaise = main ? Math.round(Number((row.gstBreakdown as {revenueGst:number}).revenueGst)*100) : Number(row.salesGst);
-    if (!Number.isSafeInteger(salesPaise)) throw new Error('Missing Google order GST.');
-    const calc = calculateProfitSheetGst(revenue/divisor,.18,taxableSpend,salesPaise);
+    const calc = calculateProfitSheetGst(revenue/divisor,.18,taxableSpend);
     const known = spend != null && Number.isFinite(spend) && report.attributionComplete !== false && !report.unknownRefundTime;
     if (main) {
       const profit = known ? Math.round((revenue-spend!-calc.gst)*100)/100 : null;

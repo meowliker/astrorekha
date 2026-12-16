@@ -2879,7 +2879,7 @@ function ProfitSheetTab({
           {hasLegacyDateSelection && renderProfitTable({
             title: "Profit Sheet — Through 30 September 2026",
             subtitle: "All selected reporting dates up to and including 30 September 2026",
-            gstLabel: "5%",
+            gstLabel: "18%",
             rows: legacyRows,
             tableTotals: legacyTotals,
           })}

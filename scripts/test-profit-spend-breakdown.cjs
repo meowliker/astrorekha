@@ -328,7 +328,7 @@ test('Google costs overlay combined profit exactly once, without writes', async 
  const saved={date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',revenue:1000,gross_revenue:1000,ads_cost_inr:100,ads_cost_usd:1,bundle_revenue:1000,transaction_count:1};
  const f=fixture({savedRows:[saved],googleCost:200});
  const query='token=test&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100';
- for(let i=0;i<2;i++){const {status,body}=await f.get(query);assert.equal(status,200);assert.equal(body.rows[0].adsCostINR,300);assert.equal(body.rows[0].adsCostUSD,3);assert.equal(body.rows[0].netRevenue,650);}
+ for(let i=0;i<2;i++){const {status,body}=await f.get(query);assert.equal(status,200);assert.equal(body.rows[0].adsCostINR,300);assert.equal(body.rows[0].adsCostUSD,3);assert.equal(body.rows[0].netRevenue,520);}
  assert.equal(f.storedRows.length,1);assert.equal(f.storedRows[0].ads_cost_inr,100);
 });
 test('missing Google costs preserve sales and withhold combined profit',async()=>{
@@ -339,7 +339,7 @@ test('missing Google costs preserve sales and withhold combined profit',async()=
 test('Google-only profit uses source sales and Google spend, excluding saved Meta spend',async()=>{
  const f=fixture({savedRows:[{date:'2026-09-07',synced_at:'2026-09-07T09:00:00Z',revenue:9000,ads_cost_inr:500}],googleCost:200,finance:[{date:'2026-09-07',received:100000,refund:0,bundleReceived:100000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}]});
  const {status,body}=await f.get('token=test&adSource=google&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
- assert.equal(status,200);assert.equal(body.rows[0].revenue,1000);assert.equal(body.rows[0].adsCostINR,200);assert.equal(body.rows[0].netRevenue,750);assert.equal(body.rows[0].roas,5);assert.equal(f.requests.length,0);assert.equal(f.storedRows.length,1);
+ assert.equal(status,200);assert.equal(body.rows[0].revenue,1000);assert.equal(body.rows[0].adsCostINR,200);assert.equal(body.rows[0].netRevenue,620);assert.equal(body.rows[0].roas,5);assert.equal(f.requests.length,0);assert.equal(f.storedRows.length,1);
 });
 
 test('Meta selected-range refresh updates the canonical ledger before projecting source sales',async()=>{
@@ -356,13 +356,13 @@ test('split-hour Google ranges preserve exact sales and add Meta spend only once
  const f=fixture({savedRows:[saved],googleError:true,googleBounds});
  const {status,body}=await f.get('token=test&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
  assert.equal(status,200);const r=body.rows[0];assert.equal(r.revenue,1000);assert.equal(r.adsCostINR,null);assert.equal(r.roas,null);
- assert.deepEqual(r.financialBounds.adsCostINR,{min:300,max:350});assert.deepEqual(r.financialBounds.netRevenue,{min:600,max:650});
+ assert.deepEqual(r.financialBounds.adsCostINR,{min:300,max:350});assert.deepEqual(r.financialBounds.netRevenue,{min:470,max:520});
  assert.equal(f.storedRows[0].ads_cost_inr,100);
 });
 test('Google-only ranges exclude Meta costs and retain source-specific sales',async()=>{
  const f=fixture({googleError:true,googleBounds:{total:{min:200,max:250},indian:{min:0,max:0}},finance:[{date:'2026-09-07',received:100000,refund:0,bundleReceived:100000,bundleRefund:0,orders:1,refunds:0,bundleOrders:1}]});
  const {status,body}=await f.get('token=test&adSource=google&startDate=2026-09-07&endDate=2026-09-07&exchangeRate=100');
- assert.equal(status,200);assert.deepEqual(body.rows[0].financialBounds.adsCostINR,{min:200,max:250});assert.deepEqual(body.rows[0].financialBounds.netRevenue,{min:700,max:750});assert.equal(f.storedRows.length,0);
+ assert.equal(status,200);assert.deepEqual(body.rows[0].financialBounds.adsCostINR,{min:200,max:250});assert.deepEqual(body.rows[0].financialBounds.netRevenue,{min:570,max:620});assert.equal(f.storedRows.length,0);
 });
 
 for (const dayMode of ['calendar_ist','business_1130_ist']) {

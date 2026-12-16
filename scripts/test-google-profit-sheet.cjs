@@ -5,8 +5,8 @@ const day={date:'2026-11-14',received:118000,refund:0,orders:1,refunds:0,bundleR
 test('native Google cost converts once and preserves workspace financial formulas',()=>{
  const usa={id:'usa',name:'USA',currency:'USD'},india={id:'india',name:'India',currency:'INR'};
  const row=googleProfitRow(day,1000000,usa,'astrorekha',90,true);
- assert.equal(row.adsCostUSD,1);assert.equal(row.adsCostINR,90);assert.equal(row.netRevenue,1180-180-90);assert.equal(row.financialBounds,undefined);
- const indian=googleProfitRow(day,90000000,india,'astrorekha',90,true);assert.equal(indian.gst,163.8);assert.equal(indian.netRevenue,926.2);
+ assert.equal(row.adsCostUSD,1);assert.equal(row.adsCostINR,90);assert.equal(row.netRevenue,877.6);assert.equal(row.financialBounds,undefined);
+ const indian=googleProfitRow(day,90000000,india,'astrorekha',90,true);assert.equal(indian.gst,196.2);assert.equal(indian.netRevenue,893.8);
  const us=googleProfitRow(day,90000000,india,'us-main',90,true);assert.equal(us.adsInr,100);assert.equal(us.profit,117900);assert.equal(us.salesGst,0);assert.equal(us.adGst,0);
 });
 test('missing attribution never manufactures exact profit but preserves exact spend',()=>{
@@ -118,19 +118,19 @@ test('INR conversion preserves refunds, original money and the existing tax form
  assert.equal(JSON.stringify(legacy),before);assert.equal(combined.originalInrReceived,296888);assert.equal(combined.originalInrRefund,65962);
  assert.equal(combined.received,Math.round(296888/93.96));assert.equal(combined.refund,Math.round(65962/93.96));
  const old=googleProfitRow(legacy,0,{id:'usa',name:'USA',currency:'USD'},'astrorekha',93.96,true);
- assert.equal(combined.salesTax,Math.round(Math.round(old.gst*100)/93.96));assert.throws(()=>usGoogleFinanceDay(zero,legacy,0));
+ assert.equal(combined.salesTax,Math.round(legacy.salesTax/93.96));assert.equal(old.gst,415.67);assert.throws(()=>usGoogleFinanceDay(zero,legacy,0));
 });
 
-test('both India Google funnels deduct ad GST from recorded order GST, with refunds and no input mutations',()=>{
+test('both India Google funnels deduct ad GST from 18% of total revenue, with refunds and no input mutations',()=>{
  const india={id:'india',name:'India',currency:'INR'};
  const source={...day,received:1200000,refund:200000,salesTax:99999};
  const before=JSON.stringify(source);
  const normal=googleProfitRow(source,4000000000,india,'astrorekha',90,true);
  const soul=googleProfitRow(source,4000000000,india,'soulmate',90,true);
- assert.equal(normal.gst,279.99);assert.equal(normal.netRevenue,5720.01);
- assert.equal(soul.salesGst,99999);assert.equal(soul.adGst,-72000);assert.equal(soul.profit,572001);
+ assert.equal(normal.gst,1080);assert.equal(normal.netRevenue,4920);
+ assert.equal(soul.salesGst,180000);assert.equal(soul.adGst,-72000);assert.equal(soul.profit,492000);
  const {profitPanelValue}=require('../src/lib/profit-panel-display');
- assert.equal(profitPanelValue(soul,'gst'),27999);
+ assert.equal(profitPanelValue(soul,'gst'),108000);
  const empty=googleProfitRow({...day,received:0,refund:0,salesTax:0},4000000000,india,'soulmate',90,true);
  assert.equal(empty.salesGst+empty.adGst,-72000);assert.equal(empty.profit,-328000);
  assert.equal(JSON.stringify(source),before);
@@ -143,19 +143,19 @@ test('retained old Google snapshots recalculate once without replaying fees or c
  const {normalizeGoogleIndiaProfitReport:normalize}=require('../src/lib/google-profit-sheet');
  const old={funnel:'soulmate',account:{currency:'INR'},attributionComplete:true,rows:[{date:day.date,received:1200000,refund:200000,revenue:1000000,adsInr:400000,salesGst:152542,adGst:72000,profit:375458,retainedAt:'2026-12-11T00:00:00Z'}]};
  const before=JSON.stringify(old),next=normalize(old);
- assert.equal(next.rows[0].salesGst,152542);assert.equal(next.rows[0].adGst,-72000);assert.equal(next.rows[0].profit,519458);
+ assert.equal(next.rows[0].salesGst,180000);assert.equal(next.rows[0].adGst,-72000);assert.equal(next.rows[0].profit,492000);
  assert.deepEqual(normalize(next),next);assert.equal(JSON.stringify(old),before);
  assert.equal(normalize({...old,unknownRefundTime:true}).rows[0].profit,null);
  assert.equal(normalize({...old,rows:[{...old.rows[0],adsInr:null}]}).rows[0].profit,null);
  assert.equal(next.rows[0].retainedAt,old.rows[0].retainedAt);
 });
-test('All sources keep recorded sales GST and only adjust ad credits',()=>{
+test('All sources recalculate 18% from combined revenue and apply the Google credit once',()=>{
  const {googleCombinedSoulmateTax:tax}=require('../src/lib/google-profit-sheet');
- // Saved sales tax includes Meta 100 and Google 50. Meta ad tax is 18.
- const saved={salesGst:15000,adGst:1800};
+ // The legacy saved tax of 150 is replaced with 180 on revenue of 1,000.
+ const saved={revenue:100000,salesGst:15000,adGst:1800};
 
- assert.deepEqual(tax(saved,200),{salesGst:15000,adGst:-1800});
+ assert.deepEqual(tax(saved,200),{salesGst:18000,adGst:-1800});
  assert.equal(tax(saved,null).adGst,null);
  assert.equal(tax({...saved,stale:true},200).adGst,null);
- assert.deepEqual(saved,{salesGst:15000,adGst:1800});
+ assert.deepEqual(saved,{revenue:100000,salesGst:15000,adGst:1800});
 });

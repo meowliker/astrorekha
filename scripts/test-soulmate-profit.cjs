@@ -77,7 +77,7 @@ test('sync only saves requested Soulmate dates and uses verified live production
  await syncSoulmateProfitLedger(db,'2026-10-15','2026-10-16',now);
  const saved=state.rpcs.find(([n])=>n==='finish_soulmate_profit_sync')[1];
  assert.deepEqual(saved.p_rows.map(r=>r.date),['2026-10-15','2026-10-16']);
- assert.equal(saved.p_rows[0].adScope,'selected_campaigns_v1');assert.equal(saved.p_rows[0].profit,180300);assert.equal(saved.p_rows[0].roas,223964/9500);
+ assert.equal(saved.p_rows[0].adScope,'selected_campaigns_v1');assert.equal(saved.p_rows[0].salesGst,40314);assert.equal(saved.p_rows[0].profit,174150);assert.equal(saved.p_rows[0].roas,223964/9500);
  for(const [k,v]of [['funnel','soulmate_standalone'],['payment_mode','live'],['payment_status','paid'],['attribution->>trackingEnvironment','production'],['paid_at','2026-10-15T06:00:00Z']])assert.ok(state.filters.some(f=>f[1]===k&&f[2]===v));
  assert.ok(state.tables.every(t=>t.startsWith('soulmate_')));
  assert.deepEqual(state.gateway.at(-1),['2026-10-15','2026-10-17','11:30:00','11:29:59']);
@@ -102,7 +102,7 @@ test('routes reject unauthorized access and pre-launch dates, default to launch'
 
 test('old Soulmate costs become signed credits, exclude agency and USD and remain stable',()=>{
  const {applySoulmateAdCredit}=require('../src/lib/soulmate-profit-ledger');
- const saved={salesGst:18000,adGst:7200,adsInr:50000,revenue:100000,profit:24800,
+ const saved={salesGst:15254,adGst:7200,adsInr:50000,revenue:100000,profit:24800,
   accounts:[{currency:'INR',accountId:'1824756195370935',adsInr:10000},
    {currency:'INR',accountId:'12345',adsInr:30000},{currency:'USD',accountId:'23456',adsInr:10000}]};
  const next=applySoulmateAdCredit(saved);

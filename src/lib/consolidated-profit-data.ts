@@ -16,7 +16,7 @@ import { soulmateTrackingCredentials as usSoulCredentials } from './us-soulmate-
 import { fetchMetaTrackingAccount as indiaMeta } from './soulmate-tracking-meta';
 import { fetchMetaTrackingAccount as usMeta } from './us-main-tracking-meta';
 import { trackingDayStartUtc, nextTrackingDayStartUtc } from './tracking-dashboard';
-import { calculateProfitSheetGst, directIndianSpend } from './profit-sheet-gst';
+import { calculateProfitSheetGst, indiaRevenueGstPaise, directIndianSpend } from './profit-sheet-gst';
 import { usGoogleFinanceDay } from './google-profit-sheet';
 import { countryDate, countryMode, countryTimezone, countryWindow, financialValues, combineRow, totalRows, roundMoney, type AccountSpend, type Country, type Contribution, type Balance, type ConsolidatedReport } from './consolidated-profit';
 
@@ -149,7 +149,7 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
             largest[metric]=roundMoney((largest[metric] || 0)+target-accounts.reduce((sum,a)=>sum+(a[metric] || 0),0));
           }
         }
-        const salesTax = country === 'us' ? 0 : nativeDay.salesTax / 100;
+        const salesTax = country === 'us' ? 0 : indiaRevenueGstPaise(nativeDay.received - nativeDay.refund) / 100;
         const gst = country === 'us' ? 0 : spend === null || unknownRefund ? null
           : roundMoney(salesTax - calculateProfitSheetGst(0,0,indianSpend || 0).adGstCredit);
         const approximate = source==='meta' && (spend || 0)>0 && dayMeta.some(item => {

@@ -7,10 +7,10 @@ export function gstExplanation(part: Contribution, country: Country): string {
   const topUp = normal && !google;
   const formula = country === 'us'
     ? 'No tax or fee deductions. Profit = revenue − ad spend.'
-    : google ? 'Order sales GST − 18% of Google ad spend.'
+    : google ? '18% of revenue after refunds − 18% of Google ad spend.'
     : normal
-      ? 'Order sales GST − 18% of direct Meta spend − estimated Shiprocket top-up GST.'
-      : 'Order sales GST − 18% of direct Meta spend.';
+      ? '18% of revenue after refunds − 18% of direct Meta spend − estimated Shiprocket top-up GST.'
+      : '18% of revenue after refunds − 18% of direct Meta spend.';
   if (country === 'us') return formula;
   if (topUp && part.topUpGstCredit === null) return `${formula} Top-up GST is unavailable.`;
   if (part.values.gst === null || part.salesTax == null || part.adTax == null) return formula;

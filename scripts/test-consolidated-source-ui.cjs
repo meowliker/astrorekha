@@ -63,7 +63,7 @@ test('funnel buttons switch directly, retain region choices and show concise fee
   assert.ok(total().includes('₹1,000.00'));
   await act(async()=>button('Soulmate').props.onClick());assert.ok(total().includes('₹700.00'));assert.equal(button('Soulmate').props['aria-pressed'],true);
   await act(async()=>button('Meta').props.onClick());assert.ok(total().includes('₹300.00'));assert.equal(calls.length,1);
-  await act(async()=>button('Total GST breakdown').props.onClick());assert.ok(!text(view.toJSON()).includes('Fastrr:'));assert.match(text(view.toJSON()),/Recorded sales GST − 18% of direct Meta spend/);assert.match(text(view.toJSON()),/₹7.00 − ₹2.00 = ₹5.00/);assert.ok(!text(view.toJSON()).includes('Includes direct and organic'));assert.ok(!text(view.toJSON()).includes('Meta hourly spend'));
+  await act(async()=>button('Total GST breakdown').props.onClick());assert.ok(!text(view.toJSON()).includes('Fastrr:'));assert.match(text(view.toJSON()),/18% of revenue after refunds − 18% of direct Meta spend/);assert.match(text(view.toJSON()),/₹7.00 − ₹2.00 = ₹5.00/);assert.ok(!text(view.toJSON()).includes('Includes direct and organic'));assert.ok(!text(view.toJSON()).includes('Meta hourly spend'));
   await act(async()=>button('Close breakdown').props.onClick());
   await act(async()=>button('Total Platform fee breakdown').props.onClick());assert.match(text(view.toJSON()),/2% fee \+ 18% GST on the fee = 2.36% total/);assert.ok(!text(view.toJSON()).includes('Includes direct and organic'));
   await act(async()=>button('All funnels').props.onClick());assert.ok(!text(view.toJSON()).includes('2.36% total'),'changing scope closes old breakdown');assert.ok(total().includes('₹400.00'));assert.equal(calls.length,1);

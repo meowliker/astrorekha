@@ -3,7 +3,7 @@ const resolve=Module._resolveFilename;Module._resolveFilename=function(r,...args
 require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node'}});
 let calls=[], googleFail=false, lastScope;
 const load=Module._load;Module._load=function(r,...args){
- if(r==='./google-ads-reporting')return {googleOrderAccount:row=>row.accountId,readGoogleProfitContext:async id=>{if(googleFail)throw Error('Unavailable');return {account:{id,timezone:'Asia/Calcutta'},campaigns:[]}},readConsolidatedGoogleContext:async()=>({accountId:'india',campaigns:[]})};
+ if(r==='./google-ads-reporting')return {googleOrderAccount:row=>row.accountId,savedGoogleCampaigns:async()=>{if(googleFail)throw Error('Unavailable');return []},readConsolidatedGoogleContext:async()=>({accountId:'india',campaigns:[]})};
  if(r==='./supabase-admin')return {getSupabaseAdmin:()=>({})};
  if(r==='./admin-source-finance')return {readAdSourceFinance:async(db,funnel,source,start,end,mode,scope,onPurchase)=>{lastScope=scope;calls.push({funnel,source,mode});onPurchase({id:'o1',gateway:'shiprocket',gateway_transaction_id:'t1'},start,'2026-12-01T06:00:00Z',188682);return[{date:start,received:188682}]}};
  return load.call(this,r,...args);
@@ -45,7 +45,7 @@ test('non-success responses and non-report endpoints are not changed',async()=>{
 
 test('Google fee rows use the owning account and its calendar window; context failure preserves revenue',async()=>{
  const req=new NextRequest('https://astrorekha.com/api/admin/profit-sheet?adSource=google');
- const body={dayMode:'google_account',account:{id:'india'},rows:[{date:'2026-12-01',grossRevenue:1886.82,revenue:1886.82,netRevenue:1000,gst:100}]};
+ const body={dayMode:'google_account',account:{id:'india',timezone:'Asia/Calcutta'},rows:[{date:'2026-12-01',grossRevenue:1886.82,revenue:1886.82,netRevenue:1000,gst:100}]};
  const report=await(await withPlatformFees(req,Response.json(body),'astrorekha')).json();
  assert.equal(lastScope.timezone,'Asia/Calcutta');
  assert.equal(lastScope.include({accountId:'india'}),true);assert.equal(lastScope.include({accountId:'usa'}),false);

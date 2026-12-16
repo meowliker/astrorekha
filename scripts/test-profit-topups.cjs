@@ -122,3 +122,24 @@ test('US consolidated breakdowns recalculate old cached tax-bearing contribution
  assert.equal(result.rows[0].contributions[0].salesTax,0);assert.equal(result.rows[0].contributions[0].values.platformFee,0);
  assert.deepEqual(result.rows[0].balances,balances);assert.equal(part.values.profit,60);
 });
+
+test('historical India GST uses total revenue in both windows and a single top-up credit on repeated reads',()=>{
+ const {calculate}=require('./recalculate-india-ad-gst.cjs');
+ const {applyTopUpDay}=require('../src/lib/profit-topup-response');
+ for(const [mode,revenue,old,gst,net] of [
+   ['calendar_ist',30849.12,4705.80,5552.84,2502.18],
+   ['business_1130_ist',33248.98,5071.88,5984.82,2934.16],
+ ]){
+   const row={date:'2026-12-14',synced_at:'2026-12-16T10:00:00Z',revenue,
+    gst:old,sales_gst_paise:Math.round(old*100),ads_cost_inr:10000,indian_ad_spend_inr:10000,
+    indian_ad_accounts:[{accountId:'1824756195370935',spendInr:10000}]};
+   const patch=calculate(row,mode);
+   assert.equal(patch.gst,gst);
+   assert.deepEqual(Object.keys(patch).sort(),['gst','net_revenue','profit_percent']);
+   assert.deepEqual(calculate({...row,...patch},mode),{});
+   const charge={topUpCharge:57313,topUpGstCredit:305066,topUps:[]};
+   const output=applyTopUpDay({date:row.date,revenue,gst:patch.gst,netRevenue:patch.net_revenue},charge,true);
+   assert.equal(output.gst,net);
+   assert.deepEqual(applyTopUpDay(output,charge,true),output);
+ }
+});

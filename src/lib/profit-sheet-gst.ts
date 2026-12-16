@@ -50,8 +50,18 @@ export function orderSalesGstPaise(order: {amount?:unknown; gst_amount?:unknown;
   return Math.round(amountPaise * rate / (order.tax_mode === 'inclusive' ? 100 + rate : 100));
 }
 
-export function calculateProfitSheetGst(revenue: number, revenueGstRate: number, indianAdSpendInr: number, salesGstPaise?: number | null) {
-  const revenueGst = salesGstPaise == null ? roundInr(revenue * revenueGstRate) : salesGstPaise / 100;
+/** Management estimate on total receipts less refunds, including the tax in the
+ * price. Round once per reporting row. Invoice and refund tax remain separate. */
+export function indiaRevenueGstPaise(revenuePaise: number) {
+  if (!Number.isSafeInteger(revenuePaise)) throw new Error("Invalid reporting revenue");
+  const tax = Math.round(Math.abs(revenuePaise) * 18 / 100);
+  return revenuePaise < 0 && tax ? -tax : tax;
+}
+
+export function calculateProfitSheetGst(revenue: number, revenueGstRate: number, indianAdSpendInr: number) {
+  const revenueGst = revenueGstRate === 0.18
+    ? indiaRevenueGstPaise(Math.round(revenue * 100)) / 100
+    : roundInr(revenue * revenueGstRate);
   const adGstCredit = roundInr(indianAdSpendInr * INDIAN_AD_GST_RATE);
   return { revenueGst, adGstCredit, gst: roundInr(revenueGst - adGstCredit) };
 }

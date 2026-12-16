@@ -1,4 +1,4 @@
-import { usesTopUpGst, INDIAN_AD_GST_PERCENT } from "./profit-sheet-gst";
+import { indiaRevenueGstPaise, usesTopUpGst, INDIAN_AD_GST_PERCENT } from "./profit-sheet-gst";
 import { incompleteProfitSnapshot } from "./profit-completion";
 import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -13,7 +13,8 @@ type Refund = { event_id: string; order_id: string; date: string; amount_paise: 
 // Account-level facts remain positive. The sheet stores a signed adjustment in paise.
 // Rebuild from spend on every read so historical rows and repeated reads behave identically.
 export function applySoulmateAdCredit<T extends SoulmateProfitRow>(row: T): T {
-  if (row.adsInr === null || row.stale || row.revenue === null) return {...row, adGst:null, profit:null};
+  if (row.revenue != null) row = {...row, salesGst:indiaRevenueGstPaise(row.revenue)};
+  if (row.adsInr === null || row.stale || row.revenue == null) return {...row, adGst:null, profit:null};
   const accounts = row.accounts || [];
   if (accounts.reduce((sum, a) => sum + a.adsInr, 0) !== row.adsInr) return {...row, adGst:null, profit:null};
   const direct = accounts.reduce((sum, a) =>
@@ -106,11 +107,10 @@ export async function syncSoulmateProfitLedger(db: SupabaseClient, start: string
       const accounts = spend.filter((a) => a.date === row.date);
       const dayRefunds = [...allRefunds.values()].filter((r) => r.date === row.date);
       const refund = dayRefunds.reduce((total, r) => total + r.amount_paise, 0);
-      const salesGst = row.salesGst - dayRefunds.reduce((total, r) => total + r.gst_paise, 0);
       const revenue = row.received - refund;
       const adsUsd = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsUsd, 0) : null;
       const adsInr = settings.accounts.length ? accounts.reduce((sum, a) => sum + a.adsInr, 0) : null;
-      return applySoulmateAdCredit({ ...row, refund, salesGst, revenue, adsUsd, adsInr, balance: null, accounts, exchangeRate: rate,
+      return applySoulmateAdCredit({ ...row, refund, revenue, adsUsd, adsInr, balance: null, accounts, exchangeRate: rate,
         observedAt: new Date(now).toISOString(), adScope: "selected_campaigns_v1", balanceCapturedAt: null,
         roas: adsInr !== null && adsInr > 0 ? revenue / adsInr : null });
     });

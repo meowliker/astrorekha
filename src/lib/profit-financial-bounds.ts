@@ -5,11 +5,10 @@ export type ProfitFinancialBounds = Record<'adsCostINR' | 'adsCostUSD' | 'gst' |
 
 /** Apply the existing GST formula and combine bounds conservatively, without assuming hour shares. */
 export function profitFinancialBounds(google: GoogleDayBounds | null, revenue: number, gstRate: number,
-  date: string, exchangeRate: number, metaSpend = 0, metaIndianSpend = 0, metaSpendUsd = metaSpend / exchangeRate, salesGstPaise?: number): ProfitFinancialBounds | undefined {
+  date: string, exchangeRate: number, metaSpend = 0, metaIndianSpend = 0, metaSpendUsd = metaSpend / exchangeRate): ProfitFinancialBounds | undefined {
   if (!google || !Number.isFinite(exchangeRate) || exchangeRate <= 0) return undefined;
   const spend = { min: metaSpend + google.total.min, max: metaSpend + google.total.max };
-  const gstAt = (indian: number) => indianAdGstApplies(date)
-    ? calculateProfitSheetGst(revenue, gstRate, metaIndianSpend + indian, salesGstPaise).gst : revenue * gstRate;
+  const gstAt = (indian: number) => calculateProfitSheetGst(revenue, gstRate, indianAdGstApplies(date) ? metaIndianSpend + indian : 0).gst;
   const gst = { min: gstAt(google.indian.max), max: gstAt(google.indian.min) };
   return { adsCostINR: spend, adsCostUSD: { min: metaSpendUsd + google.total.min / exchangeRate, max: metaSpendUsd + google.total.max / exchangeRate }, gst,
     netRevenue: { min: revenue - gst.max - spend.max, max: revenue - gst.min - spend.min } };
