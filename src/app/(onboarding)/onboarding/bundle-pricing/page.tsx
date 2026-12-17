@@ -797,9 +797,6 @@ export default function BundlePricingPage() {
                       <span className="text-2xl font-bold text-primary">₹{plan.displayPrice || plan.price}</span>
                       {plan.originalPrice > (plan.displayPrice || plan.price) && <span className="text-muted-foreground line-through text-sm">₹{plan.originalPrice}</span>}
                     </div>
-                    <p className="mb-3 text-xs font-bold text-muted-foreground">
-                      GST (18%): ₹{((plan.displayPrice || plan.price) * 0.18).toFixed(2)} · Total: ₹{((plan.displayPrice || plan.price) * 1.18).toFixed(2)}
-                    </p>
 
                   {/* Features */}
                   <ul className="space-y-1.5">
@@ -872,7 +869,7 @@ export default function BundlePricingPage() {
               )}
             </Button>
           <p className="mt-2 text-center text-xs font-bold text-muted-foreground">
-            GST (18%): ₹{((selectedPlanDisplayPrice || 0) * 0.18).toFixed(2)} · Total: ₹{((selectedPlanDisplayPrice || 0) * 1.18).toFixed(2)}
+            Total including GST: ₹{((selectedPlanDisplayPrice || 0) * 1.18).toFixed(2)}
           </p>
         </motion.div>
 
