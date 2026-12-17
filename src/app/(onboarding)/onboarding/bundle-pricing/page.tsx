@@ -797,6 +797,9 @@ export default function BundlePricingPage() {
                       <span className="text-2xl font-bold text-primary">₹{plan.displayPrice || plan.price}</span>
                       {plan.originalPrice > (plan.displayPrice || plan.price) && <span className="text-muted-foreground line-through text-sm">₹{plan.originalPrice}</span>}
                     </div>
+                    <p className="mb-3 text-xs font-bold text-muted-foreground">
+                      Prices exclude GST.
+                    </p>
 
                   {/* Features */}
                   <ul className="space-y-1.5">
