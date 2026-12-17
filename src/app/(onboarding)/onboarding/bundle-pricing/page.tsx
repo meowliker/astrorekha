@@ -798,7 +798,7 @@ export default function BundlePricingPage() {
                       {plan.originalPrice > (plan.displayPrice || plan.price) && <span className="text-muted-foreground line-through text-sm">₹{plan.originalPrice}</span>}
                     </div>
                     <p className="mb-3 text-xs font-bold text-muted-foreground">
-                      Prices exclude GST.
+                      Prices exclusive of GST. Final total shown at checkout.
                     </p>
 
                   {/* Features */}
@@ -872,7 +872,7 @@ export default function BundlePricingPage() {
               )}
             </Button>
           <p className="mt-2 text-center text-xs font-bold text-muted-foreground">
-            Total including GST: ₹{((selectedPlanDisplayPrice || 0) * 1.18).toFixed(2)}
+            Prices exclusive of GST. Final total shown at checkout.
           </p>
         </motion.div>
 
