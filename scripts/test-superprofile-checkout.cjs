@@ -18,6 +18,13 @@ test('bundled catalog requires an explicit version, rejects unknown versions and
   process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION='unknown';assert.throws(()=>superProfileOffers(),/not configured/);
   process.env.SUPERPROFILE_OFFERS_CATALOG_VERSION='2026-12-08';
   const catalog=superProfileOffers();assert.equal(catalog.length,79);assert.equal(new Set(catalog.map(o=>o.pageId)).size,79);
+  // Keep original page and item identities so existing receipts still resolve.
+  const bundles=catalog.filter(o=>o.type==='bundle' && !o.coupon);
+  assert.deepEqual(Object.fromEntries(bundles.map(o=>[o.productIds[0],[o.amountMinor,o.pageId,o.itemId]])),{
+    'palm-reading':[86022,'6b17db15b12f1e000903ce27','6b17db15b12f1e000903ce2a'],
+    'palm-birth':[117882,'6b17dbaa09e2bb000785787e','6b17dbaa09e2bb0007857881'],
+    'palm-birth-sketch':[208742,'6b17dbc409e2bb0007857e10','6b17dbc409e2bb0007857e13'],
+  });
   const original=catalog[0].amountMinor;catalog[0].amountMinor=1;assert.equal(superProfileOffers()[0].amountMinor,original);
   process.env.SUPERPROFILE_OFFERS_JSON='invalid';assert.throws(()=>superProfileOffers(),/not configured/);
  }finally{
