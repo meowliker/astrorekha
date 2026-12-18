@@ -89,8 +89,26 @@ async function run(browser, prefix, mode) {
     if(mode==='upload' && process.env.QA_SAVED_DIR)fs.writeFileSync(process.env.QA_SAVED_DIR+'/'+market+'.photo',saved);
     await button('Proceed').click();
     const clicked=Date.now();
-    await page.waitForURL(base+prefix+'/step-14',{timeout:6000});
+    const line=page.locator('.animate-scan-line');
+    const dots=page.locator('svg[viewBox="0 0 100 133"] circle');
+    await line.waitFor({state:'visible',timeout:2000});
+    assert.equal(await dots.count(),0);
+    const firstY=await line.evaluate(el=>el.offsetTop);
+    await page.waitForFunction(y=>document.querySelector('.animate-scan-line')?.offsetTop > y+25, firstY, {timeout:2500});
+    await dots.first().waitFor({state:'visible',timeout:4200});
+    const revealed=Date.now()-clicked;
+    assert.ok(revealed>=3200 && revealed<5000,'Fingertip timing: '+revealed);
+    assert.equal(await dots.count(),5);
+    assert.ok(await line.isVisible());
+    await line.waitFor({state:'detached',timeout:6000});
+    const scanned=Date.now()-clicked;
+    assert.ok(scanned>=7700 && scanned<9200,'Scan duration: '+scanned);
+    assert.ok(await page.getByText('100%',{exact:true}).isVisible());
+    assert.equal(await dots.count(),5);
+    await page.waitForURL(base+prefix+'/step-14',{timeout:5000});
     const elapsed=Date.now()-clicked;
+    assert.ok(elapsed>=9200 && elapsed<13000,'Transition timing: '+elapsed);
+    console.log('Animation',prefix,'markers',revealed,'scan',scanned,'next',elapsed);
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key)===saved,true);
     if(mode==='upload'||mode==='camera'){
       await page.locator('a[href$="/step-15"]').first().click();

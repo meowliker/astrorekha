@@ -5,6 +5,10 @@ import { motion } from "framer-motion";
 import type { PalmScan } from "@/lib/palm-scan";
 import { useGoogleAdsExperience } from "@/components/onboarding/OnboardingExperience";
 
+const SCAN_MS = 8000;
+const HOLD_MS = 1500;
+const FINGERTIPS_MS = 3500;
+
 interface PalmAnalysisProps {
   scan: PalmScan;
   onComplete: () => void;
@@ -13,7 +17,7 @@ interface PalmAnalysisProps {
 export function PalmAnalysis({ scan, onComplete }: PalmAnalysisProps) {
   const googleAds = useGoogleAdsExperience();
   const {photo: imageData, points, width, height} = scan;
-  const [progress, setProgress] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
   const complete = useRef(onComplete);
   useEffect(() => { complete.current = onComplete; }, [onComplete]);
 
@@ -21,21 +25,29 @@ export function PalmAnalysis({ scan, onComplete }: PalmAnalysisProps) {
   useEffect(() => {
     const start = performance.now();
     const timer = setInterval(() => {
-      const percent = Math.min(100, Math.floor((performance.now() - start) / 12));
-      setProgress(percent);
-      if (percent === 100) clearInterval(timer);
+      const ms = performance.now() - start;
+      setElapsed(ms);
+      if (ms >= SCAN_MS) clearInterval(timer);
     }, 50);
-    const finish = setTimeout(() => complete.current(), 1400);
+    // Keep the original end hold independent of rendering and any parent re-renders.
+    const finish = setTimeout(() => complete.current(), SCAN_MS + HOLD_MS);
     return () => { clearInterval(timer); clearTimeout(finish); };
   }, [scan]);
 
-  // Match the 3:4 object-cover crop when drawing the detected fingertips.
-  const scale = Math.max(100 / width, 133 / height);
-  const fingertips = [4, 8, 12, 16, 20].map(index => ({
-    x: 50 + (points[index].x - 0.5) * width * scale,
-    y: 66.5 + (points[index].y - 0.5) * height * scale,
+  const progress = elapsed < 500 ? 0 : Math.min(100, Math.floor(elapsed * 100 / SCAN_MS));
+  const statusText = elapsed < 500 ? "Initializing analysis..."
+    : progress < 25 ? "Detecting hand position..."
+    : progress < 50 ? "Scanning palm features..."
+    : progress < 70 ? "Locating fingertips..."
+    : progress < 85 ? "Analyzing palm lines..."
+    : "Generating your palm reading result...";
+
+  // Map the existing landmarks to the 3:4 photo crop and the SVG viewBox.
+  const scale = Math.max(3 / width, 4 / height);
+  const fingertips = elapsed < FINGERTIPS_MS ? [] : [4, 8, 12, 16, 20].map(index => ({
+    x: Math.max(0, Math.min(100, 50 + (points[index].x - 0.5) * width * scale * 100 / 3)),
+    y: Math.max(0, Math.min(133, 66.5 + (points[index].y - 0.5) * height * scale * 133 / 4)),
   }));
-  const statusText = progress < 100 ? "Preparing your palm photo…" : "Palm photo saved";
 
   return (
     <div className="flex flex-col items-center w-full">
