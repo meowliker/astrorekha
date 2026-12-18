@@ -10,7 +10,7 @@ export type SourceFinanceDay = { date: string; received: number; refund: number;
 const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 const fields = "id,payu_txn_id,gst_amount,gst_rate,tax_mode,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
 /** Rebuild a read-only source view. Never write filtered values into the shared profit ledger. Amounts are minor units. */
-export type FinanceScope = {reportingMode?: "calendar_ist" | "business_1130_ist";timezone:string;include:(row:Attribution, occurredAt:string)=>boolean;unknownRefundTime:()=>void};
+export type FinanceScope = {analytics?: {refund:(parent:Attribution, date:string, at:string, amount:number, id:string)=>void};reportingMode?: "calendar_ist" | "business_1130_ist";timezone:string;include:(row:Attribution, occurredAt:string)=>boolean;unknownRefundTime:()=>void};
 export async function readAdSourceFinance(db: SupabaseClient, funnel: AcquisitionFunnel, source: AdSource, start: string, end: string, mode = "business_1130_ist", scope?:FinanceScope, onPurchase?: (row: Attribution, date: string, occurredAt: string, amount: number) => void, includeRefundedPurchases = false) {
   if (![start, end].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d) || end < start || Date.parse(end) - Date.parse(start) >= 366 * 86400000) throw new Error("Choose a valid date range of up to 366 days.");
   const offset = (scope?.reportingMode || mode) === "calendar_ist" ? 330 : -360;
@@ -20,7 +20,7 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
   const day = (at: string) => days.get(scope && !scope.reportingMode ? googleAccountDate(at,scope.timezone) : new Date(Date.parse(at) + offset * 60000).toISOString().slice(0, 10));
   const main = funnel === "astrorekha", us = funnel === "us-soulmate", usMain = funnel === "us-main";
   const table = main ? "payments" : usMain ? "us_main_orders" : us ? "us_soulmate_orders" : "soulmate_orders";
-  const select = main ? fields + (onPurchase ? ",gateway_order_id,gateway_transaction_id" : "") : usMain ? "id,amount_cents,paid_amount_cents,type,paid_at,attribution" : "id,amount,gst_amount,paid_at,attribution,plan" + (onPurchase && !us ? ",gateway,gateway_order_id,gateway_transaction_id" : "");
+  const select = (main ? fields + (onPurchase ? ",gateway_order_id,gateway_transaction_id" : "") : usMain ? "id,amount_cents,paid_amount_cents,type,paid_at,attribution" : "id,amount,gst_amount,paid_at,attribution,plan" + (onPurchase && !us ? ",gateway,gateway_order_id,gateway_transaction_id" : "")) + (!scope?.analytics ? "" : main ? ",utm_content,utm_term,utm_id,bundle_id,feature" : ",currency,payment_mode" + (usMain ? ",bundle_id" : ""));
   const all = new Map<string, Attribution>();
   const seen = new Set<string>();
   for (const timestamp of main ? ["fulfilled_at", "created_at", "payment_verified_at"] : ["paid_at"]) {
@@ -100,6 +100,7 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
       if (scope && !scope.include(parent, String(main ? row.created_at : row.occurred_at))) continue;
       const amount = Math.abs(Number(main ? row.amount : row.amount_paise));
       if (!Number.isSafeInteger(amount)) throw new Error("Invalid refund amount.");
+      scope?.analytics?.refund(parent,target.date,String(main ? row.created_at : row.occurred_at),amount,String(main ? row.id : row.event_id));
       target.refund += amount; target.refunds++;
       if (main) {
         const key = String(parent.gateway || "payu");
