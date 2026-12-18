@@ -31,6 +31,9 @@ export function choosePriceVariant(bPercent: number, bucket = randomInt(10000)):
 export async function readPriceAssignment(request: NextRequest): Promise<PriceAssignment | null> {
   const id = verifyPriceAssignmentToken(request.cookies.get(BUNDLE_PRICE_TEST_COOKIE)?.value);
   if (!id) return null;
+  const config = await getSupabaseAdmin().from('bundle_price_test_config').select('status').eq('id','bundle-prices-729-999-1769-v1').single();
+  if (config.error) throw new Error('Unable to verify your displayed price. Please reload.');
+  if (config.data.status === 'completed') return null;
   const result = await getSupabaseAdmin().from('bundle_price_assignments').select('id,variant,prices,exposed_at').eq('id',id).maybeSingle();
   if (result.error) throw new Error('Unable to verify your displayed price. Please reload.');
   return result.data as PriceAssignment | null;

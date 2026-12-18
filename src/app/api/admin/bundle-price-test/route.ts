@@ -18,14 +18,18 @@ export const GET=withAdminAccess(async (req:NextRequest)=>{
   db.from('settings').select('value').eq('key','pricing').single(),
  ]);
  if(config.error||stats.error||pricing.error)return NextResponse.json({error:'Price experiment data unavailable; apply its migration first.'},{status:503});
- return NextResponse.json({config:config.data,stats:stats.data,currentPrices:Object.fromEntries(normalizePricing(pricing.data.value).bundles.filter(p=>p.id in BUNDLE_PRICE_TEST_PRICES).map(p=>[p.id,p.displayPrice||p.price])),newPrices:BUNDLE_PRICE_TEST_PRICES});
+ return NextResponse.json({config:config.data,stats:stats.data,currentPrices:config.data.original_prices || Object.fromEntries(normalizePricing(pricing.data.value).bundles.filter(p=>p.id in BUNDLE_PRICE_TEST_PRICES).map(p=>[p.id,p.displayPrice||p.price])),newPrices:BUNDLE_PRICE_TEST_PRICES});
 },'astrorekha');
 export const POST=withAdminAccess(async(req:NextRequest)=>{
  const body=await req.json();
  if(!['active','paused'].includes(body.status)||!Number.isInteger(body.bPercent)||body.bPercent<0||body.bPercent>100)return NextResponse.json({error:'Choose active/paused and a whole-number split from 0 to 100.'},{status:400});
  // Dynamic experiment prices cannot be sent to fixed-price Cosmofeed pages.
  if(body.status==='active')await activePaymentGateway({type:'bundle',productIds:['palm-reading'],priceExperiment:true});
- const {error}=await getSupabaseAdmin().from('bundle_price_test_config').update({status:body.status,b_percent:body.bPercent,updated_at:new Date().toISOString()}).eq('id',BUNDLE_PRICE_TEST_ID);
+ const existing=await getSupabaseAdmin().from('bundle_price_test_config').select('status').eq('id',BUNDLE_PRICE_TEST_ID).single();
+ if(existing.error)return NextResponse.json({error:'Unable to read test status.'},{status:503});
+ if(existing.data.status==='completed')return NextResponse.json({error:'This test is completed.'},{status:409});
+ const {data:updated,error}=await getSupabaseAdmin().from('bundle_price_test_config').update({status:body.status,b_percent:body.bPercent,updated_at:new Date().toISOString()}).eq('id',BUNDLE_PRICE_TEST_ID).neq('status','completed').select('id').maybeSingle();
  if(error)return NextResponse.json({error:'Unable to save experiment.'},{status:503});
+ if(!updated)return NextResponse.json({error:'This test is completed.'},{status:409});
  return NextResponse.json({success:true});
 },'astrorekha');

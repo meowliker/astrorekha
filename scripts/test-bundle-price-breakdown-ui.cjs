@@ -17,7 +17,7 @@ test('variant bundle rows show buyers and orders separately, follow applied date
   assert.deepEqual(table().findByType('thead').findAllByType('th').map(text),['Bundle','Variant A','Variant B']);
   const rows=()=>table().findByType('tbody').findAllByType('tr');
   assert.equal(rows().length,3);
-  const headings=view.root.findAllByType('h2').map(text);assert.equal(headings.indexOf('Bundles purchased'),headings.indexOf('Variant B - New Prices')+1);assert.equal(headings.indexOf('Side-by-Side Comparison'),headings.indexOf('Bundles purchased')+1);
+  const headings=view.root.findAllByType('h2').map(text);assert.equal(headings.indexOf('Bundles purchased'),headings.indexOf('Variant B - Variant B Prices')+1);assert.equal(headings.indexOf('Side-by-Side Comparison'),headings.indexOf('Bundles purchased')+1);
   assert.equal(table().parent.props.className,'overflow-x-auto');assert.ok(table().findByType('thead').findAllByType('th').every(h=>h.props.scope==='col'));assert.ok(rows().every(r=>r.findByType('th').props.scope==='row'));
   assert.deepEqual(rows().map(row=>text(row.findByType('th'))),['Palm Reading','Palm + Birth Chart','Palm + Birth Chart + Soulmate Sketch + Future Partner Report']);
   for(const [i,row] of rows().entries()){
@@ -38,4 +38,15 @@ test('variant bundle rows show buyers and orders separately, follow applied date
   assert.equal(view.root.findAllByProps({'aria-labelledby':'bundle-purchases-heading'}).length,0);assert.match(text(view.toJSON()),/Bundle breakdown unavailable/);
   assert.equal(calls.length,4);
  }finally{if(view)await act(async()=>view.unmount());global.fetch=original;}
+});
+test('completed experiment shows winner B, retains historical prices and cannot resume',async()=>{
+ const original=global.fetch;
+ global.fetch=async()=>({ok:true,json:async()=>({config:{status:'completed',winner:'B',b_percent:100},currentPrices:{'palm-reading':559,'palm-birth':839,'palm-birth-sketch':1599},newPrices:{'palm-reading':729,'palm-birth':999,'palm-birth-sketch':1769},stats:{variants:[],attribution:[],daily:[],bundles:[]}})});
+ let summary,detail;
+ try {await act(async()=>{summary=create(React.createElement(Component,{summary:true}));detail=create(React.createElement(Component));});
+  assert.match(text(summary.toJSON()),/Completed · Winner B/);assert.match(text(detail.toJSON()),/Completed · Winner B/);
+  assert.ok(!detail.root.findAllByType('button').some(b=>text(b)==='Resume'));
+  assert.ok(detail.root.findAllByType('button').some(b=>text(b).includes('Edit Weights')&&b.props.disabled));
+  assert.match(text(detail.toJSON()),/₹559\.00/);assert.match(text(detail.toJSON()),/₹729\.00/);
+ } finally {global.fetch=original;await act(async()=>{summary?.unmount();detail?.unmount()})}
 });

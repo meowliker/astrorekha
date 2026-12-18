@@ -52,3 +52,19 @@ test('tagged GA4 purchase concurrent retries send one original transaction and g
  const order={id:'src-fixture',payment_status:'paid',amount:208742,paywall_test_id:BUNDLE_PRICE_TEST_ID,paywall_variant:'B',ga_client_id:'123.456',ga_session_id:'123'};db.tables.payments=[order];
  await Promise.all([sendGa4Purchase({...order}),sendGa4Purchase({...order})]);await sendGa4Purchase({...order});assert.equal(gaRequests.length,1);const params=gaRequests[0].events[0].params;assert.equal(params.value,2087.42);assert.equal(params.transaction_id,'src-fixture');assert.equal(params.experiment_variant,'B');assert.equal(params.session_id,'123');assert.equal(params.campaign,undefined);
 });
+test('completed winner clears old assignments and charges standard B prices safely',async()=>{
+ const {applyBundlePrices}=require('../src/lib/bundle-price-test');
+ db.tables.settings[0].value=applyBundlePrices(normalizePricing(),BUNDLE_PRICE_TEST_PRICES);
+ db.tables.bundle_price_test_config[0].status='completed';
+ db.tables.bundle_price_assignments=[{id:visitor,variant:'A',prices:{'palm-reading':559,'palm-birth':839,'palm-birth-sketch':1599}}];
+ const cookie='ar_bundle_price_test='+priceAssignmentToken(visitor);
+ const response=await assignRoute.POST(request('/api/bundle-price-test',{action:'assign',visitorId:visitor,route:'/onboarding/bundle-pricing'},cookie));
+ assert.equal((await response.json()).assignment,null);
+ const common={type:'bundle',email:'fixture@example.invalid',whatsappNumber:'9999999999'};
+ assert.equal((await checkoutRoute.POST(request('/api/payments/initiate',{...common,bundleId:'palm-reading',priceAssignmentId:visitor},cookie))).status,409);
+ for(const [bundleId,amount] of [['palm-reading','860.22'],['palm-birth','1178.82'],['palm-birth-sketch','2087.42']]){
+  const result=await checkoutRoute.POST(request('/api/payments/initiate',{...common,bundleId},cookie));
+  assert.equal(result.status,200);assert.equal((await result.json()).amount,amount);
+ }
+ assert.equal(db.tables.bundle_price_assignments[0].variant,'A');
+});
