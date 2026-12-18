@@ -1,13 +1,30 @@
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Serve matching MediaPipe JS and WASM from our locked package, even if the CDN is blocked.
+function preparePalmRuntime() {
+  const runtime = fileURLToPath(new URL("./public/palm-v1/runtime/", import.meta.url));
+  const bundle = createRequire(import.meta.url).resolve("@mediapipe/tasks-vision");
+  const wasm = join(dirname(bundle), "wasm");
+  mkdirSync(runtime, { recursive: true });
+  copyFileSync(bundle, join(runtime, "vision.js"));
+  for (const name of readdirSync(wasm)) {
+    if (/^vision_wasm.*\.(js|wasm)$/.test(name)) copyFileSync(join(wasm, name), join(runtime, name));
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async headers() {
-    return ["/partner-analytics", "/admin/analytics-access"].map(source => ({
+    return [{ source: "/palm-v1/:path*", headers: [{key: "Cache-Control", value: "public, max-age=86400"}] }, ...["/partner-analytics", "/admin/analytics-access"].map(source => ({
       source,
       headers: [
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Referrer-Policy", value: "no-referrer" },
       ],
-    }));
+    }))];
   },
   async redirects() {
     return [
@@ -32,4 +49,7 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default function config(phase) {
+  if (phase === "phase-production-build" || phase === "phase-development-server") preparePalmRuntime();
+  return nextConfig;
+}

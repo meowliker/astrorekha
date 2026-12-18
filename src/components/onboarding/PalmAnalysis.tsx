@@ -2,138 +2,44 @@
 
 import { useRef, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { detectPalmFeatures as detectPalmFeaturesFromImage } from "@/lib/palm-detection";
+import type { PalmScan } from "@/lib/palm-scan";
 import { useGoogleAdsExperience } from "@/components/onboarding/OnboardingExperience";
 
 interface PalmAnalysisProps {
-  imageData: string;
+  scan: PalmScan;
   onComplete: () => void;
 }
 
-export function PalmAnalysis({ imageData, onComplete }: PalmAnalysisProps) {
+export function PalmAnalysis({ scan, onComplete }: PalmAnalysisProps) {
   const googleAds = useGoogleAdsExperience();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const {photo: imageData, points, width, height} = scan;
   const [progress, setProgress] = useState(0);
-  const [statusText, setStatusText] = useState("Initializing analysis...");
-  const [fingertips, setFingertips] = useState<{ x: number; y: number }[]>([]);
-  const fingertipsSetRef = useRef(false);
-  const detectionStartedRef = useRef(false);
+  const complete = useRef(onComplete);
+  useEffect(() => { complete.current = onComplete; }, [onComplete]);
 
-  // Run detection once on mount
+  // Validation and durable browser storage have already succeeded. Only animate the preview.
   useEffect(() => {
-    if (!imageData || detectionStartedRef.current) return;
-    detectionStartedRef.current = true;
+    const start = performance.now();
+    const timer = setInterval(() => {
+      const percent = Math.min(100, Math.floor((performance.now() - start) / 12));
+      setProgress(percent);
+      if (percent === 100) clearInterval(timer);
+    }, 50);
+    const finish = setTimeout(() => complete.current(), 1400);
+    return () => { clearInterval(timer); clearTimeout(finish); };
+  }, [scan]);
 
-    const mapPointToCover = (
-      point: { x: number; y: number },
-      imageSize: { width: number; height: number },
-      containerSize: { width: number; height: number }
-    ) => {
-      const scale = Math.max(
-        containerSize.width / imageSize.width,
-        containerSize.height / imageSize.height
-      );
-      const scaledWidth = imageSize.width * scale;
-      const scaledHeight = imageSize.height * scale;
-      const offsetX = (scaledWidth - containerSize.width) / 2;
-      const offsetY = (scaledHeight - containerSize.height) / 2;
-
-      const xPx = point.x * scaledWidth - offsetX;
-      const yPx = point.y * scaledHeight - offsetY;
-
-      const xNorm = (xPx / containerSize.width) * 100;
-      const yNorm = (yPx / containerSize.height) * 133;
-
-      return {
-        x: Math.max(0, Math.min(100, xNorm)),
-        y: Math.max(0, Math.min(133, yNorm)),
-      };
-    };
-
-    // Start detection immediately
-    (async () => {
-      try {
-        const img = new window.Image();
-        img.crossOrigin = "anonymous";
-        img.src = imageData;
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => {
-            resolve();
-          };
-          img.onerror = () => reject(new Error("Failed to load palm image"));
-        });
-
-        const detected = await detectPalmFeaturesFromImage(img);
-
-        const container = containerRef.current;
-        const containerSize = container
-          ? { width: container.clientWidth, height: container.clientHeight }
-          : null;
-
-        if (detected.fingertips.length > 0 && containerSize) {
-          const mappedTips = detected.fingertips.map((t) =>
-            mapPointToCover(
-              { x: t.x, y: t.y },
-              { width: img.width, height: img.height },
-              containerSize
-            )
-          );
-
-          const showFingertips = () => {
-            if (!fingertipsSetRef.current) {
-              fingertipsSetRef.current = true;
-              setFingertips(mappedTips);
-            }
-          };
-
-          setTimeout(showFingertips, 3500);
-        }
-      } catch (err) {
-        console.error("[PalmAnalysis] Detection error:", err);
-      }
-    })();
-
-    // Progress animation - completely independent from detection
-    const totalDuration = 8000;
-    const startTime = Date.now();
-    
-    const updateProgress = () => {
-      const elapsed = Date.now() - startTime;
-      const progressPercent = Math.min(Math.floor((elapsed / totalDuration) * 100), 100);
-      setProgress(progressPercent);
-
-      // Update status text based on progress
-      if (progressPercent < 25) {
-        setStatusText("Detecting hand position...");
-      } else if (progressPercent < 50) {
-        setStatusText("Scanning palm features...");
-      } else if (progressPercent < 70) {
-        setStatusText("Locating fingertips...");
-      } else if (progressPercent < 85) {
-        setStatusText("Analyzing palm lines...");
-      } else {
-        setStatusText("Generating your palm reading result...");
-      }
-
-      if (elapsed < totalDuration) {
-        requestAnimationFrame(updateProgress);
-      } else {
-        // Complete after a short delay
-        setTimeout(() => {
-          onComplete();
-        }, 1500);
-      }
-    };
-
-    // Start progress animation
-    setTimeout(updateProgress, 500);
-  }, [imageData, onComplete]);
+  // Match the 3:4 object-cover crop when drawing the detected fingertips.
+  const scale = Math.max(100 / width, 133 / height);
+  const fingertips = [4, 8, 12, 16, 20].map(index => ({
+    x: 50 + (points[index].x - 0.5) * width * scale,
+    y: 66.5 + (points[index].y - 0.5) * height * scale,
+  }));
+  const statusText = progress < 100 ? "Preparing your palm photo…" : "Palm photo saved";
 
   return (
     <div className="flex flex-col items-center w-full">
       <div
-        ref={containerRef}
         className="relative w-full max-w-sm aspect-[3/4] bg-black/50 rounded-lg overflow-hidden"
       >
         {/* Captured palm image */}
@@ -176,7 +82,6 @@ export function PalmAnalysis({ imageData, onComplete }: PalmAnalysisProps) {
           ))}
         </svg>
 
-        <canvas ref={canvasRef} className="hidden" />
       </div>
 
       {/* Progress section */}

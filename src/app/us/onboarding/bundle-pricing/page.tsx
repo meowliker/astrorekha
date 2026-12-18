@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fadeUp } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { Check, Shield, Star, Sparkles } from "lucide-react";
-import { detectHandLandmarks } from "@/lib/palm-detection";
+import { previewLandmarks } from "@/lib/palm-scan";
 import Link from "next/link";
 import { usePricing } from "@/lib/us-main/usePricing";
 
@@ -253,14 +253,13 @@ export default function BundlePricingPage() {
       try {
         const img = new window.Image();
         img.crossOrigin = "anonymous";
-        img.src = palmImage;
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve();
           img.onerror = () => reject(new Error("Failed to load palm image"));
+          img.src = palmImage;
         });
 
-        const results = await detectHandLandmarks(img);
-        const landmarks = results?.landmarks?.[0];
+        const landmarks = previewLandmarks(palmImage);
         if (!landmarks || landmarks.length === 0) {
           setCroppedPalmImage(palmImage);
           return;

@@ -14,10 +14,11 @@ Module._load = function(name, ...args) {
   if (name === '@anthropic-ai/sdk') return { __esModule: true, default: Anthropic };
   if (name === '@/lib/ai-usage-logger') return { logClaudeUsage: async () => {} };
   if (name === '@/lib/supabase-admin') return { getSupabaseAdmin: () => db };
+  if (name === '@/lib/soulmate-sketch-storage') return {persistSoulmateSketchImage: async () => 'https://example.invalid/private.jpg'};
   if (name === '@/lib/soulmate-sketch') return {
     KieTimeoutError: Timeout,
     buildSoulmateSketchPrompt: answers => JSON.stringify(answers),
-    generateSoulmateSketchFromKie: async value => { providerCalls.push(value); if (sketchFailure === 'pending') throw new Timeout(); if (sketchFailure) throw Error('fixture failure'); return { imageUrl: 'https://example.com/fixture.jpg', providerJobId: 'fixture-job' }; },
+    generateSoulmateSketchFromKie: async value => { providerCalls.push(value); if (sketchFailure === 'pending') { await value.onJobCreated('fixture-job'); throw new Timeout(); } if (sketchFailure) throw Error('fixture failure'); return { imageUrl: 'https://example.com/fixture.jpg', providerJobId: 'fixture-job' }; },
     getSoulmateSketchJobStatusFromKie: async id => { providerCalls.push({ poll: id }); return { state: 'success', imageUrl: 'https://example.com/fixture.jpg' }; },
   };
   return load.call(this, name.startsWith('@/') ? path.join(__dirname, '../src', name.slice(2)) : name, ...args);
@@ -25,6 +26,7 @@ Module._load = function(name, ...args) {
 const db = { from(table) {
   let patch = null;
   const execute = async () => {
+    if (table === 'payments' || table === 'us_main_orders') return { data: [], error: null };
     if (table === 'settings' || table === 'customer_markets') return { data: null };
     if (table === 'users') return { data: { id: 'fixture-user', unlocked_features: { soulmateSketch: !locked, palmReading: !locked } } };
     if (table === 'user_profiles' || table === 'palm_readings') return {data:null,error:null};
@@ -32,7 +34,7 @@ const db = { from(table) {
     if (patch) { writes++; sketch = { ...sketch, ...patch }; patch = null; }
     return { data: sketch, error: null };
   };
-  const q = { select() { return q; }, eq() { return q; }, is() { return q; }, maybeSingle: execute, upsert(value) { patch = value; return q; }, update(value) { patch = value; return q; }, then(ok, fail) { return execute().then(ok, fail); } };
+  const q = { not(){return q}, order(){return q}, limit(){return q}, select() { return q; }, eq() { return q; }, is() { return q; }, maybeSingle: execute, upsert(value) { patch = value; return q; }, update(value) { patch = value; return q; }, then(ok, fail) { return execute().then(ok, fail); } };
   return q;
 } };
 const { NextRequest } = require('next/server');

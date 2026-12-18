@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { Check, Shield, Star, Sparkles } from "lucide-react";
 import { generateUserId } from "@/lib/user-profile";
 import { pixelEvents } from "@/lib/pixel-events";
-import { detectHandLandmarks } from "@/lib/palm-detection";
+import { previewLandmarks } from "@/lib/palm-scan";
 import { useUserStore } from "@/lib/user-store";
 import Link from "next/link";
 import Script from "next/script";
@@ -361,14 +361,13 @@ export default function BundlePricingPage() {
       try {
         const img = new window.Image();
         img.crossOrigin = "anonymous";
-        img.src = palmImage;
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve();
           img.onerror = () => reject(new Error("Failed to load palm image"));
+          img.src = palmImage;
         });
 
-        const results = await detectHandLandmarks(img);
-        const landmarks = results?.landmarks?.[0];
+        const landmarks = previewLandmarks(palmImage);
         if (!landmarks || landmarks.length === 0) {
           setCroppedPalmImage(palmImage);
           return;

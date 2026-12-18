@@ -69,3 +69,4 @@ DEPLOYMENT_CHECKLIST.md
 .vercel
 scripts/
 AGENTS.md
+/public/palm-v1/runtime/

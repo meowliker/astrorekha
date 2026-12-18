@@ -1,0 +1,124 @@
+// Isolated mobile smoke. Only app documents and static assets may reach the network.
+// Supply a non-customer hand photo, e.g. a single hand from MediaPipe's right_hands.jpg.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const base = process.env.QA_BASE_URL || 'http://127.0.0.1:3329';
+const hand = process.env.QA_HAND_FIXTURE;
+const browserName = process.env.QA_BROWSER || 'chromium';
+const us = require('../src/lib/us-main/inr-catalog-snapshot.json');
+for (const plan of us.bundles) plan.price = plan.displayPrice = Math.round(plan.price*118/93.75)/100;
+const photo = 'data:image/jpeg;base64,' + fs.readFileSync(hand).toString('base64');
+async function run(browser, prefix, mode) {
+  const market = prefix.startsWith('/us/') ? 'US' : 'IN';
+  const key = market === 'US' ? 'astrorekha_us_main_palm_image' : 'astrorekha_palm_image';
+  const context = await browser.newContext({ viewport: {width:375,height:812}, serviceWorkers:'block',isMobile:true });
+  const errors = [], checkouts = [];
+  let detectorCalls = 0;
+  await context.route('**/*', async route => {
+    const req=route.request(), url=new URL(req.url()), path=url.pathname;
+    if (url.origin !== base) return route.abort();
+    if (path.startsWith('/api/')) {
+      const payload = req.postData() || '';
+      if (['/api/us/main/checkout','/api/payments/initiate'].includes(path)) {
+        checkouts.push(req.postDataJSON());
+        return route.fulfill({status:400,json:{error:'QA stopped before gateway'}});
+      }
+      if(payload.includes('data:image/')) errors.push('image sent to '+path);
+      return route.fulfill({json: path==='/api/us/main/pricing' ? {success:true,pricing:us,enabled:true} :
+        {success:true,assignment:null,hasPaidBundlePayment:false,hasRegisteredAccount:false}});
+    }
+    if (path === '/palm-v1/check.js') {
+      detectorCalls++;
+      if (mode === 'slow' && detectorCalls === 1) await new Promise(r=>setTimeout(r,6800));
+    }
+    if (!['GET','HEAD'].includes(req.method())) return route.abort();
+    return route.continue();
+  });
+  await context.addInitScript(({photo,mode})=>{
+    if (mode==='quota') {
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v) {
+        if(k.endsWith('_palm_image') && !window.allowSave) throw new DOMException('full','QuotaExceededError');
+        write.call(this,k,v);
+      };
+    }
+    if(mode==='camera') {
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+        const img=new Image();img.src=photo;await img.decode();
+        const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+        const draw=()=>canvas.getContext('2d').drawImage(img,0,0);
+        draw();const stream=canvas.captureStream(15);window.cameraStream=stream;
+        const id=setInterval(()=>stream.active?draw():clearInterval(id),80);
+        return stream;
+      }});
+    }
+  },{photo,mode});
+  const page=await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', e=>errors.push(e.message));
+  try {
+    await page.goto(base+prefix+'/step-13',{waitUntil:'domcontentloaded'});
+    const button=name=>page.getByRole('button',{name,exact:true});
+    const upload=()=>page.locator('input[type=file]').setInputFiles(hand);
+    await button('Upload palm photo').waitFor();
+    await page.waitForTimeout(450);
+    if(mode==='invalid') {
+      await page.locator('input[type=file]').setInputFiles({name:'blank.png',mimeType:'image/png',buffer:Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]),'base64')});
+      await page.getByText(/No palm detected/).waitFor();
+      assert.ok(await button('Proceed').isDisabled());
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
+    }
+    const start=Date.now();
+    if(mode==='camera'){
+      await button('Take a photo').click();
+      await page.waitForFunction(()=>document.querySelector('video')?.videoWidth>0);
+      await button('Capture palm photo').click();
+    } else await upload();
+    if(['quota','slow'].includes(mode)){
+      await button('Retry check').waitFor({timeout:7000});
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
+      if(mode==='quota') await page.evaluate(()=>window.allowSave=true);
+      await button('Retry check').click();
+    }
+    await page.locator('button:enabled').filter({hasText:/^Proceed$/}).waitFor();
+    const took=Date.now()-start;
+    const saved=await page.evaluate(k=>localStorage.getItem(k),key);
+    assert.ok(saved?.startsWith('data:image/jpeg;base64,') && saved.length>1000 && saved.length<=1500000);
+    if(mode==='camera')assert.ok(await page.evaluate(()=>!window.cameraStream.active));
+    if(mode==='upload' && process.env.QA_SAVED_DIR)fs.writeFileSync(process.env.QA_SAVED_DIR+'/'+market+'.photo',saved);
+    await button('Proceed').click();
+    const clicked=Date.now();
+    await page.waitForURL(base+prefix+'/step-14',{timeout:6000});
+    const elapsed=Date.now()-clicked;
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key)===saved,true);
+    if(mode==='upload'||mode==='camera'){
+      await page.locator('a[href$="/step-15"]').first().click();
+      await page.locator('input[type=email]').fill('palm-qa@example.invalid');
+      if(market==='IN')await page.getByPlaceholder('Enter WhatsApp number').fill('9999999999');
+      await button('Continue').click();
+      await page.waitForURL(base+prefix+'/bundle-pricing');
+      await page.getByRole('button',{name:/Get My Reading/}).first().click();
+      await page.getByText('QA stopped before gateway',{exact:false}).first().waitFor();
+      assert.equal(checkouts.length,1);
+      assert.ok(checkouts[0].palmImage===saved,'checkout image mismatch');
+      assert.ok(!JSON.stringify(checkouts[0].attribution).includes('data:image'));
+      assert.equal(detectorCalls,1);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS',browserName,prefix,mode,'check',took,'ms, next',elapsed,'ms, saved',saved.length,'checkout',checkouts.length);
+  } catch(e) {
+    console.error(prefix,mode,page.url(),errors,(await page.locator('body').innerText()).slice(0,360),checkouts.length);
+    throw e;
+  } finally {await context.close();}
+}
+(async()=>{
+ const browser=await pw[browserName].launch(process.env.QA_EXECUTABLE ? {executablePath:process.env.QA_EXECUTABLE}:{});
+ try {
+   for (const mode of (process.env.QA_MODES||'upload,camera,invalid,slow,quota').split(',')){
+     const paths=mode==='upload'?['/onboarding','/us/onboarding','/discover/onboarding','/us/discover/onboarding']:['/onboarding','/us/onboarding'];
+     const results=await Promise.allSettled(paths.map(p=>run(browser,p,mode)));
+     for(const item of results) if(item.status==='rejected')throw item.reason;
+   }
+ } finally {await browser.close();}
+})();

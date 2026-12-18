@@ -2,6 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
+import { warmPalmScan } from "@/lib/palm-scan";
 import { fadeUp } from "@/lib/motion";
 import { OnboardingHeader, ProgressBar } from "@/components/us-main/OnboardingHeader";
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,7 @@ export default function Step11Page() {
   }, []);
 
   useEffect(() => {
+    void warmPalmScan();
     const timers = [
       setTimeout(() => setPhase(1), 800),
       setTimeout(() => setPhase(2), 2500),

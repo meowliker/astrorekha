@@ -1,3 +1,4 @@
+process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='fixture';
 const assert=require('node:assert/strict'),{test}=require('node:test'),Module=require('node:module'),path=require('node:path');
 const resolve=Module._resolveFilename;Module._resolveFilename=function(name,...rest){return resolve.call(this,name.startsWith('@/')?path.join(__dirname,'../src',name.slice(2)):name,...rest)};
 require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node',jsx:'react-jsx'}});
@@ -81,4 +82,50 @@ test('input save failure is retryable, and checkouts without a photo keep their 
  await assert.rejects(()=>saveCheckoutReportInputs('IN','fixture',palm),/retry before paying/);
  await assert.rejects(()=>saveCheckoutReportInputs('IN','fixture','https://invalid/photo'),/retry the upload/);
  assert.equal(db.mutations.length,0);
+});
+
+for (const market of ['IN','US']) test(market+' paid report recovers the checkout image and sends the same bytes once', async t=>{
+ const id='owner-'+market,orderId='order-'+market;
+ const birth={birthYear:'1994',birthMonth:'6',birthDay:'28',gender:'female',birthPlace:market==='IN'?'Raipur':'Chicago',knowsBirthTime:false};
+ const order={id:orderId,user_id:id,payment_status:'paid',fulfilled_at:'yes',created_at:'2026-12-01',[market==='IN'?'birth_details_snapshot':'birth_details']:birth};
+ const tables={users:[{id,unlocked_features:{palmReading:true}}],customer_markets:[{user_id:id,market}],
+   [market==='IN'?'payments':'us_main_orders']:[order],user_profiles:[],checkout_report_inputs:[],palm_readings:[]};
+ const db=database(tables);
+ t.mock.method(admin,'getSupabaseAdmin',()=>db);
+ const {saveCheckoutReportInputs}=require('../src/lib/checkout-report-inputs');
+ const {createReportSession}=require('../src/lib/report-session');
+ const {WESTERN_CHART_VERSION}=require('../src/lib/western-zodiac');
+ t.mock.method(require('../src/lib/us-main/western-chart'),'loadWesternAccountChart',async()=>({id:'test-chart',data:{sun_sign:'Cancer',birthDetails:{date:'1994-06-28'}}}));
+ t.mock.method(require('../src/lib/ai-usage-logger'),'logClaudeUsage',async()=>{});
+ const image=market==='IN' ? palm : 'data:image/jpeg;base64,d29ybGQ=';
+ await saveCheckoutReportInputs(market,orderId,image);
+ assert.deepEqual(tables.checkout_report_inputs,[{market,order_id:orderId,palm_image:image}]);
+ const requests=[];
+ const original=Module._load;
+ class Provider {
+   messages={create:async payload=>{
+     requests.push(payload);
+     return {id:'qa',usage:{},content:[{type:'text',text:JSON.stringify({tabs:{love:{}},meta:{}})}]};
+   }};
+ }
+ const routePath=require.resolve('../src/app/api/palm-reading/route');
+ delete require.cache[routePath];
+ Module._load=function(name,...args){return name==='@anthropic-ai/sdk'?Provider:original.call(this,name,...args)};
+ let route;
+ try {route=require(routePath)} finally {Module._load=original}
+ const call=(method,body)=>route[method](req('/api/palm-reading',body,createReportSession(id)));
+ const recovered=await (await call('GET')).json();
+ assert.ok(recovered.image===image);
+ const result=await (await call('POST',{})).json();
+ assert.ok(result.success && result.reading?.tabs);
+ assert.equal(requests.length,1);
+ const [picture,prompt]=requests[0].messages[0].content;
+ assert.ok('data:'+picture.source.media_type+';base64,'+picture.source.data===image);
+ assert.equal(prompt.text.includes('Western tropical'),market==='US');
+ assert.equal(result.reading._zodiac_system,market==='US'?WESTERN_CHART_VERSION:undefined);
+ assert.ok(tables.palm_readings[0].palm_image_url===image);
+ assert.ok((await (await call('GET')).json()).reading.tabs);
+ assert.ok((await (await call('POST',{})).json()).cached);
+ assert.equal(requests.length,1);
+ assert.ok(db.mutations.every(m=>m.table==='palm_readings'||m.table==='checkout_report_inputs'));
 });

@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
+import { warmPalmScan } from "@/lib/palm-scan";
 import { fadeUp } from "@/lib/motion";
 import { OnboardingHeader, ProgressBar } from "@/components/us-main/OnboardingHeader";
 import { Button } from "@/components/ui/button";
@@ -13,10 +14,12 @@ import { useGoogleAdsExperience } from "@/components/us-main/Experience";
 export default function Step12Page() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
+  useEffect(() => { router.prefetch("/us/onboarding/step-13"); }, [router]);
   const [showContent, setShowContent] = useState(false);
   const [showButton, setShowButton] = useState(false);
 
   useEffect(() => {
+    void warmPalmScan();
     const timer1 = setTimeout(() => setShowContent(true), 3000);
     const timer2 = setTimeout(() => setShowButton(true), 4000);
     return () => {

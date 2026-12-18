@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { fadeUp } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { ASTROREKHA_ASSETS } from "@/lib/assets";
-import { detectHandLandmarks } from "@/lib/palm-detection";
+import { previewLandmarks } from "@/lib/palm-scan";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { pixelEvents } from "@/lib/pixel-events";
@@ -34,14 +34,13 @@ export default function Step16Page() {
       try {
         const img = new window.Image();
         img.crossOrigin = "anonymous";
-        img.src = palmImage;
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve();
           img.onerror = () => reject(new Error("Failed to load palm image"));
+          img.src = palmImage;
         });
 
-        const results = await detectHandLandmarks(img);
-        const landmarks = results?.landmarks?.[0];
+        const landmarks = previewLandmarks(palmImage);
         if (!landmarks || landmarks.length === 0) {
           setCroppedPalmImage(palmImage);
           return;

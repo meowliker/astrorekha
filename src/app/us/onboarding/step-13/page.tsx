@@ -7,7 +7,7 @@ import { OnboardingHeader, ProgressBar } from "@/components/us-main/OnboardingHe
 import { Button } from "@/components/ui/button";
 import { PalmAnalysis } from "@/components/onboarding/PalmAnalysis";
 import { useGoogleAdsExperience, useOnboardingAssets } from "@/components/us-main/Experience";
-import { detectPalmFeatures as detectPalmFeaturesFromImage } from "@/lib/palm-detection";
+import { usePalmScan } from "@/hooks/usePalmScan";
 import { useOnboardingRouter as useRouter } from "@/components/us-main/Experience";
 import Image from "next/image";
 import { Flashlight, FlashlightOff } from "lucide-react";
@@ -26,12 +26,10 @@ const fakeEmails = [
 export default function Step13Page() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
+  useEffect(() => { router.prefetch("/us/onboarding/step-14"); }, [router]);
   const assets = useOnboardingAssets();
   const [pageState, setPageState] = useState<PageState>("intro");
-  const [capturedImage, setCapturedImage] = useState<string | null>(null);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [isPalmValid, setIsPalmValid] = useState<boolean | null>(null);
-  const [isValidatingPalm, setIsValidatingPalm] = useState(false);
+  const {source: capturedImage, scan, error: scanError, retry, retryCheck, select} = usePalmScan("astrorekha_us_main_palm_image");
   const [currentEmailIndex, setCurrentEmailIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -40,21 +38,6 @@ export default function Step13Page() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [, setTorchSupported] = useState(false);
   const [torchEnabled, setTorchEnabled] = useState(false);
-
-  const validatePalmImage = async (imageData: string): Promise<boolean> => {
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.src = imageData;
-
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error("Failed to load image"));
-    });
-
-    const detected = await detectPalmFeaturesFromImage(img);
-    const fingertipCount = detected?.fingertips?.length || 0;
-    return fingertipCount >= 3;
-  };
 
   // Rotate emails
   useEffect(() => {
@@ -100,8 +83,8 @@ export default function Step13Page() {
   }, [pageState]);
 
   const handleTakePhoto = () => {
-    setScanError(null);
-    setIsPalmValid(null);
+    setCameraError(null);
+    setHasCamera(false);
     setPageState("camera");
   };
 
@@ -113,17 +96,9 @@ export default function Step13Page() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const imageData = event.target?.result as string;
-      setCapturedImage(imageData);
-      // Save to localStorage for step-15
-      localStorage.setItem("astrorekha_us_main_palm_image", imageData);
-      setScanError(null);
-      setIsPalmValid(null);
-      setPageState("preview");
-    };
-    reader.readAsDataURL(file);
+    e.target.value = "";
+    select(URL.createObjectURL(file));
+    setPageState("preview");
   };
 
   const capturePhoto = () => {
@@ -133,7 +108,7 @@ export default function Step13Page() {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
 
-    if (!ctx) return;
+    if (!ctx || !video.videoWidth || !video.videoHeight) return;
 
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -150,59 +125,18 @@ export default function Step13Page() {
     setTorchEnabled(false);
     setTorchSupported(false);
 
-    setCapturedImage(imageData);
-    // Save to localStorage for step-15
-    localStorage.setItem("astrorekha_us_main_palm_image", imageData);
-    setScanError(null);
-    setIsPalmValid(null);
+    select(imageData);
     setPageState("preview");
   };
 
   const handleRetake = () => {
-    setCapturedImage(null);
-    setScanError(null);
-    setIsPalmValid(null);
-    setPageState("camera");
+    select(null);
+    handleTakePhoto();
   };
 
   const handleProceed = () => {
-    if (isPalmValid === false) {
-      return;
-    }
-    setPageState("analysis");
+    if (scan) setPageState("analysis");
   };
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (pageState !== "preview" || !capturedImage) return;
-
-    let cancelled = false;
-
-    (async () => {
-      try {
-        setIsValidatingPalm(true);
-        const ok = await validatePalmImage(capturedImage);
-        if (cancelled) return;
-
-        setIsPalmValid(ok);
-        if (!ok) {
-          setScanError("No palm detected. Please upload a clear photo of your left palm.");
-        } else {
-          setScanError(null);
-        }
-      } catch {
-        if (cancelled) return;
-        setIsPalmValid(false);
-        setScanError("Could not analyze the photo. Please try again with better lighting.");
-      } finally {
-        if (!cancelled) setIsValidatingPalm(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [pageState, capturedImage]);
 
   const handleCameraBack = () => {
     // Stop camera and go back to intro
@@ -225,10 +159,10 @@ export default function Step13Page() {
         advanced: [{ torch: !torchEnabled } as MediaTrackConstraintSet],
       });
       setTorchEnabled((prev) => !prev);
-      setScanError(null);
+
     } catch (err) {
       console.error("Torch toggle failed:", err);
-      setScanError("Flashlight is not supported on this device/browser.");
+      setTorchEnabled(false);
     }
   };
 
@@ -243,6 +177,7 @@ export default function Step13Page() {
       variants={fadeUp}
       className="flex-1 flex flex-col min-h-full bg-background"
     >
+      <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
       {/* Intro State */}
       {pageState === "intro" && (
         <>
@@ -342,13 +277,6 @@ export default function Step13Page() {
             </button>
           </div>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="hidden"
-          />
         </>
       )}
 
@@ -415,12 +343,14 @@ export default function Step13Page() {
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
+              aria-label="Capture palm photo"
               onClick={capturePhoto}
-              disabled={!hasCamera}
+              disabled={!hasCamera || !!cameraError}
               className="w-16 h-16 rounded-full bg-primary border-4 border-primary/30 flex items-center justify-center disabled:opacity-50"
             >
               <div className="w-12 h-12 rounded-full bg-primary" />
             </motion.button>
+            <button onClick={handleUploadClick} className="text-primary text-sm font-medium">Upload palm photo</button>
           </div>
         </div>
       )}
@@ -453,10 +383,10 @@ export default function Step13Page() {
             </motion.div>
 
             {scanError && (
-              <p className="text-red-400 text-sm text-center mb-2">{scanError}</p>
+              <p role="alert" className="text-red-400 text-sm text-center mb-2">{scanError}</p>
             )}
 
-            {isValidatingPalm && (
+            {!scan && !scanError && (
               <p className="text-muted-foreground text-center text-sm mb-2">Checking photo...</p>
             )}
 
@@ -472,12 +402,12 @@ export default function Step13Page() {
 
           <div className="onboarding-cta space-y-3">
             <Button
-              onClick={handleProceed}
-              disabled={isValidatingPalm || isPalmValid === false}
+              onClick={retry ? retryCheck : handleProceed}
+              disabled={!scan && !retry}
               className="w-full h-14 text-lg font-semibold"
               size="lg"
             >
-              Proceed
+              {retry ? "Retry check" : "Proceed"}
             </Button>
             <button
               onClick={handleRetake}
@@ -485,15 +415,18 @@ export default function Step13Page() {
             >
               Capture again
             </button>
+            {scanError && <button onClick={handleUploadClick} className="w-full text-primary text-sm font-medium">
+              Choose another photo
+            </button>}
           </div>
         </div>
       )}
 
       {/* Analysis State */}
-      {pageState === "analysis" && capturedImage && (
+      {pageState === "analysis" && scan && (
         <div className="flex-1 flex flex-col items-center justify-center px-4 py-6">
           <PalmAnalysis
-            imageData={capturedImage}
+            scan={scan}
             onComplete={handleAnalysisComplete}
           />
         </div>
