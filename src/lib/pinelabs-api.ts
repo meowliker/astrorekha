@@ -64,7 +64,7 @@ export async function initiatePineLabsCheckout(order: { id: string; amount: numb
   const callback = `${pineLabsCallbackOrigin()}/api/pinelabs/callback?state=${encodeURIComponent(pineLabsReturnToken(order.id))}`;
   const result = await request<{ order_id: string; redirect_url: string }>("/api/checkout/v1/orders", "initiate", order.id, await pineLabsAccessToken(), {
     merchant_order_reference: order.id, order_amount: { value: order.amount, currency: "INR" }, integration_mode: "REDIRECT", pre_auth: false,
-    allowed_payment_methods: ["CARD", "UPI", "NETBANKING"], callback_url: callback, failure_callback_url: callback,
+    allowed_payment_methods: ["UPI"], callback_url: callback, failure_callback_url: callback,
     notes: (order.product_name || order.product_info || "AstroRekha purchase").slice(0, 255),
     purchase_details: { customer: { email_id: order.customer_email, first_name: order.customer_name || "Customer",
       ...(order.customer_phone ? { mobile_number: order.customer_phone.replace(/^91(?=\d{10}$)/, ""), country_code: "91" } : {}) } },

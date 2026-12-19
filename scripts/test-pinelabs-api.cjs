@@ -87,6 +87,7 @@ test('checkout uses saved amount and unique reference, persists binding, and nev
   if(url.endsWith('/token')){assert.equal(body.grant_type,'client_credentials');return Response.json({access_token:'secret-token'})}
   assert.equal(options.headers.Authorization,'Bearer secret-token');assert.equal(body.merchant_order_reference,order.id);
   assert.deepEqual(body.order_amount,{value:65962,currency:'INR'});assert.equal(body.pre_auth,false);
+  assert.deepEqual(body.allowed_payment_methods,['UPI']);
   const callback=new URL(body.callback_url);assert.equal(callback.origin+callback.pathname,'https://astrorekha.com/api/pinelabs/callback');assert.equal(api.readPineLabsReturnToken(callback.searchParams.get('state')),order.id);
   return Response.json({order_id:'remote-1',redirect_url:'https://api.pluralpay.in/api/v3/checkout-bff/redirect/checkout?token=secret'});
  };

@@ -114,3 +114,12 @@ test('GET return uses identical API verification and rejects duplicate state',as
  const duplicate=await pineLabsCallback(new NextRequest(url+'&state=forged'));assert.equal(duplicate.status,400);assert.equal(calls,0);
  const response=await pineLabsCallback(new NextRequest(url));assert.equal(response.status,303);assert.equal(grants,1);
 });
+test('private Pine check verifies and grants once without sending the operator to browser purchase tracking',async()=>{
+ seed(id,{is_internal_order:true});
+ for(let i=0;i<2;i++){
+  const response=await pineLabsCallback(callback(id));
+  assert.equal(response.status,200);assert.equal(response.headers.get('location'),null);
+  assert.match(await response.text(),/Verify the payment status/);
+ }
+ assert.equal(grants,1);
+});

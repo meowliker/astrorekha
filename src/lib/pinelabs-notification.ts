@@ -133,6 +133,12 @@ export async function pineLabsCallback(request: NextRequest) {
       catch { console.warn("[pinelabs] Verified return awaits fulfillment retry", { orderId: id }); }
       console.info("[pinelabs] Return verified by API", { orderId: id, providerOrderId: remote.order_id, status: remote.status });
     }
+    // A private live check must not replace the operator's session or fire browser pixels.
+    if (!id.startsWith("sm_") && order.is_internal_order === true) {
+      return new NextResponse("Internal Pine Labs checkout returned. Verify the payment status before retrying.", {
+        headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
     const response = NextResponse.redirect(new URL(id.startsWith("sm_") ? receiptPath(id) : `/payment/processing?txnid=${encodeURIComponent(id)}`, pineLabsCallbackOrigin()), 303);
     response.headers.set("Cache-Control", "no-store");
     response.headers.set("Referrer-Policy", "no-referrer");

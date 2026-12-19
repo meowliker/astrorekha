@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.from("payments")
       .select("id,payu_txn_id,payment_status,amount,customer_email,user_id,fbc,fbp,bundle_id,feature,type,meta_client_user_agent,fulfilled_at,meta_purchase_sent_at")
       .in("payment_status", ["paid", "success", "captured"])
+      .or("gateway.is.null,gateway.neq.pinelabs,is_internal_order.eq.false")
       .not("meta_purchase_queued_at", "is", null)
       .gte("meta_purchase_queued_at", since)
       .is("meta_purchase_sent_at", null)

@@ -530,6 +530,11 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
   }
   await markFulfilled();
 
+  // Private live checks exercise the real grant, without emitting customer conversions.
+  if (verifiedGateway === "pinelabs" && existingPayment.is_internal_order === true) {
+    return { success: true, alreadyPaid, userId: resolvedUserId };
+  }
+
   try {
     // Gateway payment time excludes clicks after payment, even when its notification is delayed.
     // Access has already been saved; optional attribution cannot block payment or unlocks.

@@ -131,3 +131,17 @@ test('Airpay fulfillment uses the saved catalog snapshot and Airpay RPC, preserv
  assert.equal(user.payu_txn_id,'previous-payu');assert.equal(payment.payu_txn_id,null);assert.equal(payment.gateway_transaction_id,'airpay-transaction');
  user.coins=2;await fulfillPayUPayment({...payload(),mihpayid:'airpay-transaction'},{verifiedByAirpayApi:true});assert.equal(user.coins,2);assert.equal(rpcCalls,1);
 });
+
+test('only private Pine Labs orders skip conversion delivery after the normal grant',async()=>{
+ let grants=0;
+ db.rpc=async name=>{assert.equal(name,'fulfill_pinelabs_report_payment');grants++;payment.fulfilled_at=new Date().toISOString();return {data:true,error:null}};
+ try {
+  for(const internal of [true,false]){
+   Object.assign(payment,{gateway:'pinelabs',is_internal_order:internal,fulfillment_features:['palmReading'],fulfilled_at:null});
+   coreSavedAtAnalytics=false;
+   const saved=await fulfillPayUPayment({...payload(),mihpayid:'fixture-pine'},{verifiedByPineLabsApi:true});
+   assert.equal(saved.success,true);assert.ok(payment.fulfilled_at);assert.equal(coreSavedAtAnalytics,!internal);
+  }
+  assert.equal(grants,2);
+ } finally {delete db.rpc}
+});
