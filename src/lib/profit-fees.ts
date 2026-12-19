@@ -16,21 +16,25 @@ function minor(value: number) {
   return value;
 }
 
+export const AGENCY_FEE_BPS = 350;
+export const RECHARGE_GST_BPS = 1800;
+
 /** Confirmed agency rate on credited ad funds BEFORE GST. GST is not added here. */
 export function agencyTopUpCharge(principalMinor: number) {
-  return percentageCharge(principalMinor, 350);
+  return percentageCharge(principalMinor, AGENCY_FEE_BPS);
 }
 
 export type TopUpBreakdownEntry = {
   id: string; accountName: string; accountId: string; occurredAt: string;
   currency: ProfitFeeCurrency; rechargeMinor: number; agencyFeeMinor: number; gstMinor: number;
+  exchangeRate?: number;
 };
 
 /** Reconstruct the agreed agency recharge formula, retaining GST separately for reporting. */
 export function reconstructAgencyTopUp(creditedMinor: number) {
   const agencyFeeMinor = agencyTopUpCharge(creditedMinor);
   const taxableMinor = creditedMinor + agencyFeeMinor;
-  const gstMinor = percentageCharge(taxableMinor, 1800);
+  const gstMinor = percentageCharge(taxableMinor, RECHARGE_GST_BPS);
   const rechargeMinor = taxableMinor + gstMinor;
   if (!Number.isSafeInteger(rechargeMinor)) throw new Error("Recharge exceeds supported amount");
   return { rechargeMinor, agencyFeeMinor, gstMinor };

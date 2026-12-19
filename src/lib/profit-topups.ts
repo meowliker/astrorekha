@@ -71,6 +71,7 @@ export async function readProfitTopUps(client: SupabaseClient | (() => SupabaseC
         if (entry.currency === currency) { total += entry.agencyFeeMinor; gst += entry.gstMinor; }
         else {
           if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error("Top-up exchange rate unavailable");
+          if (entry.currency === "USD") entry.exchangeRate = exchangeRate;
           total += Math.round(entry.agencyFeeMinor * (currency === "INR" ? exchangeRate : 1 / exchangeRate));
           gst += Math.round(entry.gstMinor * (currency === "INR" ? exchangeRate : 1 / exchangeRate));
         }

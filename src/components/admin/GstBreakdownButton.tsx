@@ -4,16 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Info, X } from "lucide-react";
 import { directIndianSpend, usesTopUpGst } from "@/lib/profit-sheet-gst";
+import { ShiprocketGstDetails } from "./ShiprocketGstDetails";
+import type { TopUpBreakdownEntry } from "@/lib/profit-fees";
 import type { ProfitSheetGstBreakdown } from "@/lib/profit-sheet-types";
 
 const money = (value: number) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(value);
 
-export default function GstBreakdownButton({ date, breakdown }: {
+export default function GstBreakdownButton({ date, breakdown, topUps, gst }: {
   date: string;
   revenue: number;
   breakdown?: ProfitSheetGstBreakdown;
+  topUps?: TopUpBreakdownEntry[];
+  gst?: number | null;
   rate: number;
 }) {
   const showAgency = breakdown && (breakdown.indianAdAccounts.some(a => usesTopUpGst(a.accountId)) ||
@@ -83,14 +87,16 @@ export default function GstBreakdownButton({ date, breakdown }: {
             <div className="space-y-2 border-t border-white/10 pt-4">
               <div className="flex justify-between gap-4"><span>18% of revenue after refunds (estimate)</span><span className="shrink-0">{money(breakdown.revenueGst)}</span></div>
               <div className="flex justify-between gap-4 text-amber-300">
-                <span>18% of direct ad spend ({money(directIndianSpend(breakdown.indianAdAccounts))})</span><span className="shrink-0">−{money(breakdown.adGstCredit)}</span>
+                <span>{showAgency ? <>Direct INR spend ({money(directIndianSpend(breakdown.indianAdAccounts))} × 18%)</> : <>18% of direct ad spend ({money(directIndianSpend(breakdown.indianAdAccounts))})</>}</span><span className="shrink-0">−{money(breakdown.adGstCredit)}</span>
               </div>
-              {showAgency && <div className="flex justify-between gap-4 text-amber-300"><span>Estimated Shiprocket top-up GST</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : `−${money(breakdown.topUpGstCredit ?? 0)}`}</span></div>}
             </div>
-            <div className="flex justify-between gap-4 border-t border-white/15 pt-4 text-base font-semibold">
-              <span>Estimated net GST</span><span>{breakdown.topUpGstCredit === null ? 'Unavailable' : money(breakdown.revenueGst - breakdown.adGstCredit - (breakdown.topUpGstCredit ?? 0))}</span>
-            </div>
-            <p className="text-xs leading-relaxed text-white/45">{showAgency ? "Shiprocket spend is excluded from the 18% ad credit. Top-up GST is estimated from balance additions." : "Ad GST is estimated from direct INR spend."} Verify credits against tax invoices.</p>
+            {showAgency ? <ShiprocketGstDetails entries={topUps} credit={breakdown.topUpGstCredit}
+              netGst={breakdown.topUpGstCredit == null ? null : gst === undefined ? breakdown.revenueGst - breakdown.adGstCredit - breakdown.topUpGstCredit : gst} /> : <>
+              <div className="flex justify-between gap-4 border-t border-white/15 pt-4 text-base font-semibold">
+                <span>Estimated net GST</span><span>{money(breakdown.revenueGst - breakdown.adGstCredit)}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-white/45">Ad GST is estimated from direct INR spend. Verify credits against tax invoices.</p>
+            </>}
           </div> : <p className="mt-5 text-sm leading-relaxed text-amber-200">This day has not been refreshed with the Indian ad spend breakdown yet. Refresh the Profit Sheet to update its GST calculation.</p>}
         </div>
       </dialog>, document.body

@@ -2380,7 +2380,7 @@ function ProfitSheetTab({
                     <td className="px-4 py-3 text-right text-sm text-amber-400/70">
                       <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                         {financialAmount(row.gst, row.financialBounds?.gst)}
-                        {!row.spendUnavailable && !row.profitUnavailable && row.date >= gstChangeDate && <GstBreakdownButton date={row.date} revenue={row.revenue} breakdown={row.gstBreakdown} rate={18} />}
+                        {!row.spendUnavailable && !row.profitUnavailable && row.date >= gstChangeDate && <GstBreakdownButton date={row.date} revenue={row.revenue} breakdown={row.gstBreakdown} gst={row.gst} topUps={row.topUpNote ? undefined : row.topUps} rate={18} />}
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right text-sm text-red-300"><div className="flex items-center justify-end gap-1">{financialAmount(row.topUpCharge ?? null, undefined)}<TopUpBreakdownButton date={row.date} entries={row.topUps || []} note={row.topUpNote} /></div></td>
