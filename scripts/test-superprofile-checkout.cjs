@@ -21,9 +21,9 @@ test('bundled catalog requires an explicit version, rejects unknown versions and
   // Keep original page and item identities so existing receipts still resolve.
   const bundles=catalog.filter(o=>o.type==='bundle' && !o.coupon);
   assert.deepEqual(Object.fromEntries(bundles.map(o=>[o.productIds[0],[o.amountMinor,o.pageId,o.itemId]])),{
-    'palm-reading':[86022,'6b17db15b12f1e000903ce27','6b17db15b12f1e000903ce2a'],
-    'palm-birth':[117882,'6b17dbaa09e2bb000785787e','6b17dbaa09e2bb0007857881'],
-    'palm-birth-sketch':[208742,'6b17dbc409e2bb0007857e10','6b17dbc409e2bb0007857e13'],
+    'palm-reading':[65962,'6b17db15b12f1e000903ce27','6b17db15b12f1e000903ce2a'],
+    'palm-birth':[99002,'6b17dbaa09e2bb000785787e','6b17dbaa09e2bb0007857881'],
+    'palm-birth-sketch':[188682,'6b17dbc409e2bb0007857e10','6b17dbc409e2bb0007857e13'],
   });
   const original=catalog[0].amountMinor;catalog[0].amountMinor=1;assert.equal(superProfileOffers()[0].amountMinor,original);
   process.env.SUPERPROFILE_OFFERS_JSON='invalid';assert.throws(()=>superProfileOffers(),/not configured/);
