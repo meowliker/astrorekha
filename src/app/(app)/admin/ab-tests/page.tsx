@@ -385,6 +385,7 @@ export default function ABTestsPage() {
   const initialTodayRange = getPresetRange("today");
   const [tests, setTests] = useState<ABTest[]>([]);
   const [selectedTest, setSelectedTest] = useState<TestDetails | null>(null);
+  const [gatewaySelected, setGatewaySelected] = useState(false);
   const [priceTestSelected, setPriceTestSelected] = useState(false);
   const [priceTestRefresh, setPriceTestRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -692,11 +693,11 @@ export default function ABTestsPage() {
     </div>
   );
 
-  if (priceTestSelected) {
+  if (priceTestSelected || gatewaySelected) {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-6xl mx-auto">
-          <BundlePriceExperiment onBack={() => setPriceTestSelected(false)} />
+          <BundlePriceExperiment gateway={gatewaySelected} onBack={() => { setGatewaySelected(false); setPriceTestSelected(false); }} />
         </div>
       </div>
     );
@@ -2176,6 +2177,7 @@ export default function ABTestsPage() {
           </div>
         </div>
 
+        <BundlePriceExperiment gateway summary onOpen={() => setGatewaySelected(true)} refreshKey={priceTestRefresh} />
         <BundlePriceExperiment summary onOpen={() => setPriceTestSelected(true)} refreshKey={priceTestRefresh} />
 
         {loading ? (

@@ -1,4 +1,6 @@
 "use client";
+import { useGatewayTest, recordGatewayExposure } from "@/hooks/useGatewayTest";
+import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
 import { useBundlePriceTest, recordPriceExposure } from "@/hooks/useBundlePriceTest";
 import { applyBundlePrices, BUNDLE_PRICE_TEST_ID } from "@/lib/bundle-price-test";
 import { initiatePaymentFetch } from "@/lib/payment-attempt-browser";
@@ -148,6 +150,7 @@ export default function BundlePricingPage() {
   const googleAds = useGoogleAdsExperience();
   const { pricing, isLoading: pricingLoading } = usePricing();
   const priceTest = useBundlePriceTest();
+  const gatewayTest = useGatewayTest(!googleAds && !priceTest.assignment);
   const allBundlePlans = useMemo(() => priceTest.assignment ? applyBundlePrices(pricing, priceTest.assignment.prices).bundles : pricing.bundles, [pricing, priceTest.assignment]);
   
   const [selectedPlan, setSelectedPlan] = useState<string>("");
@@ -264,14 +267,14 @@ export default function BundlePricingPage() {
 
   useEffect(() => {
     const element = pricingCardsRef.current;
-    if (!element || !isPlanSelectionReady || !priceTest.assignment) return;
+    if (!element || !isPlanSelectionReady || (!priceTest.assignment && !gatewayTest)) return;
     const assignment = priceTest.assignment;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { void recordPriceExposure(assignment); observer.disconnect(); }
+      if (entries.some(entry => entry.isIntersecting)) { if(assignment) void recordPriceExposure(assignment); else if(gatewayTest) void recordGatewayExposure(gatewayTest); observer.disconnect(); }
     }, { threshold: 0.1 });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [isPlanSelectionReady, priceTest.assignment]);
+  }, [isPlanSelectionReady, priceTest.assignment, gatewayTest]);
 
   // Keep the checkout CTA visible while the user is selecting bundles.
   useEffect(() => {
@@ -478,7 +481,7 @@ export default function BundlePricingPage() {
       localStorage.setItem("astrorekha_selected_plan", selectedPlan);
     
       // Track AddToCart
-      try { pixelEvents.addToCart(Math.round((plan.displayPrice || plan.price) * 118) / 100, plan.name, undefined, priceTags); } catch { /* Optional analytics. */ }
+      try { pixelEvents.addToCart(Math.round((plan.displayPrice || plan.price) * 118) / 100, plan.name, undefined, gatewayTest ? gatewayTags(gatewayTest) : priceTags); } catch { /* Optional analytics. */ }
 
       const checkoutEmail = (localStorage.getItem("astrorekha_email") || "").trim().toLowerCase();
       const checkoutWhatsappNumber = normalizeIndianWhatsappNumber(
@@ -499,6 +502,7 @@ export default function BundlePricingPage() {
           type: "bundle",
           bundleId: selectedPlan,
           priceAssignmentId: priceTest.assignment?.id || null,
+          ...(gatewayTest && !googleAds ? {gatewayAssignmentId:gatewayTest.id,gatewayPaywall:window.location.pathname} : {}),
           userId: useUserStore.getState().userId || generateUserId(),
           email: localStorage.getItem("astrorekha_email") || "",
           firstName: localStorage.getItem("astrorekha_name") || "Customer",
@@ -513,7 +517,9 @@ export default function BundlePricingPage() {
 
       if (data.txnId) {
         const chargedAmountInr = Number(data.amount || plan.price);
-        try { trackCheckout(selectedPlan, plan.name, chargedAmountInr, priceTest.assignment ? {experiment_id:BUNDLE_PRICE_TEST_ID,experiment_variant:priceTest.assignment.variant} : {}); } catch { /* Optional analytics. */ }
+        const checkoutTags = gatewayTest && data.experiment_id === GATEWAY_TEST_ID && data.experiment_variant === gatewayTest.variant
+          ? gatewayTags(gatewayTest) : priceTags;
+        try { trackCheckout(selectedPlan, plan.name, chargedAmountInr, checkoutTags); } catch { /* Optional analytics. */ }
         savePendingPayUPayment({
           txnid: data.txnId,
           type: "bundle",
@@ -522,8 +528,8 @@ export default function BundlePricingPage() {
           returnTo: "/onboarding/bundle-upsell",
         });
         try {
-          pixelEvents.initiateCheckout(chargedAmountInr, [plan.name], data.txnId, priceTags);
-          pixelEvents.addPaymentInfo(chargedAmountInr, plan.name, data.txnId, priceTags);
+          pixelEvents.initiateCheckout(chargedAmountInr, [plan.name], data.txnId, checkoutTags);
+          pixelEvents.addPaymentInfo(chargedAmountInr, plan.name, data.txnId, checkoutTags);
         } catch { /* Optional analytics must never block payment. */ }
         // Open PayU Bolt checkout
         if (await openPaytmCheckout(data)) return;

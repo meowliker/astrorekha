@@ -23,7 +23,7 @@ function writeCookie(name: string, value: string, maxAgeSeconds: number): void {
   document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; samesite=lax`;
 }
 
-function readStoredAttribution(): PaymentAttributionPayload {
+export function readStoredAttribution(): PaymentAttributionPayload {
   if (typeof window === "undefined") return {};
   try {
     const raw = window.localStorage.getItem(ATTRIBUTION_STORAGE_KEY);

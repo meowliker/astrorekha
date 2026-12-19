@@ -1,3 +1,5 @@
+import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
+import { checkoutAssignment } from "@/lib/gateway-test-server";
 import { readPriceAssignment } from "@/lib/bundle-price-test-server";
 import { applyBundlePrices, BUNDLE_PRICE_TEST_ID } from "@/lib/bundle-price-test";
 import { initiateSuperProfile } from "@/lib/superprofile-initiate";
@@ -95,6 +97,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       priceAssignmentId?: string | null;
+      gatewayAssignmentId?: string;
+      gatewayPaywall?: string;
       type?: string;
       bundleId?: string;
       packageId?: string;
@@ -149,8 +153,15 @@ export async function POST(request: NextRequest) {
     const priceAssignment = type === "bundle" ? await readPriceAssignment(request) : null;
     if (body.priceAssignmentId && body.priceAssignmentId !== priceAssignment?.id) return NextResponse.json({error:"Your price assignment could not be verified. Please reload."},{status:409});
     if (priceAssignment) { normalizedPaywallTestId = BUNDLE_PRICE_TEST_ID; normalizedPaywallVariant = priceAssignment.variant; }
-    else if (normalizedPaywallTestId === BUNDLE_PRICE_TEST_ID) { normalizedPaywallTestId = null; normalizedPaywallVariant = null; }
-    const [gateway, basePricing] = await Promise.all([activePaymentGateway({type,productIds:(bundleId||packageId||" ").split(",").filter(Boolean),priceExperiment:!!priceAssignment}), getPricingConfig()]);
+    else if (normalizedPaywallTestId === BUNDLE_PRICE_TEST_ID || normalizedPaywallTestId === GATEWAY_TEST_ID) { normalizedPaywallTestId = null; normalizedPaywallVariant = null; }
+    const [activeGateway, basePricing] = await Promise.all([activePaymentGateway({type,productIds:(bundleId||packageId||" ").split(",").filter(Boolean),priceExperiment:!!priceAssignment}), getPricingConfig()]);
+    const experiment = activeGateway === "shiprocket" && !priceAssignment && body.gatewayAssignmentId
+      ? await checkoutAssignment(request,body,finalAttribution,sanitizedAttribution,campaignTouch,lastTouch) : null;
+    const gateway = experiment?.gateway ?? activeGateway;
+    if(experiment){
+      normalizedPaywallTestId = GATEWAY_TEST_ID;
+      normalizedPaywallVariant = experiment.assignment.variant;
+    }
     const pricing = priceAssignment ? applyBundlePrices(basePricing,priceAssignment.prices) : basePricing;
     if (gateway === "superprofile") return initiateSuperProfile(request, body, pricing, {attribution:finalAttribution,firstTouch,lastTouch:savedLastTouch,gaClientId,gaSessionId});
     const provider = paymentProvider(gateway);
@@ -381,6 +392,7 @@ export async function POST(request: NextRequest) {
       customer_email: normalizedEmail || null,
       amount: toPaise(amount), // Store in paise for consistency
       ...(priceAssignment ? {price_assignment_id:priceAssignment.id} : {}),
+      ...(experiment ? {gateway_test_assignment_id:experiment.assignment.id} : {}),
       paywall_test_id: normalizedPaywallTestId,
       paywall_variant: normalizedPaywallVariant,
       tax_mode: taxMode,
@@ -466,7 +478,7 @@ export async function POST(request: NextRequest) {
       try {
         const checkout = await createGatewayCheckout(gateway, { kind: "reports", order: { id: txnId, gateway, currency: "INR", amount: toPaise(amount), customer_email: normalizedEmail,
           customer_name: firstName, customer_phone: payuPhone, payment_mode: backup.mode, product_name: productInfo } });
-        return withCheckoutAttribution(NextResponse.json({ ...checkout, txnId, amount: amount.toFixed(2), productInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
+        return withCheckoutAttribution(NextResponse.json({ ...checkout, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
       } catch {
         // A timeout does not mean a charge failed. Keep the saved order for reconciliation.
         return NextResponse.json({ error: "Payment checkout could not be opened. Please try again.", orderId: txnId }, { status: 503 });
