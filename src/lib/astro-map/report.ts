@@ -96,7 +96,7 @@ export function lineDistance(
   }
   return Math.round(best * 6371);
 }
-const GOAL_LINES: Record<string, string[]> = {
+export const GOAL_LINES: Record<string, string[]> = {
   "Career advancement": ["sun-mc", "jupiter-mc", "mercury-mc", "saturn-mc"],
   "Romantic connection": ["venus-dc", "moon-dc", "venus-ac"],
   "Family harmony": ["moon-ic", "venus-ic", "sun-ic"],

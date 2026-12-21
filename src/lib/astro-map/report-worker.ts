@@ -4,14 +4,17 @@ import { confirmedReportAnswers } from "./birth-details";
 import { getOrder } from "./payments";
 import { ASTRO_MAP_BUCKET, completeAnswers, reportBirthTime } from "./catalog";
 import { buildMapReport, type MapReport } from "./report";
-import { renderMapReport } from "./report-pdf";
+import { renderBundleFile, REPORT_KINDS, REPORT_GENERATOR_VERSION, reportInputHash, type ReportKind } from "./report-bundle";
+import {validateChartContext, type ChartContext, type PersonalizedMapReport} from "./report-personalization";
+import cities from "./report-cities.json";
+type StoredFile={kind:ReportKind;path:string;sha:string;size:number};
 import type { AstrocartographyBirthData } from "../astrocartography-report";
 type Job = {
   order_id: string;
   lease_id: string;
   stage: string;
   attempts: number;
-  checkpoint: { birth?: AstrocartographyBirthData; report?: MapReport };
+  checkpoint: { input?:{version:string;confirmedAt:string|null;details:unknown;answers:unknown}; inputHash?:string; birth?: AstrocartographyBirthData; report?: MapReport; context?:ChartContext; files?:Partial<Record<ReportKind,StoredFile>> };
 };
 async function checkpoint(job: Job, stage: string, values: Job["checkpoint"]) {
   const next = { ...job.checkpoint, ...values };
@@ -32,8 +35,10 @@ async function checkpoint(job: Job, stage: string, values: Job["checkpoint"]) {
 export async function runReportGeneration() {
   if (process.env.VERCEL_ENV !== "production")
     return { generated: 0, skipped: "Preview generation disabled" };
-  const db = database(),
-    claim = await db.rpc("claim_us_astro_map_report");
+  const db = database();
+  const version=await db.rpc("us_astro_map_generation_version");
+  if(version.error||version.data!==1)throw new Error("Report bundle migration is required");
+  const claim = await db.rpc("claim_us_astro_map_report");
   if (claim.error) throw new Error("Report queue unavailable");
   const job = claim.data?.[0] as Job | undefined;
   if (!job) return { generated: 0 };
@@ -51,6 +56,13 @@ export async function runReportGeneration() {
     const answers = confirmedReportAnswers(order);
     if (!completeAnswers(answers))
       throw new Error("Birth information is incomplete");
+    if(typeof answers.name!=="string"||answers.name.trim().length<2||answers.name.length>120)
+      throw new Error("Birth details need a confirmed full name before report generation");
+    const input={version:REPORT_GENERATOR_VERSION,confirmedAt:order.birth_details_confirmed_at||null,details:order.birth_details||null,answers:order.answers};
+    const inputHash=reportInputHash(input);
+    // A previous single-map checkpoint is deliberately recalculated once. Never mix generations.
+    if(!job.checkpoint.input){job.checkpoint={};await checkpoint(job,"birth",{input,inputHash});}
+    if(job.checkpoint.inputHash!==inputHash||reportInputHash(job.checkpoint.input)!==inputHash)throw new Error("Report inputs changed; manual review required");
     if (!job.checkpoint.birth) {
       const engine = process.env.ASTRO_ENGINE_URL;
       if (!engine) throw new Error("Birth calculation service not configured");
@@ -58,7 +70,7 @@ export async function runReportGeneration() {
         .split("-")
         .map(Number);
       const { hour, minute } = reportBirthTime(answers);
-      const response = await fetch(`${engine.replace(/\/$/, "")}/calculate`, {
+      const response = await fetch(`${engine.replace(/\/$/, "")}/astro-map/birth`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -91,8 +103,8 @@ export async function runReportGeneration() {
         Math.round(
           (Date.UTC(year, month - 1, day, hour, minute) -
             (b.julian_day - 2440587.5) * 86400000) /
-            60000,
-        ) / 60;
+            1000,
+        ) / 3600;
       if (
         Math.abs(timezone) > 14 ||
         Math.abs(b.latitude) > 90 ||
@@ -147,31 +159,55 @@ export async function runReportGeneration() {
         report: buildMapReport(await response.json(), b, answers),
       });
     }
-    const pdf = await renderMapReport(job.checkpoint.report!, order.id);
-    const sha = crypto.createHash("sha256").update(pdf).digest("hex"),
-      path = `${order.id}/generated-${sha}.pdf`;
-    const existing = await db.storage.from(ASTRO_MAP_BUCKET).download(path);
-    if (existing.error) {
-      const upload = await db.storage
-        .from(ASTRO_MAP_BUCKET)
-        .upload(path, pdf, { contentType: "application/pdf", upsert: false });
-      if (upload.error) throw new Error("Private report storage unavailable");
+    const report=job.checkpoint.report!;
+    const expectedTime=reportBirthTime(answers);
+    if(report.name!==answers.name||report.birthData.place!==answers.birthPlace||`${report.birthData.year}-${String(report.birthData.month).padStart(2,"0")}-${String(report.birthData.day).padStart(2,"0")}`!==answers.birthDate||report.birthData.hour!==expectedTime.hour||report.birthData.minute!==expectedTime.minute||report.approximate!==expectedTime.approximate)
+      throw new Error("Report calculation does not match the confirmed details");
+    // Fix document dates to the confirmed snapshot so retries describe the same order.
+    report.generatedAt=order.birth_details_confirmed_at||order.paid_at!;
+    if(!job.checkpoint.context){
+      const engine=process.env.ASTRO_ENGINE_URL;
+      if(!engine)throw new Error("Birth calculation service not configured");
+      const response=await fetch(`${engine.replace(/\/$/, "")}/astro-map/context`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({birth:report.birthData,approximate:report.approximate,
+          mc:Object.fromEntries(report.lines.filter(l=>l.angle==='MC').map(l=>[l.planet,l.points[0].lng])),
+          cities:cities.cities.map(({city,country,latitude,longitude})=>({city,country,latitude,longitude}))}),
+        signal:AbortSignal.timeout(45000),cache:"no-store"
+      });
+      if(!response.ok)throw new Error(`Report chart service returned ${response.status}`);
+      const context=await response.json() as ChartContext;
+      validateChartContext({...report,personalization:context});
+      await checkpoint(job,"pdf",{context});
     }
-    const stored = await db.storage.from(ASTRO_MAP_BUCKET).download(path);
-    if (stored.error || !stored.data)
-      throw new Error("Stored report could not be verified");
-    const bytes = Buffer.from(await stored.data.arrayBuffer());
-    if (
-      bytes.length !== pdf.length ||
-      crypto.createHash("sha256").update(bytes).digest("hex") !== sha
-    )
-      throw new Error("Stored report checksum mismatch");
-    const finish = await db.rpc("finish_us_astro_map_report", {
-      p_order: job.order_id,
-      p_lease: job.lease_id,
-      p_path: path,
-      p_sha: sha,
-      p_size: bytes.length,
+    const personalized:PersonalizedMapReport={...report,personalization:job.checkpoint.context};
+    validateChartContext(personalized);
+    const bucket=db.storage.from(ASTRO_MAP_BUCKET);
+    async function verify(file:StoredFile){
+      if(file.path!==`${order!.id}/${inputHash}/${file.kind}-${file.sha}.pdf`||!/^([a-f0-9]{64})$/.test(file.sha)||file.size<5000||file.size>3145728)throw new Error("Stored report manifest mismatch");
+      const stored=await bucket.download(file.path);
+      if(stored.error||!stored.data)throw new Error("Stored report could not be verified");
+      const bytes=Buffer.from(await stored.data.arrayBuffer());
+      if(bytes.length!==file.size||bytes.subarray(0,5).toString()!=='%PDF-'||crypto.createHash('sha256').update(bytes).digest('hex')!==file.sha)throw new Error("Stored report checksum mismatch");
+    }
+    for(const kind of REPORT_KINDS){
+      const saved=job.checkpoint.files?.[kind];
+      if(saved){if(saved.kind!==kind)throw new Error("Stored report kind mismatch");await verify(saved);continue;}
+      const pdf=await renderBundleFile(kind,personalized);
+      const sha=crypto.createHash('sha256').update(pdf).digest('hex');
+      const file:StoredFile={kind,path:`${order.id}/${inputHash}/${kind}-${sha}.pdf`,sha,size:pdf.length};
+      const existing=await bucket.download(file.path);
+      if(existing.error){
+        const upload=await bucket.upload(file.path,pdf,{contentType:'application/pdf',upsert:false});
+        if(upload.error)throw new Error("Private report storage unavailable");
+      }
+      await verify(file);
+      await checkpoint(job,"pdf",{files:{...job.checkpoint.files,[kind]:file}});
+    }
+    const files=REPORT_KINDS.map(kind=>job.checkpoint.files![kind]!);
+    if(files.reduce((sum,f)=>sum+f.size,0)>6*1024*1024)throw new Error("Report bundle exceeds the email attachment limit");
+    const finish=await db.rpc("finish_us_astro_map_report_bundle",{
+      p_order:job.order_id,p_lease:job.lease_id,p_input:job.checkpoint.input,p_files:files,
     });
     if (finish.error)
       throw new Error("Report finalization could not acquire eligible order");

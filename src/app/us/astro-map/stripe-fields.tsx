@@ -7,7 +7,7 @@ import {
   type PaymentElement,
 } from "../soulmate/stripe-inline-client";
 import { ASTRO_MAP_PRICE } from "@/lib/astro-map/catalog";
-import { trackMapEvent, emitMapTrackingResult } from "@/lib/astro-map/tracking-client";
+import { trackMapEvent, emitMapTrackingResult, readMapGaIdentity } from "@/lib/astro-map/tracking-client";
 import styles from "./astro-map.module.css";
 export type PayAction = {
   ready: boolean;
@@ -72,6 +72,7 @@ export function StripeFields({
                 throw new Error("Please complete your card details.");
               busy = true;
               try {
+                const identity = readMapGaIdentity();
                 const method = await collectDeferredPayment(
                   stripe,
                   elements,
@@ -81,7 +82,7 @@ export function StripeFields({
                 const response = await fetch("/api/us/astro-map/checkout", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ checkoutKey }),
+                  body: JSON.stringify({ checkoutKey, context: await identity }),
                 });
                 const result = await response.json();
                 if (!response.ok)

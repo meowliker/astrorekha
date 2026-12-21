@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   try {
     const body = await limitedJson(request),
-      { session } = await startSession(request);
+      { session } = await startSession(request, body.context);
     if (
       !session ||
       !completeAnswers(session.answers) ||

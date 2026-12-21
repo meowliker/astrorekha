@@ -5,6 +5,9 @@ import { DAY_MS, profitDay, shiftProfitDate, type SoulmateAccountSpend } from ".
 
 const BASE = "https://graph.facebook.com/v21.0";
 const HOUR = 3600000;
+type SpendDayMode = "business_1130_ist" | "calendar_ist";
+const spendDay = (at: number, mode: SpendDayMode) => mode === "calendar_ist" ? new Date(at + 19800000).toISOString().slice(0,10) : profitDay(at);
+const spendDayStart = (day: string, mode: SpendDayMode) => Date.parse(mode === "calendar_ist" ? `${day}T00:00:00+05:30` : `${day}T06:00:00Z`);
 type Insight = { campaign_id: string; date_start: string; spend: string; hourly_stats_aggregated_by_advertiser_time_zone?: string };
 
 async function metaRead(account: SoulmateAdAccount, path: string, params: Record<string, string>) {
@@ -47,25 +50,25 @@ export function accountHourMillis(date: string, hour: number, timezone: string):
   }
   throw new Error("Meta returned an hour that cannot be mapped to its timezone.");
 }
-export function allocateSoulmateHour(bucketStart: number, spend: number, window: { startMillis: number; endMillis: number }, now: number) {
+export function allocateSoulmateHour(bucketStart: number, spend: number, window: { startMillis: number; endMillis: number }, now: number, mode: SpendDayMode = "business_1130_ist") {
   const observedEnd = Math.min(bucketStart + HOUR, now);
   const start = Math.max(bucketStart, window.startMillis), end = Math.min(observedEnd, window.endMillis);
   const result = new Map<string, number>();
   if (start >= end || observedEnd <= bucketStart) return result;
   for (let at = start; at < end;) {
-    const day = profitDay(at);
-    const boundary = Date.parse(`${shiftProfitDate(day, 1)}T06:00:00Z`);
+    const day = spendDay(at, mode);
+    const boundary = spendDayStart(shiftProfitDate(day, 1), mode);
     const until = Math.min(end, boundary);
     result.set(day, (result.get(day) || 0) + spend * (until - at) / (observedEnd - bucketStart));
     at = until;
   }
   return result;
 }
-export async function fetchSoulmateMetaSpend(accounts: SoulmateAdAccount[], start: string, end: string, rate: number, now = Date.now()): Promise<SoulmateAccountSpend[]> {
+export async function fetchSoulmateMetaSpend(accounts: SoulmateAdAccount[], start: string, end: string, rate: number, now = Date.now(), mode: SpendDayMode = "business_1130_ist"): Promise<SoulmateAccountSpend[]> {
   const result: SoulmateAccountSpend[] = [];
   // Bounded sequential accounts prevent a burst against Meta's account rate limits.
   for (const account of accounts) {
-    const window = getMetaAccountWindowForRequest(account, start, end);
+    const window = getMetaAccountWindowForRequest(account, start, end, mode);
     if (!window || window.startMillis >= now) continue;
     if (!account.accessToken) throw new Error(`Missing Meta access for ${account.label || account.accountId}.`);
     const allowed = new Set(selectedCampaignIds(account));
@@ -91,8 +94,8 @@ export async function fetchSoulmateMetaSpend(accounts: SoulmateAdAccount[], star
     };
     for (const row of daily) {
       const at = accountHourMillis(row.date_start, 0, info.timezone_name);
-      const day = profitDay(at);
-      if (at === Date.parse(`${day}T06:00:00Z`) && window.startMillis <= at && window.endMillis >= at + DAY_MS) {
+      const day = spendDay(at, mode);
+      if (at === spendDayStart(day, mode) && window.startMillis <= at && window.endMillis >= at + DAY_MS) {
         add(day, amountOf(row)); applied.add(`${row.campaign_id}:${row.date_start}`);
       }
     }
@@ -104,10 +107,10 @@ export async function fetchSoulmateMetaSpend(accounts: SoulmateAdAccount[], star
       const hour = Number(row.hourly_stats_aggregated_by_advertiser_time_zone?.match(/^(\d{2}):/)?.[1]);
       if (!Number.isInteger(hour) || hour < 0 || hour > 23) throw new Error("Meta returned an invalid hourly bucket.");
       const bucket = accountHourMillis(row.date_start, hour, info.timezone_name);
-      for (const [day, amount] of allocateSoulmateHour(bucket, amountOf(row), window, now)) add(day, amount);
+      for (const [day, amount] of allocateSoulmateHour(bucket, amountOf(row), window, now, mode)) add(day, amount);
     }
     for (let date = start; date <= end; date = shiftProfitDate(date, 1)) {
-      if (!getMetaAccountWindowForRequest(account, date, date)) continue;
+      if (!getMetaAccountWindowForRequest(account, date, date, mode)) continue;
       const nativeSpend = spend.get(date) || 0;
       result.push({ date, accountId: account.accountId, label: account.label || info.name || account.accountId, currency,
         nativeSpend, adsUsd: Math.round((currency === "USD" ? nativeSpend : nativeSpend / rate) * 100),

@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
-import { jsPDF } from "jspdf";
-import { ASTRO_MAP_BUCKET, money } from "./catalog";
+import { ASTRO_MAP_BUCKET } from "./catalog";
 import { database } from "./server";
 import { needsBirthDetails } from "./birth-details";
 import { receiptAccessUrl } from "./receipt-access";
-import { getOrder } from "./payments";
+import { getOrder, type MapOrder } from "./payments";
+import { buildAstroMapConfirmation, generateAstroMapConfirmationInvoice, type AstroMapConfirmationInvoice } from "./confirmation-template";
+import { buildAstroMapReportDelivery, type AstroMapReportKind } from "./report-delivery-template";
 type Delivery = {
   id: string;
   order_id: string;
@@ -21,91 +22,62 @@ function headers() {
     "Content-Type": "application/json",
   };
 }
-export async function invoicePdf(orderId: string) {
-  const result = await database()
-    .from("us_astro_map_invoices")
-    .select("*")
-    .eq("order_id", orderId)
-    .single();
+/** Render only from the immutable paid invoice snapshot, never today's catalog price. */
+async function confirmationInput(order: MapOrder): Promise<AstroMapConfirmationInvoice> {
+  const result = await database().from("us_astro_map_invoices").select("*").eq("order_id", order.id).single();
   if (result.error || !result.data) throw new Error("Invoice unavailable");
-  const i = result.data,
-    s = i.snapshot,
-    doc = new jsPDF();
-  doc.setFillColor("#E11D48");
-  doc.rect(0, 0, 210, 38, "F");
-  doc.setTextColor("#ffffff");
-  doc.setFontSize(24);
-  doc.text("AstroRekha", 20, 25);
-  doc.setTextColor("#17213a");
-  doc.setFontSize(20);
-  doc.text("Payment receipt", 20, 58);
-  doc.setFontSize(11);
-  doc.text(`Receipt: ${i.number}`, 20, 72);
-  doc.text(
-    `Issued: ${new Date(i.issued_at).toLocaleDateString("en-US", { timeZone: "UTC" })} (UTC)`,
-    20,
-    80,
-  );
-  doc.text(doc.splitTextToSize(`Customer: ${s.name}`, 170), 20, 96);
-  doc.text(doc.splitTextToSize(s.email, 170), 20, 112);
-  doc.setDrawColor("#d9dfeb");
-  doc.line(20, 125, 190, 125);
-  doc.text("Personalized Astro Map Report", 20, 140);
-  doc.text(money(s.amount_cents), 190, 140, { align: "right" });
-  doc.line(20, 151, 190, 151);
-  doc.setFontSize(15);
-  doc.text("Total paid (USD)", 20, 166);
-  doc.text(money(s.amount_cents), 190, 166, { align: "right" });
-  doc.setFontSize(10);
-  doc.text("One-time purchase. No recurring subscription.", 20, 184);
-  doc.text(
-    "Delivery: within 24 hours of confirming your birth details.",
-    20,
-    193,
-  );
-  doc.text(doc.splitTextToSize(`Order: ${orderId}`, 170), 20, 210);
-  doc.text("Questions? team@astrorekha.com", 20, 230);
-  doc.setTextColor("#666666");
-  doc.text("For entertainment and self-reflection.", 20, 267);
+  const i = result.data, s = i.snapshot;
+  if (order.payment_status !== "paid" || s.amount_cents !== order.amount_cents || s.currency !== order.currency || s.email !== order.customer_email)
+    throw new Error("Invoice does not match the verified order");
+  // Older issued invoices retain their number and original paid amount. Never invent a historic discount.
   return {
-    buffer: Buffer.from(doc.output("arraybuffer")),
-    filename: `${i.number}.pdf`,
+    number: i.number, orderId: order.id, customerName: s.name, customerEmail: s.email,
+    paidAt: i.issued_at, detailsConfirmedAt: order.birth_details_confirmed_at || (order.birth_details_required ? null : order.paid_at),
+    currency: s.currency, subtotalCents: s.subtotal_cents ?? s.amount_cents,
+    discountCents: s.discount_cents ?? 0, taxCents: s.tax_cents ?? 0,
+    totalCents: s.amount_cents, promotionCode: s.promotion_code ?? null, paymentStatus: "paid",
+    orderUrl: needsBirthDetails(order) ? receiptAccessUrl(order.id) : `https://astrorekha.com/us/astro-map/payment?order=${order.id}`,
   };
 }
-async function reportAttachment(orderId: string) {
-  const db = database(),
-    asset = await db
-      .from("us_astro_map_assets")
-      .select("*")
-      .eq("order_id", orderId)
-      .single();
-  if (asset.error || !asset.data) throw new Error("Report unavailable");
-  const file = await db.storage
-    .from(ASTRO_MAP_BUCKET)
-    .download(asset.data.storage_path);
-  if (file.error || !file.data) throw new Error("Report unavailable");
-  const buffer = Buffer.from(await file.data.arrayBuffer());
-  if (
-    buffer.length !== asset.data.size_bytes ||
-    crypto.createHash("sha256").update(buffer).digest("hex") !==
-      asset.data.sha256
-  )
-    throw new Error("Report checksum mismatch");
-  return { buffer, filename: `AstroRekha-Astro-Map-${orderId}.pdf` };
+export async function invoicePdf(orderId: string) {
+  const order = await getOrder(orderId);
+  if (!order) throw new Error("Order unavailable");
+  return generateAstroMapConfirmationInvoice(await confirmationInput(order));
+}
+/** Each attachment must belong to this order's immutable confirmed inputs and match its stored checksum. */
+export async function reportAttachments(order: MapOrder) {
+  const db = database();
+  const assets = await db.from("us_astro_map_report_files").select("*").eq("order_id", order.id);
+  if (assets.error || assets.data?.length !== 4) throw new Error("Complete report collection unavailable");
+  const confirmed = order.birth_details_confirmed_at || order.paid_at;
+  if (!confirmed || assets.data.reduce((sum, a) => sum + a.size_bytes, 0) > 6 * 1024 * 1024)
+    throw new Error("Invalid report collection");
+  return Promise.all(assets.data.map(async (asset) => {
+    if (asset.order_id !== order.id || !asset.storage_path.startsWith(`${order.id}/`) || asset.storage_path.includes("..") || Date.parse(asset.input_confirmed_at) !== Date.parse(confirmed))
+      throw new Error("Report input or ownership mismatch");
+    const file = await db.storage.from(ASTRO_MAP_BUCKET).download(asset.storage_path);
+    if (file.error || !file.data) throw new Error("Report unavailable");
+    const buffer = Buffer.from(await file.data.arrayBuffer());
+    if (buffer.length !== asset.size_bytes || crypto.createHash("sha256").update(buffer).digest("hex") !== asset.sha256)
+      throw new Error("Report checksum mismatch");
+    return { kind: asset.kind as AstroMapReportKind, buffer };
+  }));
 }
 async function patch(job: Delivery, data: Record<string, unknown>) {
   const r = await database()
     .from("us_astro_map_deliveries")
     .update({ ...data, updated_at: new Date().toISOString() })
     .eq("id", job.id)
-    .eq("lease_id", job.lease_id);
-  if (r.error) throw new Error("Unable to checkpoint delivery");
+    .eq("lease_id", job.lease_id)
+    .eq("status", job.status)
+    .select("id");
+  if (r.error || r.data?.length !== 1) throw new Error("Unable to checkpoint delivery");
 }
 /** Never retry an ambiguous POST. Recovery first reads provider events using a unique delivery tag. */
 export async function reconcileDelivery(job: Delivery) {
   const url = new URL("https://api.brevo.com/v3/smtp/statistics/events");
   url.search = new URLSearchParams({
-    tags: JSON.stringify([`am_${job.id}`]),
+    tags: `am_${job.id}`,
     limit: "100",
     days: "30",
   }).toString();
@@ -154,6 +126,9 @@ export async function runDeliveries() {
     return { sent: 0, reconciled: 0, skipped: "Preview delivery disabled" };
   headers();
   const db = database();
+  // Fail before claiming or changing a job if code arrives ahead of its migration.
+  const schema = await db.rpc("us_astro_map_email_pipeline_version");
+  if (schema.error || schema.data !== 2) throw new Error("Email pipeline migration is required");
   let sent = 0,
     reconciled = 0,
     failures = 0;
@@ -193,49 +168,47 @@ export async function runDeliveries() {
         order.environment !== "production" ||
         order.payment_mode !== "live" ||
         order.refunded_cents > 0 ||
-        (job.kind === "report" && (order.review_status !== "approved" || needsBirthDetails(order)))
+        (job.kind === "report" && (!order.report_bundle_approved_at || needsBirthDetails(order)))
       ) {
         await patch(job, { status: "cancelled" });
         continue;
       }
-      const attachment =
-        job.kind === "report"
-          ? await reportAttachment(order.id)
-          : await invoicePdf(order.id);
       const report = job.kind === "report";
-      const awaitingDetails = needsBirthDetails(order);
-      const orderLink = order.birth_details_required ? receiptAccessUrl(order.id) : null;
-      const confirmation = `We’ve received your ${money(order.amount_cents)} payment for your personalized Astro Map report. Your payment receipt is attached. ${awaitingDetails ? "Please confirm your birth details using the secure link below so we can prepare your report. We’ll deliver your order within 24 hours after you confirm them." : "We’ll send your personalized report to this email address within 24 hours."}`;
+      const rendered = report
+        ? buildAstroMapReportDelivery({
+            customerName: order.birth_details?.fullName || order.customer_name,
+            customerEmail: order.customer_email, orderId: order.id,
+          }, await reportAttachments(order))
+        : buildAstroMapConfirmation(await confirmationInput(order));
+      const attachments = "attachments" in rendered ? rendered.attachments : [rendered.attachment];
       const payload = {
         sender: {
           email: process.env.BREVO_SENDER_EMAIL || "team@astrorekha.com",
           name: process.env.BREVO_SENDER_NAME || "AstroRekha",
         },
-        to: [{ email: order.customer_email, name: order.customer_name }],
-        subject: report
-          ? "Your personalized Astro Map report is here"
-          : "Your AstroRekha Astro Map order is confirmed",
-        htmlContent: `<div style="font-family:Arial,sans-serif;color:#17213a;max-width:600px;margin:auto"><h1 style="color:#E11D48">AstroRekha</h1><h2>${report ? "Your world, through a new lens" : "Thank you for your order"}</h2><p>${report ? "Your personalized Astro Map report is attached as a PDF. Download it to explore your planetary lines and location insights." : confirmation}</p>${orderLink ? `<p><a href="${orderLink}" style="display:inline-block;background:#E11D48;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none">${awaitingDetails ? "Confirm your birth details" : "View your order"}</a></p><p style="font-size:12px;color:#666">This private order link is valid for 30 days. Please don’t share it.</p>` : ""}<p>Order reference: ${order.id}</p><p>Questions? Reply to this email.</p><p>With warmth,<br>AstroRekha</p><p style="font-size:12px;color:#666">For entertainment and self-reflection. Astrological insights are not a substitute for professional advice.</p></div>`,
-        attachment: [
-          {
-            name: attachment.filename,
-            content: attachment.buffer.toString("base64"),
-          },
-        ],
+        to: [{ email: order.customer_email, name: order.birth_details?.fullName || order.customer_name }],
+        subject: rendered.subject,
+        htmlContent: rendered.html,
+        textContent: rendered.text,
+        attachment: attachments.map(a => ({ name: a.filename, content: a.buffer.toString("base64") })),
         batchId: job.id,
         headers: { idempotencyKey: job.id },
         tags: ["us_astro_map", `am_${job.id}`],
       };
+      const body = JSON.stringify(payload);
+      const barrier = await db.rpc("begin_us_astro_map_delivery", { p_id: job.id, p_lease: job.lease_id });
+      // A failed/ambiguous barrier never permits a POST. Another worker or reconciliation owns recovery.
+      if (barrier.error || barrier.data !== true) { failures++; continue; }
       submitted = true;
       const response = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
         headers: headers(),
-        body: JSON.stringify(payload),
+        body,
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) {
         await patch(job, {
-          status: response.status >= 500 ? "needs_review" : "failed",
+          status: "needs_review",
           last_error: `Email provider returned ${response.status}`,
         });
         failures++;
@@ -256,8 +229,8 @@ export async function runDeliveries() {
         status: submitted ? "needs_review" : "failed",
         last_error: submitted
           ? "Send outcome unknown. Reconcile before retrying."
-          : "Report or invoice could not be prepared. Review and retry.",
-      });
+          : "Report or invoice could not be prepared. Review files and invoice before retrying.",
+      }).catch(() => { /* Leave the durable lease for reconciliation; do not send again. */ });
     }
   }
   return { sent, reconciled, failures };

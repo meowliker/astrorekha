@@ -56,6 +56,7 @@ export type MapOrder = {
   stripe_payment_id: string | null;
   stripe_charge_id: string | null;
   review_status: string;
+  report_bundle_approved_at?: string | null;
   refunded_cents: number;
   birth_details_required?: boolean;
   birth_details?: BirthDetails | null;

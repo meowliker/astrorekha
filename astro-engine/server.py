@@ -21,6 +21,9 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://localhost:3107",
+        "https://palmcosmic.com",
+        "https://www.palmcosmic.com",
+        "https://palmcosmic.vercel.app",
         "https://astrorekha.com",
         "https://www.astrorekha.com",
     ],
@@ -70,6 +73,69 @@ async def current_transits():
 @app.get("/health")
 async def health_check():
     return {"status": "running", "engine": "Swiss Ephemeris"}
+
+# Separate from /calculate: this computes one immutable tropical chart for the report bundle.
+# No customer name, email, order ID or credentials are passed into the calculator.
+from pydantic import Field
+from astro_map_context import calculate as calculate_report_context
+
+@app.post("/astro-map/birth")
+def report_birth(data: BirthData):
+    from natal_chart import geocode_place
+    from dateutil import tz
+    try:
+        if not 1900 <= data.year <= 2100 or not 3 <= len(data.place) <= 240:
+            raise ValueError("Invalid birth details")
+        loc = geocode_place(data.place)
+        if not isinstance(loc.get("timezone"), str) or not loc["timezone"]:
+            raise ValueError("Unresolved historical timezone")
+        zone = tz.gettz(loc["timezone"])
+        if zone is None:
+            raise ValueError("Unresolved historical timezone")
+        local = datetime(data.year,data.month,data.day,data.hour,data.minute,data.second or 0,tzinfo=zone)
+        if not tz.datetime_exists(local) or tz.datetime_ambiguous(local):
+            raise ValueError("Birth time needs timezone clarification")
+        utc = local.astimezone(tz.UTC)
+        jd = swe.julday(utc.year,utc.month,utc.day,utc.hour+utc.minute/60+utc.second/3600)
+        return {"success":True,"chart":{"birth_data":{"latitude":loc["latitude"],"longitude":loc["longitude"],"julian_day":jd}}}
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=422, detail="Birthplace or historical local time could not be resolved")
+
+class ReportBirth(BaseModel):
+    year: int = Field(ge=1900, le=2100)
+    month: int = Field(ge=1, le=12)
+    day: int = Field(ge=1, le=31)
+    hour: int = Field(ge=0, le=23)
+    minute: int = Field(ge=0, le=59)
+    latitude: float = Field(gt=-90, lt=90)
+    longitude: float = Field(ge=-180, le=180)
+    timezone: float = Field(ge=-14, le=14)
+    place: str = Field(min_length=1, max_length=240)
+
+class ReportCity(BaseModel):
+    city: str = Field(min_length=1, max_length=120)
+    country: str = Field(min_length=1, max_length=120)
+    latitude: float = Field(gt=-90, lt=90)
+    longitude: float = Field(ge=-180, le=180)
+
+class ReportContextRequest(BaseModel):
+    birth: ReportBirth
+    approximate: bool = False
+    mc: dict[str, float]
+    cities: list[ReportCity] = Field(min_length=1, max_length=1500)
+
+@app.post("/astro-map/context")
+def report_context(data: ReportContextRequest):
+    from astro_map_context import PLANETS
+    import math
+    if set(data.mc) != set(PLANETS) or any(not math.isfinite(v) or abs(v)>180 for v in data.mc.values()):
+        raise HTTPException(status_code=422, detail="Ten valid map meridians required")
+    try:
+        report={"birthData":data.birth.model_dump(),"approximate":data.approximate,
+            "lines":[{"id":name.lower()+"-mc","points":[{"lng":value}]} for name,value in data.mc.items()]}
+        return calculate_report_context(report,{"cities":[c.model_dump() for c in data.cities]})
+    except (ValueError, KeyError, StopIteration, swe.Error):
+        raise HTTPException(status_code=422, detail="Chart inputs or map verification failed")
 
 if __name__ == "__main__":
     import uvicorn

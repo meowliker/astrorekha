@@ -7,7 +7,7 @@ import {reportSource, reportWorkspaceUrl as sourceUrl} from "@/lib/admin-report-
 import { useRouter, usePathname } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
-export function SoulmateWorkspaceShell({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+export function SoulmateWorkspaceShell({ title, description, children, workspace = "US Soulmate" }: { workspace?: string; title: string; description: string; children: ReactNode }) {
   const router = useRouter();
   const adSource = reportSource(usePathname());
   const [ready, setReady] = useState(false);
@@ -32,7 +32,7 @@ export function SoulmateWorkspaceShell({ title, description, children }: { title
     <div className="mx-auto max-w-6xl">
       <Link href={sourceUrl("/admin", adSource)} className="mb-8 inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><ArrowLeft size={16} aria-hidden="true" />Admin dashboard</Link>
       <header className="border-b border-white/10 pb-6">
-        <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-primary"><Sparkles size={15} aria-hidden="true" />US Soulmate workspace</p>
+        <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-primary"><Sparkles size={15} aria-hidden="true" />{workspace} workspace</p>
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-2 text-sm text-white/60">{description}</p>
       </header>

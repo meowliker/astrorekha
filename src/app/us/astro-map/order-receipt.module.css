@@ -1,6 +1,8 @@
 .receipt { max-width: 720px; margin: 0 auto; padding: 64px 24px 56px; text-align: center; animation: enter .5s ease both; }
 .seal { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 24px; color: #e51148; border: 1px solid #e5114840; border-radius: 50%; background: #e511480d; }
 .receipt .eyebrow { color: #e51148; font-size: 12px; font-weight: 600; letter-spacing: .16em; margin: 0 0 14px; }
+.success .seal { color: #34d399; border-color: #34d39940; background: #34d3990d; }
+.success .eyebrow { color: #34d399; }
 .receipt h1 { font-size: clamp(30px, 4vw, 46px); font-weight: 500; letter-spacing: -.035em; line-height: 1.14; margin: 0 auto 18px; max-width: 590px; }
 .receipt .lead { color: #b5b3c0; font-size: 17px; line-height: 1.65; max-width: 540px; margin: 0 auto 32px; }
 .order { text-align: left; border: 1px solid #ffffff1c; background: #111018; border-radius: 22px; padding: 28px; }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, CheckCheck, Clock3, Copy, LoaderCircle, Mail, MapPin, ShieldCheck, X } from "lucide-react";
+import { ASTRO_MAP_SUPPORT_EMAIL } from "@/lib/astro-map/legal";
 import { ASTRO_MAP_PATH, money, validOrderId } from "@/lib/astro-map/catalog";
 import { parseBirthDetails, parseTypedBirthTime, typedBirthTime, deliveryTimeLabel, type BirthDetails } from "@/lib/astro-map/birth-details";
 import { BirthDateInput } from "./birth-date-input";
@@ -96,7 +97,7 @@ export function OrderReceipt() {
     try { sessionStorage.removeItem(draftKey(id)); } catch { /* The server is authoritative. */ }
   }
   return <>
-    <main className={styles.receipt}>
+    <main className={`${styles.receipt} ${paid ? styles.success : ""}`}>
       <div className={styles.seal} aria-hidden="true">{paid ? <CheckCheck size={38} /> : <Clock3 size={38} />}</div>
       <p className={styles.eyebrow}>{confirmed ? "ORDER CONFIRMED" : paid ? "PAYMENT RECEIVED" : "YOUR ASTRO MAP ORDER"}</p>
       <h1>{confirmed ? "Thank you. Your journey starts here." : needsDetails ? "One last step for your Astro Map." : data?.status === "failed" ? "Your payment wasn’t completed." : "Confirming your payment…"}</h1>
@@ -127,7 +128,7 @@ export function OrderReceipt() {
       {error && <p className={styles.error} role="alert">{error}</p>}
       {confirmed && data.refundedCents === 0 && <p className={styles.nextStep}>Your payment receipt is on its way. We’ll prepare your report using your saved birth details and email it when it’s ready.</p>}
       {needsDetails && <p className={styles.nextStep}>Need to come back later? Your confirmation email includes a secure link to finish this step.</p>}
-      <p className={styles.support}>Questions about your order? <a href={`mailto:team@astrorekha.com?subject=${encodeURIComponent(`Astro Map order ${id}`)}`}>We’re here to help.</a></p>
+      <p className={styles.support}>Questions about your order? <a href={`mailto:${ASTRO_MAP_SUPPORT_EMAIL}?subject=${encodeURIComponent(`Astro Map order ${id}`)}`}>We’re here to help.</a></p>
     </main>
     {modal && data?.birthDetails && <BirthConfirmation orderId={id} initial={data.birthDetails} onClose={() => setModal(false)} onSaved={saved} onReload={() => { setModal(false); setRetry(n => n + 1); }} />}
   </>;

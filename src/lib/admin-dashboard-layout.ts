@@ -29,10 +29,9 @@ export const DASHBOARD_GROUPS: DashboardGroup[] = [
   {id:'soulmate',title:'Soulmate workspace',cards:soulmate(false)},
   {id:'us-soulmate',title:'US Soulmate workspace',cards:soulmate(true)},
   {id:'us-astro-map',title:'US Astro Map workspace',cards:[
-    card('us-astro-map-profit','Astro Map Revenue','USD sales, refunds, fees and isolated profit sheet','/admin/us-astro-map/profit','revenue','green','us-astro-map'),
+    card('us-astro-map-profit','Astro Map Revenue','USD sales, refunds, fees and isolated profit sheet','/admin/us-astro-map/revenue','revenue','green','us-astro-map'),
     card('us-astro-map-orders','Astro Map Orders','Quiz answers, automatic reports, invoices and email delivery','/admin/us-astro-map/orders','orders','rose','us-astro-map'),
     card('us-astro-map-tracking','Astro Map Tracking','Campaign and UTM sales for the Astro Map funnel','/admin/us-astro-map/tracking','tracking','cyan','us-astro-map'),
-    card('us-astro-map-analytics','Astro Map Analytics','Visits, quiz progress, email capture and purchase conversion','/admin/us-astro-map/analytics','analytics','violet','us-astro-map'),
   ]},
   {id:'us-main',title:'US AstroRekha workspace',cards:main.map(c=>({...c,id:`us-main-${c.id}`,href:`/admin/us-main/${c.id}`,scope:'us-main'}))},
   {id:'operations',title:'Operations',cards:[

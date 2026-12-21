@@ -17,6 +17,11 @@ function preparePalmRuntime() {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingIncludes: {
+    "/api/cron/fulfill-us-astro-map-orders": ["./assets/pdf-fonts/**/*"],
+    "/api/cron/prepare-us-astro-map-reports": ["./assets/pdf-fonts/**/*"],
+    "/api/admin/us-astro-map": ["./assets/pdf-fonts/**/*"],
+  },
   async headers() {
     return [{ source: "/palm-v1/:path*", headers: [{key: "Cache-Control", value: "public, max-age=86400"}] }, ...["/partner-analytics", "/admin/analytics-access"].map(source => ({
       source,

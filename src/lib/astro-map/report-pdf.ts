@@ -33,6 +33,7 @@ function path(points: number[][]) {
 export async function mapImage(
   lines: AstrocartographyLine[],
   cities: MapReport["cityHighlights"],
+  atlasLabels: boolean | "key" = false,
 ) {
   const countries = feature(
     world as unknown as Topology<{ countries: GeometryCollection }>,
@@ -62,7 +63,13 @@ export async function mapImage(
       const prev = line.points[i - 1];
       d += `${!prev || Math.abs(prev.lng - p.lng) > 180 ? "M" : "L"}${((p.lng + 180) * 3).toFixed(1)},${((90 - p.lat) * 3).toFixed(1)} `;
     });
-    svg += `<path d="${d}" fill="none" stroke="${line.color}" stroke-width="2.5" opacity=".9"/>`;
+    svg += `<path d="${d}" fill="none" stroke="${line.color}" stroke-width="2.5" ${atlasLabels ? `stroke-dasharray="${({AC:"5 4",DC:"14 4 3 4",MC:"",IC:"10 6"})[line.angle]}"` : ""} opacity=".9"/>`;
+    if (atlasLabels === true) {
+      const target = 55 - lines.indexOf(line) * 12;
+      const point = line.points.reduce((best, p) => Math.abs(p.lat-target)<Math.abs(best.lat-target)?p:best);
+      const x=Math.max(4,Math.min(975,(point.lng+180)*3+5)), y=Math.max(15,Math.min(525,(90-point.lat)*3));
+      svg += `<rect x="${x}" y="${y-12}" width="99" height="18" rx="3" fill="#141324" fill-opacity=".94"/><text x="${x+5}" y="${y+1}" font-family="Arial" font-size="12" fill="#F5F3FF">${line.planet} ${line.angle}</text>`;
+    }
   }
   cities.forEach((c, i) => {
     const x = (c.longitude + 180) * 3,

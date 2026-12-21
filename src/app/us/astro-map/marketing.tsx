@@ -1,14 +1,16 @@
 "use client";
 import Script from "next/script";
+import { isAstroMapLegalPath } from "@/lib/astro-map/legal";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { astroMapGaId, astroMapPixelId, trackingProduction } from "@/lib/astro-map/tracking-config";
 
-import { configureMapGa } from "@/lib/astro-map/tracking-client";
+import { configureMapGa, syncMapGaIdentity } from "@/lib/astro-map/tracking-client";
 
 export function AstroMapMarketing() {
   const [live, setLive] = useState(false);
-  const privateOrder = usePathname()?.startsWith("/us/astro-map/payment");
+  const pathname = usePathname();
+  const privateOrder = pathname?.startsWith("/us/astro-map/payment") || isAstroMapLegalPath(pathname || "");
   useEffect(() => {
     if (privateOrder) { setLive(false); return; }
     setLive(trackingProduction(location.hostname)); configureMapGa();
@@ -21,7 +23,7 @@ export function AstroMapMarketing() {
       fbq.disablePushState=true;fbq('set','autoConfig',false,'${pixel}');fbq('init','${pixel}');
     `}</Script>}
     {/^G-[A-Z0-9]+$/.test(ga) && <>
-      <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="afterInteractive" />
+      <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="afterInteractive" onReady={() => { void syncMapGaIdentity(); }} />
     </>}
   </>;
 }

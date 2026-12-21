@@ -56,6 +56,8 @@ export async function startSession(request: NextRequest, context?: unknown) {
   const session = await readSession(request);
   const attribution = readMapAttribution(request, context);
   if (session && session.environment === environment(request)) {
+    if (attribution.gaClientId === session.attribution.gaClientId && !attribution.gaSessionId)
+      delete attribution.gaSessionId;
     const saved = await database().rpc("merge_us_astro_map_attribution", { p_session: session.id, p_attribution: attribution });
     if (saved.error) throw new Error("Attribution unavailable");
     session.attribution = saved.data;

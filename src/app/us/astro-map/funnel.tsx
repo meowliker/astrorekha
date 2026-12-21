@@ -52,6 +52,7 @@ import { WhyAstroRekha } from "./why-astrorekha";
 import { OrderReceipt } from "./order-receipt";
 import { StripeFields, type PayAction } from "./stripe-fields";
 import styles from "./astro-map.module.css";
+import { ASTRO_MAP_SUPPORT_EMAIL, astroMapLegalUrl } from "@/lib/astro-map/legal";
 
 import { saveMapProgress as saveProgress, trackMapEvent, newMapEventId } from "@/lib/astro-map/tracking-client";
 
@@ -71,15 +72,15 @@ function Legal() {
   return (
     <p className={styles.legal}>
       By continuing, you agree to our{" "}
-      <a href="/Terms/terms-of-service.html" target="_blank" rel="noreferrer">
+      <a href={astroMapLegalUrl("terms")} target="_blank" rel="noreferrer">
         Terms & Conditions
       </a>{" "}
       and{" "}
-      <a href="/Terms/privacy-policy.html" target="_blank" rel="noreferrer">
+      <a href={astroMapLegalUrl("privacy")} target="_blank" rel="noreferrer">
         Privacy Policy
       </a>
       . Have a question? Reach our support team{" "}
-      <a href="mailto:team@astrorekha.com">here</a>.<br />
+      <a href={`mailto:${ASTRO_MAP_SUPPORT_EMAIL}`}>here</a>.<br />
       <span>For entertainment purposes only.</span>
     </p>
   );
@@ -95,67 +96,23 @@ function Footer() {
       </div>
       <div>
         <h3>Customer support</h3>
-        <a href="mailto:team@astrorekha.com">Contact us</a>
-        <a href="/Terms/contact-us.html">Business information</a>
+        <a href={`${astroMapLegalUrl("contact")}#support`} target="_blank" rel="noopener noreferrer">Contact us</a>
+        <a href={`${astroMapLegalUrl("contact")}#business`} target="_blank" rel="noopener noreferrer">Business information</a>
       </div>
       <div>
         <h3>Legal information</h3>
-        <a href="/Terms/terms-of-service.html">Terms & Conditions</a>
-        <a href="/Terms/money-back-policy.html">Refund policy</a>
-        <a href="/Terms/privacy-policy.html">Privacy policy</a>
+        <a href={astroMapLegalUrl("terms")} target="_blank" rel="noopener noreferrer">Terms & Conditions</a>
+        <a href={astroMapLegalUrl("refunds")} target="_blank" rel="noopener noreferrer">Refund policy</a>
+        <a href={astroMapLegalUrl("privacy")} target="_blank" rel="noopener noreferrer">Privacy policy</a>
+        <a href={astroMapLegalUrl("billing")} target="_blank" rel="noopener noreferrer">Billing & payments</a>
+        <a href={astroMapLegalUrl("delivery")} target="_blank" rel="noopener noreferrer">Delivery policy</a>
+        <a href={astroMapLegalUrl("cookies")} target="_blank" rel="noopener noreferrer">Cookies & tracking</a>
       </div>
       <p className={styles.footerNote}>
         Astrological readings are for entertainment and self-reflection. ©{" "}
         {new Date().getFullYear()} AstroRekha. All rights reserved.
       </p>
     </footer>
-  );
-}
-function Avatar({ female }: { female: boolean }) {
-  return (
-    <svg viewBox="0 0 140 145" aria-hidden="true">
-      <path
-        fill="#332a27"
-        d={
-          female
-            ? "M25 119C18 79 24 14 70 14s52 61 45 105Z"
-            : "M37 63C18 26 46 14 58 17 76 0 113 21 108 55Z"
-        }
-      />
-      <path fill="#8d8b9f" d="M14 141v-17c0-25 32-35 56-35s56 10 56 35v17Z" />
-      <path fill="#bd8a61" d="M58 79h24v25c-9 13-19 13-24 0Z" />
-      <ellipse fill="#c99b73" cx="70" cy="62" rx="31" ry="39" />
-      <path
-        fill="#332a27"
-        d={
-          female
-            ? "M39 65C31 23 70 10 89 27c13 6 18 25 16 43-13-9-22-26-23-36-14 17-29 22-43 31Z"
-            : "M37 51V31l19-10 30 1 20 15-5 13-12-20-12 11-17-2-13 16Z"
-        }
-      />
-      <path
-        fill="none"
-        stroke="#594331"
-        strokeWidth="3"
-        strokeLinecap="round"
-        d="M48 55l10-2m23 0 10 2"
-      />
-      <ellipse cx="54" cy="63" rx="2" ry="3" fill="#332a27" />
-      <ellipse cx="86" cy="63" rx="2" ry="3" fill="#332a27" />
-      <path
-        fill="none"
-        stroke="#a36950"
-        strokeWidth="2"
-        strokeLinecap="round"
-        d="M69 66l-3 10h5m-9 9q8 5 16-1"
-      />
-      {female && (
-        <path
-          fill="#332a27"
-          d="M38 55q-14 45-7 73l16-5q-8-29-6-48m59-27q18 49 10 80l-16-4q13-34 6-76"
-        />
-      )}
-    </svg>
   );
 }
 export function AstroMapFunnel({
@@ -577,7 +534,13 @@ export function AstroMapFunnel({
                       onClick={() => void next(option)}
                       aria-pressed={value === option}
                     >
-                      <Avatar female={option === "Female"} />
+                      <Image
+                        src={`/astro-map/gender-${option.toLowerCase()}.svg`}
+                        alt=""
+                        width={140}
+                        height={140}
+                        unoptimized
+                      />
                       <span>{option}</span>
                     </button>
                   ))}
@@ -773,15 +736,15 @@ export function AstroMapFunnel({
                 <span>
                   I accept the{" "}
                   <a
-                    href="/Terms/terms-of-service.html"
+                    href={astroMapLegalUrl("terms")}
                     target="_blank"
                     rel="noreferrer"
                   >
                     Terms & Conditions
                   </a>{" "}
-                  and{" "}
+                  and acknowledge the{" "}
                   <a
-                    href="/Terms/privacy-policy.html"
+                    href={astroMapLegalUrl("privacy")}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -875,7 +838,7 @@ export function AstroMapFunnel({
                     {
                       Icon: Mail,
                       title: "Delivered by email",
-                      text: "Receive your report within 24 hours of payment. Download it and keep it.",
+                      text: "Receive your reports within 24 hours after payment and confirmation of your details. Download them and keep them.",
                     },
                   ].map(({ Icon, title, text }) => (
                     <div className={styles.trustItem} key={title}>
@@ -925,7 +888,7 @@ export function AstroMapFunnel({
                         <span>
                           I agree to the{" "}
                           <a
-                            href="/Terms/terms-of-service.html"
+                            href={astroMapLegalUrl("terms")}
                             target="_blank"
                             rel="noreferrer"
                           >
@@ -933,13 +896,14 @@ export function AstroMapFunnel({
                           </a>{" "}
                           and{" "}
                           <a
-                            href="/Terms/money-back-policy.html"
+                            href={astroMapLegalUrl("refunds")}
                             target="_blank"
                             rel="noreferrer"
                           >
                             Refund Policy
-                          </a>
-                          .
+                          </a>, including the{" "}
+                          <a href={astroMapLegalUrl("billing")} target="_blank" rel="noreferrer">Billing Terms</a>{" "}
+                          and{" "}<a href={astroMapLegalUrl("delivery")} target="_blank" rel="noreferrer">Delivery Policy</a>.
                         </span>
                       </label>
                       <button
@@ -977,11 +941,11 @@ export function AstroMapFunnel({
               {[
                 [
                   "How soon can I expect to receive my map and reading?",
-                  "Your map and reading arrive within 24 hours. Every planetary line is calculated from your exact birth details.",
+                  "Your map and reading arrive within 24 hours after payment and confirmation of your details. Your planetary lines are calculated from the birth details you confirm. If your birth time is unknown, time-sensitive results are approximate.",
                 ],
                 [
                   "What does my map include?",
-                  "Your map includes a detailed visualization of your planetary lines across the world, created based on your exact birth details and designed to show the locations most aligned with your goals. Along with the map, you'll receive location insights about where you'll thrive in love, career, and life purpose, providing deeper guidance into your ideal destinations.",
+                  "Your map includes a detailed visualization of your planetary lines across the world, created based on your confirmed birth details and designed to show the locations most aligned with your goals. Along with the map, you'll receive location insights about where you'll thrive in love, career, and life purpose, providing deeper guidance into your ideal destinations.",
                 ],
                 [
                   "Will I need to move to benefit from my map?",
@@ -989,7 +953,7 @@ export function AstroMapFunnel({
                 ],
                 [
                   "What can I expect from the service?",
-                  "Our service provides a personalized experience where you'll receive a detailed astrocartography map created using your exact birth details. Along with the map, you'll get location insights offering meaningful guidance about where you'll thrive and what makes each place special.",
+                  "Our service provides a personalized experience where you'll receive a detailed astrocartography map created using your confirmed birth details. Along with the map, you'll get location insights offering meaningful guidance about where you'll thrive and what makes each place special.",
                 ],
                 [
                   "Is this a subscription?",

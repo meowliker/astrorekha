@@ -382,9 +382,28 @@
   margin-bottom: 14px;
 }
 .footer a:not(.brand) {
-  display: block;
-  text-decoration: none;
-  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 12px;
+  margin: 0 -12px;
+  border-radius: 8px;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: color 160ms ease, background-color 160ms ease, text-decoration-color 160ms ease;
+}
+.footer a:not(.brand):hover,
+.footer a:not(.brand):focus-visible {
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, 0.12);
+  text-decoration-color: currentColor;
+}
+.footer a:not(.brand):focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 2px;
 }
 .footerNote {
   grid-column: 1/-1;
@@ -708,7 +727,7 @@
   background: #211522;
   border-color: #fb7185;
 }
-.genderOptions svg {
+.genderOptions img {
   height: 140px;
   width: 140px;
   margin-bottom: 10px;
@@ -1723,7 +1742,7 @@
   .genderOptions button {
     min-height: 195px;
   }
-  .genderOptions svg {
+  .genderOptions img {
     height: 128px;
     width: 128px;
   }

@@ -1,3 +1,4 @@
+import { soulmateGaIdentity } from "@/lib/us-soulmate-ga-identity";
 import crypto from "node:crypto";
 import { after } from "next/server";
 import { database, digest, type MapSession } from "./server";
@@ -24,6 +25,7 @@ const hash = (value: string) => crypto.createHash("sha256").update(value).digest
 export function mapTrackingPayload(job: TrackingJob) {
   const e = job.event, a = e.attribution, mapping = eventMapping[e.event], commerce = eventCommerce(e.event, e.amount_cents ?? ASTRO_MAP_PRICE);
   const touch = a.lastTouch;
+  const ga = soulmateGaIdentity(a);
   return {
     meta: {
       event_name: mapping.meta, event_id: e.event_id, event_time: Math.floor(Date.parse(e.created_at)/1000),
@@ -32,9 +34,9 @@ export function mapTrackingPayload(job: TrackingJob) {
       custom_data: { ...commerce.meta, ...(e.order_id ? { order_id: e.order_id } : {}), ...(e.step ? { quiz_step: e.step } : {}) },
     },
     ga: {
-      client_id: a.gaClientId, timestamp_micros: Date.parse(e.created_at)*1000,
+      client_id: ga.gaClientId, timestamp_micros: Date.parse(e.created_at)*1000,
       events: [{ name: mapping.ga, params: { ...commerce.ga, transaction_id: e.order_id,
-        ...(a.gaSessionId ? { session_id: a.gaSessionId } : {}), engagement_time_msec: 1,
+        ...(ga.gaSessionId ? { session_id: ga.gaSessionId } : {}), engagement_time_msec: 1,
         ...(touch?.utm_source ? { source: touch.utm_source } : {}), ...(touch?.utm_medium ? { medium: touch.utm_medium } : {}),
         ...(touch?.utm_campaign ? { campaign: touch.utm_campaign } : {}),
       } }],
@@ -58,7 +60,8 @@ export async function flushMapTracking(limit = 10) {
       try {
         if (!Number.isFinite(age) || age < -60000 || age > (provider === "ga" ? 72 : 168)*3600000) { status = "expired"; reason = "Outside provider event window"; }
         else if (e.environment !== "production") { status = "expired"; reason = "Non-production event"; }
-        else if (provider === "ga" && (!e.attribution.gaClientId || !e.attribution.gaSessionId)) { status = "blocked"; reason = "Missing GA browser identity"; }
+        else if (provider === "ga" && (e.event !== "purchase" || !e.order_id || e.order_id !== job.event_id || !e.amount_cents || e.amount_cents <= 0)) { status = "blocked"; reason = "Invalid GA purchase"; }
+        else if (provider === "ga" && !soulmateGaIdentity(e.attribution).gaClientId) { status = "blocked"; reason = "Missing GA browser identity"; }
         else if (provider === "meta" && !job.email && !e.attribution.fbp && !e.attribution.fbc) { status = "blocked"; reason = "Missing Meta matching identity"; }
         else {
           const payload = mapTrackingPayload(job);
