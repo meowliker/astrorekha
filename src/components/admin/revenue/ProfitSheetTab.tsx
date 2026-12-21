@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpDown, ArrowUp, ArrowDown, Info, X, ChevronLeft, ChevronRight, RefreshCw, Loader2 } from "lucide-react";
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader,ProfitColumnGroup} from "@/components/admin/DraggableProfitTable";
+import {normalIndiaRow} from "@/lib/india-profit-views";
 import IndiaNormalProfitTable from "./IndiaNormalProfitTable";
 import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
 import TopUpBreakdownButton from "@/components/admin/TopUpBreakdownButton";
@@ -229,7 +230,7 @@ export default function ProfitSheetTab({
   const currentAdSource = useAdSource();
   const astroMap = scope === "astro-map";
   const adSource = astroMap ? "meta" : currentAdSource;
-  const normalIndia = scope === "astrorekha" && adSource === "meta" && currency === "INR";
+  const normalIndia = scope === "astrorekha" && (adSource === "meta" || adSource === "google") && currency === "INR";
   const costsUnavailable = data.some(row => row.spendUnavailable);
   const profitUnavailable = costsUnavailable || data.some(row=>row.profitUnavailable);
   const adjustedProfitUnavailable = profitUnavailable || data.some(row => row.topUpCharge === null || row.platformFee === null);
@@ -587,7 +588,7 @@ export default function ProfitSheetTab({
   const selectedRows = selectedDates.length > 0
     ? data.filter((row) => selectedDateSet.has(row.date))
     : [...data];
-  // The India Meta table applies its own ROAS filter using net revenue.
+  // The India table applies its own ROAS filter using net revenue.
   let filteredData = normalIndia ? [] : selectedRows;
   const missingGstDates = astroMap ? [] : filteredData.filter((row) => row.date >= INDIAN_AD_GST_START_DATE && !row.gstBreakdown && !row.spendUnavailable).map((row) => row.date).sort();
 
@@ -1396,7 +1397,12 @@ export default function ProfitSheetTab({
           <span className="ml-2 text-white/60">Loading profit sheet...</span>
         </div>
       ) : normalIndia ? (
-        <IndiaNormalProfitTable data={selectedRows} dayMode={dayMode} roasFilter={roasFilter} />
+        <IndiaNormalProfitTable
+          data={selectedRows.map(row => normalIndiaRow(row,adSource))}
+          preferenceKey={`india:${adSource}:net-revenue-v1`}
+          dayMode={adSource === "google" ? "calendar_ist" : dayMode}
+          roasFilter={roasFilter}
+        />
       ) : (
         <>
           {hasLegacyDateSelection && renderProfitTable({

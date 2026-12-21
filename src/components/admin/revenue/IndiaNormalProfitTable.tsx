@@ -11,13 +11,11 @@ import AccountBalanceButton from "@/components/admin/AccountBalanceButton";
 import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
 import RevenueBreakdownButton from "@/components/admin/RevenueBreakdownButton";
 import SpendBreakdownButton from "@/components/admin/SpendBreakdownButton";
-import {
-  indiaProfitDay,
-  indiaProfitTotal,
-  matchesIndiaRoas,
-  type IndiaProfit,
-} from "@/lib/india-normal-profit";
-import type { ProfitSheetDayMode, ProfitSheetRow } from "./ProfitSheetTab";
+import { indiaProfitTotal, matchesIndiaRoas, type IndiaProfit } from "@/lib/india-normal-profit";
+import { consolidatedIndiaSummary, type IndiaSheetRow } from "@/lib/india-profit-views";
+import { RechargeCalculation } from "@/components/admin/ShiprocketGstDetails";
+import GoogleProfitSavedNote from "@/components/admin/GoogleProfitSavedNote";
+import type { ProfitSheetDayMode } from "./ProfitSheetTab";
 
 const columns = [
   ["date", "Date", 106],
@@ -59,10 +57,9 @@ const money = (value: number | null) => (value == null ? "—" : inr.format(valu
 const tone = (value: number | null) =>
   value == null ? "text-white/40" : value < 0 ? "text-red-400" : "text-green-400";
 
-type View = { day: ProfitSheetRow; values: IndiaProfit };
-function sortValue(row: View, key: Column) {
-  if (key === "date") return Date.parse(row.day.date);
-  if (key === "balance") return row.day.accountBalance?.totalUSD ?? null;
+function sortValue(row: IndiaSheetRow, key: Column) {
+  if (key === "date") return Date.parse(row.date);
+  if (key === "balance") return row.balance ?? null;
   return row.values[key];
 }
 function Detail({ title, children }: { title: string; children: React.ReactNode }) {
@@ -119,171 +116,292 @@ function Line({ label, amount, total = false }: { label: string; amount: number 
     </div>
   );
 }
+
+type Metric = Exclude<Column, "date" | "balance">;
+function display(v: IndiaProfit, key: Metric) {
+  if (key === "orders") return (v.bundles ?? "—") + " / " + (v.orders ?? "—");
+  const value = v[key];
+  if (value == null) return "—";
+  if (key === "profitPercent") return value.toFixed(2) + "%";
+  if (key === "roas") return value.toFixed(2) + "×";
+  return money(value);
+}
+
+function Breakdown({
+  day,
+  metric,
+  label,
+  dayMode,
+}: {
+  day: IndiaSheetRow;
+  metric: Metric;
+  label: string;
+  dayMode: ProfitSheetDayMode;
+}) {
+  const v = day.values;
+  const title = columns.find((c) => c[0] === metric)![1];
+  if (day.metaRow && metric === "afterRefund")
+    return <RevenueBreakdownButton date={day.date} savedRevenue={day.metaRow.revenue} dayMode={dayMode} />;
+  if (day.metaRow && metric === "adCost" && v.adCost != null)
+    return <SpendBreakdownButton date={day.date} savedTotalINR={day.metaRow.adsCostINR} dayMode={dayMode} />;
+  if (!day.parts && metric === "platformFee" && day.date !== "Total" && v.platformFee == null)
+    return (
+      <Detail title={"Platform Fees · " + label}>
+        <p>
+          The saved fee records do not cover all receipts for this day. Profit is unavailable until the
+          amounts reconcile.
+        </p>
+      </Detail>
+    );
+  if (!day.parts && metric === "platformFee" && day.date !== "Total")
+    return (
+      <PlatformFeeDetail
+        date={day.date}
+        knownMinor={day.knownMinor ?? v.platformFee ?? 0}
+        commissionMinor={day.fastrrCommission}
+        note={day.platformFeeNote}
+      />
+    );
+  const showCommission =
+    metric === "commission" && (day.topUps?.length || day.topUpNote || v.agencyFee !== 0);
+  if (
+    !day.parts &&
+    metric !== "gst" &&
+    metric !== "inputCredit" &&
+    !showCommission &&
+    !(metric === "adCost" && day.accounts?.length)
+  )
+    return null;
+  return (
+    <Detail title={title + " · " + label}>
+      {day.parts?.map((part) => (
+        <div key={part.key} className="border-b border-white/10 py-2">
+          <div className="flex justify-between gap-3">
+            <span>{part.label}</span>
+            <span>{display(part.values, metric)}</span>
+          </div>
+          {part.retainedAt && <GoogleProfitSavedNote at={part.retainedAt} />}
+          {metric === "adCost" &&
+            part.accounts?.map((a) => (
+              <div key={a.id} className="flex justify-between gap-2 pl-3 text-xs text-white/60">
+                <span>{a.name}</span>
+                <span>{a.adsInr == null ? "—" : inr.format(a.adsInr)}</span>
+              </div>
+            ))}
+          {metric === "platformFee" && part.note && <p className="text-xs text-white/60">{part.note}</p>}
+        </div>
+      ))}
+      {metric === "adCost" &&
+        day.accounts?.map((a) => (
+          <div key={a.id} className="flex justify-between gap-2 py-2">
+            <span>{a.name}</span>
+            <span>{a.adsInr == null ? "—" : inr.format(a.adsInr)}</span>
+          </div>
+        ))}
+      {metric === "gst" ? (
+        <>
+          <Line label="Revenue after refund" amount={v.afterRefund} />
+          <Line label="Included GST (18 ÷ 118)" amount={v.gst} />
+          <Line label="Net revenue" amount={v.netRevenue} total />
+          {(day.parts || day.date === "Total") && (
+            <p className="text-xs text-white/60">GST is rounded per source and day before summing.</p>
+          )}
+        </>
+      ) : metric === "commission" && showCommission ? (
+        <>
+          {Array.from(new Map(day.topUps?.map((e) => [e.id, e])).values()).map((entry) => (
+            <div key={entry.id} className="mb-2 border-b border-white/10 pb-2 text-xs text-white/65">
+              <div className="flex justify-between gap-2">
+                <span>
+                  {entry.accountName} ·{" "}
+                  {new Date(entry.occurredAt).toLocaleTimeString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}{" "}
+                  IST
+                </span>
+                <span>Top-up {(entry.currency === "USD" ? usd : inr).format(entry.rechargeMinor / 100)}</span>
+              </div>
+              <div className="mt-1 text-right">
+                Agency fee {(entry.currency === "USD" ? usd : inr).format(entry.agencyFeeMinor / 100)}
+              </div>
+            </div>
+          ))}
+          <Line label="Shiprocket agency fee (3.5%)" amount={v.agencyFee} />
+          <Line label="GST on commission (18%)" amount={v.commissionGst} />
+          <Line label="Commission including GST" amount={v.commission} total />
+          {day.topUpNote && <p className="text-xs text-white/60">{day.topUpNote}</p>}
+        </>
+      ) : metric === "inputCredit" ? (
+        <>
+          {day.topUps?.length && v.rechargeGst != null && v.commissionGst != null ? (
+            <RechargeCalculation entries={day.topUps} credit={(v.rechargeGst + v.commissionGst) / 100} />
+          ) : null}
+          <Line label="GST on credited ad funds" amount={v.rechargeGst} />
+          <Line label="GST on agency commission" amount={v.commissionGst} />
+          <Line label="Eligible direct ad spend GST" amount={v.directAdGst} />
+          <Line label="Total input tax credit" amount={v.inputCredit} total />
+          {!!v.commissionGst && (
+            <p className="mt-2 text-xs leading-5 text-white/60">
+              Recharge GST includes the tax on commission. Shiprocket ad spend receives no second credit.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="flex justify-between gap-2 pt-3 font-semibold">
+            <span>{title}</span>
+            {display(v, metric)}
+          </div>
+          {metric === "profitPercent" && <p>Actual Profit ÷ Net Revenue × 100</p>}
+          {metric === "roas" && <p>Net Revenue ÷ Ad Cost</p>}
+        </>
+      )}
+    </Detail>
+  );
+}
+
 function Values({
   day,
-  v,
   dayMode,
   index = 0,
+  total = false,
 }: {
-  day?: ProfitSheetRow;
-  v: IndiaProfit;
+  day: IndiaSheetRow;
   dayMode: ProfitSheetDayMode;
   index?: number;
+  total?: boolean;
 }) {
-  const label = day ? dateLabel.format(new Date(day.date)) : "Table total";
-  const balance = day?.accountBalance;
+  const v = day.values;
+  const label = total ? "Table total" : dateLabel.format(new Date(day.date));
   const cell = "whitespace-nowrap px-1.5 py-3 text-right min-[1800px]:px-2";
   const field = "flex items-center justify-end gap-[3px]";
   return (
     <ProfitColumnRow
       className={
-        day
-          ? `border-b border-white/5 hover:bg-white/5 ${index % 2 === 0 ? "bg-white/[0.02]" : ""}`
-          : "border-t-2 border-white/20 bg-white/10 font-semibold"
+        total
+          ? "border-t-2 border-white/20 bg-white/10 font-semibold"
+          : `border-b border-white/5 hover:bg-white/5 ${index % 2 === 0 ? "bg-white/[0.02]" : ""}`
       }
     >
-      <td className="whitespace-nowrap px-2 py-2.5 text-left text-white/90">
-        {day ? (
-          <time dateTime={day.date}>
-            {label}
-            <span className="block text-xs text-white/55">
-              {day.day || weekday.format(new Date(day.date))}
-            </span>
-          </time>
-        ) : (
-          "TABLE TOTAL"
-        )}
-      </td>
-      <td className={cell} aria-label={`${v.bundles} bundles, ${v.orders} orders`}>
-        {v.bundles} <span className="px-1 text-white/40">/</span> {v.orders}
-      </td>
-      <td className={`${cell} text-green-400`}>{money(v.revenue)}</td>
-      <td className={`${cell} text-red-400`}>{money(v.refund)}</td>
-      <td className={`${cell} ${tone(v.afterRefund)}`}>
-        <div className={field}>
-          {money(v.afterRefund)}
-          {day && <RevenueBreakdownButton date={day.date} savedRevenue={day.revenue} dayMode={dayMode} />}
-        </div>
-      </td>
-      <td className={`${cell} text-red-400`}>
-        <div className={field}>
-          {money(v.gst)}
-          {day && (
-            <Detail title={`GST · ${label}`}>
-              <Line label="Revenue after refund" amount={v.afterRefund} />
-              <Line label="Included GST (18 ÷ 118)" amount={v.gst} />
-              <Line label="Net revenue" amount={v.netRevenue} total />
-            </Detail>
-          )}
-        </div>
-      </td>
-      <td className={`${cell} ${tone(v.netRevenue)}`}>{money(v.netRevenue)}</td>
-      <td className={`${cell} text-red-400`}>
-        <div className={field}>
-          {money(v.platformFee)}
-          {day && (
-            <PlatformFeeDetail
-              date={day.date}
-              knownMinor={Math.round((day.knownPlatformFee ?? day.platformFee ?? 0) * 100)}
-              commissionMinor={day.fastrrCommission}
-              note={day.platformFeeNote}
-            />
-          )}
-        </div>
-      </td>
-      <td className={`${cell} text-red-400`}>
-        <div className={field}>
-          {money(v.commission)}
-          {day && (
-            <Detail title={`Commission · ${label}`}>
-              {Array.from(new Map(day.topUps?.map((e) => [e.id, e])).values()).map((entry) => (
-                <div key={entry.id} className="mb-2 border-b border-white/10 pb-2 text-xs text-white/65">
-                  <div className="flex justify-between gap-2">
-                    <span>
-                      {entry.accountName} ·{" "}
-                      {new Date(entry.occurredAt).toLocaleTimeString("en-IN", {
-                        timeZone: "Asia/Kolkata",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}{" "}
-                      IST
+      {columns.map(([key]) => {
+        if (key === "date")
+          return (
+            <td key={key} className="whitespace-nowrap px-2 py-2.5 text-left text-white/90">
+              {total ? (
+                "TABLE TOTAL"
+              ) : (
+                <>
+                  <time dateTime={day.date}>
+                    {label}
+                    <span className="block text-xs text-white/55">
+                      {day.day || weekday.format(new Date(day.date))}
+                      {day.stale ? " · Recalculate" : ""}
                     </span>
-                    <span>
-                      Top-up {(entry.currency === "USD" ? usd : inr).format(entry.rechargeMinor / 100)}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-right">
-                    Agency fee {(entry.currency === "USD" ? usd : inr).format(entry.agencyFeeMinor / 100)}
-                  </div>
-                </div>
-              ))}
-              <Line label="Shiprocket agency fee (3.5%)" amount={v.agencyFee} />
-              <Line label="GST on commission (18%)" amount={v.commissionGst} />
-              <Line label="Commission including GST" amount={v.commission} total />
-              {day.topUpNote && <p className="text-xs text-white/60">{day.topUpNote}</p>}
-            </Detail>
-          )}
-        </div>
-      </td>
-      <td className={`${cell} text-red-400`}>
-        <div className={field}>
-          {money(v.adCost)}
-          {day && v.adCost != null && (
-            <SpendBreakdownButton date={day.date} savedTotalINR={day.adsCostINR} dayMode={dayMode} />
-          )}
-        </div>
-      </td>
-      <td className={`${cell} ${tone(v.profit)}`}>{money(v.profit)}</td>
-      <td className={`${cell} text-green-400`}>
-        <div className={field}>
-          {money(v.inputCredit)}
-          <Detail title={`Input Tax Credit (GST) · ${label}`}>
-            <Line label="GST on credited ad funds" amount={v.rechargeGst} />
-            <Line label="GST on agency commission" amount={v.commissionGst} />
-            <Line label="Eligible direct ad spend GST" amount={v.directAdGst} />
-            <Line label="Total input tax credit" amount={v.inputCredit} total />
-            <p className="mt-2 text-xs leading-5 text-white/60">
-              Recharge GST includes the tax on commission. Shiprocket ad spend receives no second credit.
-            </p>
-          </Detail>
-        </div>
-      </td>
-      <td className={`${cell} font-semibold ${tone(v.actualProfit)}`}>{money(v.actualProfit)}</td>
-      <td className={`${cell} ${tone(v.profitPercent)}`}>
-        {v.profitPercent == null ? "—" : v.profitPercent.toFixed(2) + "%"}
-      </td>
-      <td
-        className={`${cell} ${v.roas == null ? "text-white/40" : v.roas >= 1 ? "text-green-400" : "text-amber-400"}`}
-      >
-        {v.roas == null ? "—" : v.roas.toFixed(2) + "×"}
-      </td>
-      <td className={`${cell} ${tone(balance?.totalUSD ?? null)}`}>
-        {balance ? (
-          <div className={field}>
-            {usd.format(balance.totalUSD)}
-            <AccountBalanceButton data={balance} />
-          </div>
-        ) : (
-          "—"
-        )}
-      </td>
+                  </time>
+                  <GoogleProfitSavedNote at={day.retainedAt} />
+                  {day.parts?.some((p) => p.retainedAt) && (
+                    <span className="block text-xs text-amber-300">Saved spend</span>
+                  )}
+                </>
+              )}
+            </td>
+          );
+        if (key === "balance")
+          return (
+            <td key={key} className={cell + " " + tone(day.balance ?? null)}>
+              <div className={field}>
+                {day.balance == null ? "—" : (day.balanceCurrency === "INR" ? inr : usd).format(day.balance)}
+                {day.accountBalance && <AccountBalanceButton data={day.accountBalance} />}
+                {!!day.balances?.length && (
+                  <Detail title={"Account Balance · " + label}>
+                    {day.balances.map((b) => (
+                      <div key={b.id} className="mb-2">
+                        <div className="flex justify-between">
+                          <span>{b.name}</span>
+                          <span>{b.value == null ? "—" : inr.format(b.value)}</span>
+                        </div>
+                        <p className="text-xs text-white/60">
+                          {day.parts
+                            ?.filter((p) => b.sources?.includes(p.key))
+                            .map((p) => p.label)
+                            .join(" · ")}{" "}
+                          {new Date(b.capturedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+                        </p>
+                      </div>
+                    ))}
+                    <p className="text-xs text-white/60">
+                      Shared balances count once. The total uses the last selected day.
+                    </p>
+                  </Detail>
+                )}
+              </div>
+            </td>
+          );
+        const value = v[key];
+        const color =
+          value == null
+            ? "text-white/40"
+            : key === "orders"
+              ? "text-white/80"
+              : key === "roas"
+                ? value >= 1
+                  ? "text-green-400"
+                  : "text-amber-400"
+                : ["refund", "gst", "commission", "platformFee", "adCost"].includes(key)
+                  ? "text-red-400"
+                  : tone(value);
+        const contents =
+          key === "orders" ? (
+            <>
+              {v.bundles ?? "—"} <span className="px-1 text-white/40">/</span> {v.orders ?? "—"}
+            </>
+          ) : (
+            display(v, key)
+          );
+        return (
+          <td
+            key={key}
+            className={cell + " " + color + (key === "actualProfit" ? " font-semibold" : "")}
+            aria-label={
+              key === "orders"
+                ? (v.bundles ?? "Unknown") + " bundles, " + (v.orders ?? "unknown") + " orders"
+                : undefined
+            }
+          >
+            {day.parts ||
+            ["gst", "adCost", "inputCredit", "commission", "afterRefund", "platformFee"].includes(key) ? (
+              <div className={field}>
+                {contents}
+                <Breakdown day={day} metric={key} label={label} dayMode={dayMode} />
+              </div>
+            ) : (
+              contents
+            )}
+          </td>
+        );
+      })}
     </ProfitColumnRow>
   );
 }
-
 export default function IndiaNormalProfitTable({
   data,
-  dayMode,
-  roasFilter,
+  dayMode = "calendar_ist",
+  roasFilter = "all",
+  preferenceKey,
+  title = "Profit Sheet",
+  subtitle,
 }: {
-  data: ProfitSheetRow[];
-  dayMode: ProfitSheetDayMode;
-  roasFilter: string;
+  data: IndiaSheetRow[];
+  dayMode?: ProfitSheetDayMode;
+  roasFilter?: string;
+  preferenceKey: string;
+  title?: string;
+  subtitle?: string;
 }) {
   const [sort, setSort] = useState<{ key: Column; ascending: boolean } | null>(null);
-  const rows = data
-    .map((day) => ({ day, values: indiaProfitDay(day) }))
-    .filter((r) => matchesIndiaRoas(r.values, roasFilter));
+  const rows = data.filter((r) => matchesIndiaRoas(r.values, roasFilter));
   if (sort)
     rows.sort((a, b) => {
       const left = sortValue(a, sort.key),
@@ -291,11 +409,16 @@ export default function IndiaNormalProfitTable({
       if (left == null || right == null) return Number(left == null) - Number(right == null);
       return (sort.ascending ? 1 : -1) * (left - right);
     });
-  const totals = indiaProfitTotal(rows.map((r) => r.values));
+  const totals: IndiaSheetRow = {
+    date: "Total",
+    values: indiaProfitTotal(rows.map((r) => r.values)),
+    ...(rows[0]?.parts ? consolidatedIndiaSummary(rows) : {}),
+  };
   return (
     <section className="overflow-hidden rounded-xl border border-white/10 bg-[#1A2235]">
       <div className="border-b border-white/10 px-4 py-3">
-        <h3 className="text-sm font-semibold text-white">Profit Sheet</h3>
+        <h3 className="text-sm font-semibold text-white">{title}</h3>
+        {subtitle && <p className="mt-1 text-xs text-white/60">{subtitle}</p>}
         <p className="mt-0.5 text-xs text-white/55">
           Profit % = Actual Profit ÷ Net Revenue · ROAS = Net Revenue ÷ Ad Cost
         </p>
@@ -303,7 +426,7 @@ export default function IndiaNormalProfitTable({
       <div className="overflow-x-auto">
         <DraggableProfitTable
           columnIds={ids}
-          preferenceKey="india:meta:net-revenue-v1"
+          preferenceKey={preferenceKey}
           className="w-full table-auto text-[13px] leading-5 tabular-nums text-white/80"
         >
           <ProfitColumnGroup>
@@ -330,7 +453,9 @@ export default function IndiaNormalProfitTable({
                         setSort(order === "descending" ? null : { key, ascending: order === "none" })
                       }
                     >
-                      <span className={`${key === "date" ? "text-left" : "text-right"} ${labelLayout[key] ?? ""}`}>
+                      <span
+                        className={`${key === "date" ? "text-left" : "text-right"} ${labelLayout[key] ?? ""}`}
+                      >
                         {title}
                       </span>
                       <Icon className="shrink-0 text-white/45" size={13} />
@@ -342,9 +467,7 @@ export default function IndiaNormalProfitTable({
           </thead>
           <tbody>
             {rows.length ? (
-              rows.map(({ day, values }, index) => (
-                <Values key={day.date} day={day} v={values} dayMode={dayMode} index={index} />
-              ))
+              rows.map((day, index) => <Values key={day.date} day={day} dayMode={dayMode} index={index} />)
             ) : (
               <tr>
                 <td className="py-8 text-center text-white/45" colSpan={columns.length}>
@@ -352,8 +475,12 @@ export default function IndiaNormalProfitTable({
                 </td>
               </tr>
             )}
-            {rows.length > 0 && <Values v={totals} dayMode={dayMode} />}
           </tbody>
+          {rows.length > 0 && (
+            <tfoot>
+              <Values day={totals} dayMode={dayMode} total />
+            </tfoot>
+          )}
         </DraggableProfitTable>
       </div>
     </section>

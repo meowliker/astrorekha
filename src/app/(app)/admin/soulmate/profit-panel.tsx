@@ -1,26 +1,19 @@
 "use client";
-import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
-import TopUpBreakdownButton from "@/components/admin/TopUpBreakdownButton";
-import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader} from "@/components/admin/DraggableProfitTable";
-
-import { profitPanelColumns, profitPanelValue, summarizeProfitColumn } from "@/lib/profit-panel-display";
-import type { ProfitPanelColumnKey as ColumnKey } from "@/lib/profit-panel-display";
+import IndiaNormalProfitTable from "@/components/admin/revenue/IndiaNormalProfitTable";
+import { soulmateIndiaRow } from "@/lib/india-profit-views";
 import GoogleProfitUnmatched, { type GoogleUnmatched } from "@/components/admin/GoogleProfitUnmatched";
-import GoogleProfitSavedNote from "@/components/admin/GoogleProfitSavedNote";
 import GoogleProfitReportingDay from "@/components/admin/GoogleProfitReportingDay";
 import { googleProfitRegion, googleProfitToday } from "@/lib/google-profit-region";
 import { useAdSource } from "@/components/admin/AcquisitionView";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, RefreshCw, Settings, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, Settings, X } from "lucide-react";
 import { SOULMATE_PROFIT_START, profitDay, shiftProfitDate, soulmateBackfillRanges, type SoulmateProfitRow } from "@/lib/soulmate-profit";
 import { SoulmateAdAccountsDialog } from "./ad-accounts-dialog";
 
 const control = "h-9 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white/80 transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
 const formatDate = (date: string, options: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { ...options, timeZone: "UTC" });
-const money = (paise: number | null, currency = "INR") => paise === null ? "—" : new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 2 }).format(paise / 100);
 const monthNames = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, i, 1)).toLocaleDateString("en-IN", { month: "long", timeZone: "UTC" }));
-const columns = profitPanelColumns(false);
 
 export function SoulmateProfitPanel() {
   const adSource = useAdSource();
@@ -48,7 +41,6 @@ export function SoulmateProfitPanel() {
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState("");
   const [picker, setPicker] = useState<"range" | "days" | null>(null);
-  const [sort, setSort] = useState<{ key: ColumnKey; asc: boolean }>({ key: "date", asc: true });
   const rangeStart = days.length ? days[0] : start;
   const rangeEnd = days.length ? days[days.length - 1] : end;
 
@@ -89,7 +81,7 @@ export function SoulmateProfitPanel() {
         if (pending && !retry) result.syncWarning ||= "Still updating. Please refresh shortly.";
         loadedQuery.current = queryKey;
         setReportRefreshing(retry);
-        setLoading(false); setRows(result.rows); setExtraReports(result.additionalReports || []); setUnassigned(result.unassigned); setAttributionComplete(result.attributionComplete !== false); setNotice(result.syncWarning || (result.warnings || []).join(" ")); setUpdatedAt(result.updatedAt || ""); setMissing(result.missing); setAccountCount(result.accountCount); setRevision(result.revision); setAppliedRate(result.exchangeRate); setRate(result.exchangeRate ? String(result.exchangeRate) : ""); }
+        setLoading(false); setRows(result.rows); setExtraReports(result.additionalReports || []); setUnassigned(result.unassigned); setAttributionComplete(result.attributionComplete !== false && !result.unknownRefundTime); setNotice(result.syncWarning || (result.warnings || []).join(" ")); setUpdatedAt(result.updatedAt || ""); setMissing(result.missing); setAccountCount(result.accountCount); setRevision(result.revision); setAppliedRate(result.exchangeRate); setRate(result.exchangeRate ? String(result.exchangeRate) : ""); }
     }).catch((cause) => { if (!abort.signal.aborted) {setReportRefreshing(false); if (keepSaved) setNotice("Refresh failed. Showing saved figures from the time below."); else setError(cause.message);} })
       .finally(() => { if (!abort.signal.aborted) { setLoading(false); if (manual) setSyncing(false); } });
     return () => { abort.abort(); if (manual) setSyncing(false); if (poll) clearTimeout(poll); };
@@ -174,7 +166,7 @@ export function SoulmateProfitPanel() {
           {[1, 2, 3, 4].map((q) => <option key={q} value={`q${q}`} disabled={(q - 1) * 3 + 1 > currentMonth || `${year}-${String(q * 3).padStart(2, "0")}-31` < SOULMATE_PROFIT_START}>Q{q} ({monthNames[(q - 1) * 3].slice(0, 3)}–{monthNames[q * 3 - 1].slice(0, 3)})</option>)}
           {monthNames.map((name, i) => <option key={name} value={`month-${i + 1}`} disabled={i + 1 > currentMonth || `${year}-${String(i + 1).padStart(2, "0")}-31` < SOULMATE_PROFIT_START}>{name} {year}</option>)}
         </select></label>
-        <label className="text-xs text-white/50">ROAS Filter<select aria-label="ROAS Filter" value={roas} onChange={(e) => setRoas(e.target.value)} className={`${control} mt-1 block`}><option value="all">All</option><option value="positive">Profitable (ROAS &gt; 1)</option><option value="negative">Loss (ROAS ≤ 1)</option><option value="noads">No Ads</option><option value="unavailable">ROAS unavailable</option></select></label>
+        <label className="text-xs text-white/50">ROAS Filter<select aria-label="ROAS Filter" value={roas} onChange={(e) => setRoas(e.target.value)} className={`${control} mt-1 block`}><option value="all">All</option><option value="positive">ROAS &gt; 1</option><option value="negative">ROAS ≤ 1</option><option value="noads">No Ads</option><option value="unavailable">ROAS unavailable</option></select></label>
         <div><label htmlFor="soulmate-exchange-rate" className="mb-1 block text-xs text-white/50">USD to INR Rate</label><div className="flex gap-2"><input id="soulmate-exchange-rate" type="number" step="0.01" min="0.01" max="1000" placeholder="Set rate" value={rate} readOnly={adSource === "google"} onChange={(e) => setRate(e.target.value)} className={`${control} w-24`} /><button type="button" disabled={syncing || loading || !revision || !Number.isFinite(Number(rate)) || Number(rate) <= 0 || Number(rate) > 1000} onClick={saveRate} hidden={adSource === "google"} className="h-9 rounded-lg bg-amber-500/20 px-3 text-sm text-amber-400 transition-colors hover:bg-amber-500/30 disabled:opacity-40">Apply</button></div></div>
         <button type="button" disabled={loading || syncing} onClick={() => sync("last2")} className="flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm text-white transition-colors hover:bg-primary/80 disabled:opacity-50"><RefreshCw size={15} className={syncing ? "animate-spin" : ""} />{syncing ? "Refreshing…" : "Refresh"}</button>
       </div>
@@ -184,42 +176,19 @@ export function SoulmateProfitPanel() {
     {!loading && !error && needsSync.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-sm"><span className="text-amber-200">{needsSync.length === 1 ? `${formatDate(needsSync[0])} needs` : `${needsSync.length} days need`} an initial sync or recalculation.</span><button type="button" disabled={syncing} className={control} onClick={backfill}>{syncing ? "Syncing…" : needsSync.length === 1 ? `Sync ${formatDate(needsSync[0])}` : `Sync ${needsSync.length} days`}</button></div>}
 
     {picker && <ProfitDatePicker key={picker} mode={picker} start={start} end={end} days={days} max={today} close={() => setPicker(null)} apply={(first, last, selection) => { setStart(first); setEnd(last); setDays(selection); setPeriod("custom"); setPicker(null); }} />}
-    {[null, ...(adSource === "google" ? extraReports : [])].map(report => {
-  const accountVisible = (report?.rows || rows).filter((row) => (!days.length || days.includes(row.date)) && (
-    roas === "all" || (roas === "positive" && row.roas !== null && row.roas > 1) ||
-    (roas === "negative" && row.roas !== null && row.roas <= 1) || (roas === "noads" && row.adsInr === 0) || (roas === "unavailable" && row.roas === null)
-  )).sort((a, b) => {
-    const left = profitPanelValue(a, sort.key), right = profitPanelValue(b, sort.key);
-    if (left === null) return right === null ? 0 : 1;
-    if (right === null) return -1;
-    const result = typeof left === "string" ? left.localeCompare(String(right)) : left - Number(right);
-    return sort.asc ? result : -result;
-  });
-  const summary = (key: ColumnKey) => summarizeProfitColumn(accountVisible, key, report?.attributionComplete ?? attributionComplete);
-      return (
-    <div key={report?.account.id || "primary"} className="overflow-hidden rounded-xl border border-white/10 bg-[#1A2235]">
-      <div className="border-b border-white/10 px-4 py-3">{adSource === "google" && <p className="mb-1 text-base font-semibold">{report ? `${report.account.name} · ${report.account.timezone}` : `${googleProfitRegion("soulmate").name} · ${googleProfitRegion("soulmate").timezone}`}</p>}<h2 className="text-sm font-semibold">Soulmate Profit Sheet — {days.length ? `${days.length} selected days` : `${formatDate(start)} – ${formatDate(end, { day: "numeric", month: "short", year: "numeric" })}`}</h2></div>
-      {error && <p role="alert" className="px-4 py-4 text-sm text-red-300">{error}</p>}
-      <div className="overflow-x-auto"><DraggableProfitTable preferenceKey={`soulmate:${adSource}`} columnIds={columns.map(c=>c.key)} className="w-full min-w-[1450px] text-sm">
-        <caption className="sr-only">Soulmate daily receipts and profit. A dash means the data is unavailable.</caption>
-        <thead className="border-b border-white/10 bg-white/5 text-xs text-white/65"><ProfitColumnRow>{columns.map(({ key, label, hint }) => <ProfitColumnHeader columnId={key} key={key} scope="col" aria-sort={sort.key === key ? sort.asc ? "ascending" : "descending" : "none"} className={`px-4 py-5 font-medium ${key === "date" || key === "day" ? "text-left" : "text-right"}`}><button type="button" title={hint} onClick={() => setSort({ key, asc: sort.key === key ? !sort.asc : true })} className={`flex w-full items-center gap-2 ${key === "date" || key === "day" ? "justify-start" : "justify-end"}`}>{label}{sort.key === key ? sort.asc ? <ArrowUp size={13} /> : <ArrowDown size={13} /> : <ArrowUpDown size={13} className="text-white/30" />}</button></ProfitColumnHeader>)}</ProfitColumnRow></thead>
-        <tbody>{loading ? <ProfitColumnRow><td colSpan={columns.length} className="py-16 text-center text-white/50">Loading Soulmate sales…</td></ProfitColumnRow> : error ? null : accountVisible.length ? accountVisible.map((row) => <ProfitColumnRow key={row.date} className="border-b border-white/10 odd:bg-white/[0.025] hover:bg-white/[0.045]">
-          {columns.map(({ key }) => <td key={key} title={key === "gst" ? (adSource === "google" ? `18% of revenue after refunds (estimate): ${money(row.salesGst)} − Google ad GST credit: ${money(row.adGst === null ? null : -row.adGst)}` : `18% of revenue after refunds (estimate): ${money(row.salesGst)} − estimated direct ad GST ${money(row.adGst === null ? null : -row.adGst)}`) : undefined} className={`whitespace-nowrap px-4 py-4 ${key === "date" || key === "day" ? "text-left" : "text-right"} ${(key === "received" && row.received > 0) || (key === "profit" && (row.profit ?? 0) >= 0) ? "text-emerald-400" : ["refund", "adsInr", "adsUsd", "topUpCharge"].includes(key) || (key === "profit" && (row.profit ?? 0) < 0) ? "text-red-300" : key === "gst" ? "text-amber-400" : profitPanelValue(row, key) === null ? "text-white/30" : "text-white/75"}`}>
-            {key === "date" ? <>{formatDate(row.date, { day: "numeric", month: "short", year: "numeric" })}<span className="mt-1 block text-xs text-white/40">{row.stale ? " · Recalculate" : ""}</span><GoogleProfitSavedNote at={row.retainedAt} /></> : key === "day" ? formatDate(row.date, { weekday: "short" }) : key === "margin" ? row.profit === null || row.revenue === null ? "—" : `${Number(profitPanelValue(row, key)).toFixed(2)}%` : (key === "orders" || key === "bundles") ? profitPanelValue(row, key) ?? "—" : key === "roas" ? row.roas === null ? "—" : `${row.roas.toFixed(2)}×` : money(profitPanelValue(row, key) as number | null, key === "adsUsd" || key === "balance" ? "USD" : "INR")}
-            {key === "platformFee" && <PlatformFeeDetail date={row.date} knownMinor={row.knownPlatformFee} commissionMinor={row.fastrrCommission} note={row.platformFeeNote} currency={"INR"}/>}
-            {key === "topUpCharge" && <TopUpBreakdownButton date={row.date} entries={row.topUps || []} note={row.topUpNote} />}
-          </td>)}
-        </ProfitColumnRow>) : <ProfitColumnRow><td colSpan={columns.length} className="py-16 text-center text-white/50">No saved days match these filters. Use Refresh or Backfill to populate missing dates.</td></ProfitColumnRow>}</tbody>
-        {!loading && !error && accountVisible.length > 0 && <tfoot className="bg-white/5 font-medium"><ProfitColumnRow>{columns.map(({ key }) => {
-          const { value } = summary(key);
-          return <td key={key} className={`whitespace-nowrap px-4 py-4 ${key === "date" || key === "day" ? "text-left" : "text-right"} text-white/80`}>
-            {key === "date" ? `Total · ${accountVisible.length} days` : key === "day" || key === "balance" ? "—" : value === null ? "—" : (key === "orders" || key === "bundles") ? value : key === "roas" ? `${value.toFixed(2)}×` : key === "margin" ? `${value.toFixed(2)}%` : money(value, key === "adsUsd" ? "USD" : "INR")}
-          </td>;
-        })}</ProfitColumnRow></tfoot>}
-      </DraggableProfitTable></div>
-    </div>
-      );
-    })}
+    {error ? <p role="alert" className="px-4 py-4 text-sm text-red-300">{error}</p> :
+      loading ? <p className="py-16 text-center text-white/50">Loading Soulmate sales…</p> :
+      [null, ...(adSource === "google" ? extraReports : [])].map(report => {
+        const source = adSource === "google" ? "google" : "meta";
+        const account = report?.account ?? googleProfitRegion("soulmate");
+        const visible = (report?.rows ?? rows).filter(row => !days.length || days.includes(row.date));
+        return <IndiaNormalProfitTable key={report?.account.id || "primary"}
+          preferenceKey={`india:soulmate:${source}:net-revenue-v1`}
+          data={visible.map(row => soulmateIndiaRow(row, source, report?.attributionComplete ?? attributionComplete))}
+          title={`Soulmate Profit Sheet — ${days.length ? days.length + " selected days" : formatDate(start) + " – " + formatDate(end, {day:"numeric",month:"short",year:"numeric"})}`}
+          subtitle={source === "google" ? `${account.name} · ${account.timezone}` : undefined}
+          roasFilter={roas} />;
+      })}
     {adSource === "google" && !loading && <GoogleProfitUnmatched data={unassigned} days={days} />}
     {rows.some(row => row.retainedAt) && <p className="text-xs text-white/50">Google is updating. Marked rows and their contribution to totals use the saved figures and times shown.</p>}
     {reportRefreshing && <p className="text-xs text-white/50">Showing saved figures · checking for updated Google data.</p>}

@@ -1138,7 +1138,7 @@ function AdminRevenuePage() {
   const configuredMetaAccountCount = metaAccountRows.filter((row) => row.accountId.trim()).length;
   const activeMetaAccountCount = metaAccountRows.filter((row) => getMetaAccountRuntimeStatus(row) === "active").length;
 
-  const fullWidthProfit = activeTab === "profit-sheet" && adSource === "meta";
+  const fullWidthProfit = activeTab === "profit-sheet" && (adSource === "meta" || adSource === "google");
   const contentWidth = activeTab === "dashboard" ? "max-w-[1500px]" : fullWidthProfit ? "w-full" : "max-w-6xl";
 
   return (

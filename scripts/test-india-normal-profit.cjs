@@ -20,6 +20,19 @@ const { indiaProfitDay, indiaProfitTotal, matchesIndiaRoas } = require("../src/l
 const { reconstructAgencyTopUp } = require("../src/lib/profit-fees");
 const acquisition = require("../src/components/admin/AcquisitionView");
 const Tab = require("../src/components/admin/revenue/ProfitSheetTab").default;
+const {
+  normalIndiaRow,
+  soulmateIndiaRow,
+  consolidatedIndiaRow,
+  consolidatedIndiaSummary,
+} = require("../src/lib/india-profit-views");
+const {
+  financialValues,
+  combineRow,
+  totalRows,
+  filterConsolidatedSource,
+} = require("../src/lib/consolidated-profit");
+const Table = require("../src/components/admin/revenue/IndiaNormalProfitTable").default;
 Module._resolveFilename = resolve;
 
 const topUp = Object.freeze({
@@ -216,9 +229,14 @@ test("date and ROAS filters use selected rows and new net revenue only", () => {
   assert.doesNotMatch(render({ selectedDates: [simple.date] }), /14 Dec 2026/);
   assert.match(render({ roasFilter: "negative" }), /15 Dec 2026/);
 });
-test("other sources, USD, and Astro Map retain their own layout", () => {
+test("India Google shares the table and uses its own saved ad credit without recharges", () => {
+  const html = render({ data: [row] }, "google");
+  assert.match(html, /india:google:net-revenue-v1/);
+  assert.match(html, /₹180.00.*₹1,000.00.*₹23.60.*₹0.00.*₹150.00.*₹826.40.*₹9.00.*₹835.40.*83.54%.*6.67×/s);
+  assert.doesNotMatch(html, /Ads \(USD\)|>Day<|Top-up charge/);
+});
+test("legacy combined source, USD, and Astro Map retain their own layout", () => {
   for (const html of [
-    render({}, "google"),
     render({}, "all"),
     render({ currency: "USD" }),
     render({ scope: "astro-map", currency: "USD" }),
@@ -226,4 +244,141 @@ test("other sources, USD, and Astro Map retain their own layout", () => {
     assert.doesNotMatch(html, /india:meta:net-revenue-v1|Input Tax Credit/);
     assert.match(html, /data-profit-column="day"/);
   }
+});
+
+const soulmate = Object.freeze({
+  date: row.date,
+  received: 129800,
+  refund: 11800,
+  revenue: 118000,
+  platformFee: 2360,
+  orders: 54,
+  bundles: 52,
+  adsInr: 15000,
+  adGst: -900,
+  balance: 12345,
+  profit: -5000,
+  roas: 0.2,
+  salesGst: 99999,
+  topUpCharge: 350,
+  topUps: [topUp],
+});
+test("Soulmate India normalizes paise and applies only eligible signed ad credits for both sources", () => {
+  for (const source of ["meta", "google"]) {
+    const day = soulmateIndiaRow(soulmate, source);
+    assert.deepEqual(day.values, normalIndiaRow(row, "google").values);
+    assert.equal(day.balance, source === "meta" ? 123.45 : null);
+    assert.equal(day.values.actualProfit, 83540);
+    assert.equal(day.values.commission, 0);
+    const html = renderToStaticMarkup(
+      React.createElement(Table, { data: [day], preferenceKey: "india:soulmate:" + source }),
+    );
+    assert.match(
+      html,
+      /₹1,298.00.*₹118.00.*₹180.00.*₹1,000.00.*₹23.60.*₹0.00.*₹150.00.*₹826.40.*₹9.00.*₹835.40.*83.54%.*6.67×/s,
+    );
+    assert.doesNotMatch(html, /Ads \(USD\)|>Day</);
+  }
+  const empty = soulmateIndiaRow(
+    { ...soulmate, received: 0, revenue: 0, refund: 0, platformFee: 0 },
+    "google",
+  ).values;
+  assert.equal(empty.gst, 0);
+  assert.equal(empty.actualProfit, -14100);
+  assert.equal(empty.roas, 0);
+});
+test("missing inputs and stale spend never become zero fees, refunds or profit", () => {
+  for (const change of [
+    { stale: true },
+    { refund: null },
+    { platformFee: null },
+    { adsInr: null },
+    { adGst: null },
+    { adGst: 900 },
+  ]) {
+    const v = soulmateIndiaRow({ ...soulmate, ...change }, "meta").values;
+    assert.equal(v.actualProfit, null);
+    assert.equal(indiaProfitTotal([v, indiaProfitDay(row)]).actualProfit, null);
+  }
+  const partial = soulmateIndiaRow({ ...soulmate, adsInr: null }, "google");
+  assert.equal(matchesIndiaRoas(partial.values, "unavailable"), true);
+  assert.equal(soulmateIndiaRow(soulmate, "google", false).values.profit, null);
+  assert.equal(normalIndiaRow({ ...row, platformFee: null }, "google").values.actualProfit, null);
+});
+
+function mockReport() {
+  const keys = ["astrorekha:meta", "astrorekha:google", "soulmate:meta", "soulmate:google"];
+  const parts = keys.map((key) => ({
+    key,
+    label: key,
+    adTax: -9,
+    topUpGstCredit: key === keys[0] ? 18.63 : 0,
+    values: financialValues(
+      {
+        received: 1298,
+        refund: 118,
+        orders: 54,
+        bundles: 52,
+        platformFee: 23.6,
+        adsInr: 150,
+        topUpCharge: key === keys[0] ? 3.5 : 0,
+        gst: 999,
+      },
+      "INR",
+    ),
+  }));
+  const balances = [keys[0], keys[2]].map((key) => ({
+    id: "shared",
+    name: "shared",
+    sources: [keys[0], keys[2]],
+    value: 555,
+    capturedAt: "2026-12-14T00:00:00Z",
+  }));
+  const r = {
+    ...combineRow(row.date, parts, balances, "INR"),
+    topUps: [topUp, topUp],
+    topUpSourceKey: keys[0],
+  };
+  return { country: "india", currency: "INR", rows: [r], total: totalRows([r], "INR") };
+}
+test("all 9 consolidated India filters reconcile to their standalone rows, charging each fee and recharge once", () => {
+  const saved = mockReport();
+  const before = JSON.stringify(saved);
+  for (const funnels of [["astrorekha", "soulmate"], ["astrorekha"], ["soulmate"]]) {
+    for (const source of ["all", "google", "meta"]) {
+      const filtered = filterConsolidatedSource(saved, source, funnels);
+      const view = consolidatedIndiaRow(filtered.rows[0]);
+      const expected = funnels.flatMap((f) =>
+        (source === "all" ? ["meta", "google"] : [source]).map((s) =>
+          f === "astrorekha" ? normalIndiaRow(row, s).values : soulmateIndiaRow(soulmate, s).values,
+        ),
+      );
+      assert.deepEqual(view.values, indiaProfitTotal(expected));
+      assert.equal(view.balance, source === "google" ? null : 555);
+      const hasRecharge = source !== "google" && funnels.includes("astrorekha");
+      assert.equal(view.values.commission, hasRecharge ? 413 : 0);
+      assert.equal(view.values.inputCredit, expected.length * 900 + (hasRecharge ? 1863 : 0));
+      assert.equal(view.values.actualProfit, 83540 * expected.length + (hasRecharge ? 1450 : 0));
+    }
+  }
+  assert.equal(JSON.stringify(saved), before);
+  const r = saved.rows[0];
+  assert.throws(
+    () => consolidatedIndiaRow({ ...r, contributions: [...r.contributions, r.contributions[0]] }),
+    /Duplicate/,
+  );
+});
+test("consolidated sums per-source daily rounding, retains missing evidence, and never sums balances across dates", () => {
+  const r = mockReport().rows[0];
+  const parts = r.contributions.map((p) => ({ ...p, values: { ...p.values, received: 0.03, refund: 0 } }));
+  const one = consolidatedIndiaRow({ ...r, contributions: parts });
+  assert.equal(one.values.gst, 0);
+  const two = { ...one, date: "2026-12-15", balance: 80 };
+  assert.equal(consolidatedIndiaSummary([two, one]).balance, 80);
+  const unknown = consolidatedIndiaRow({
+    ...r,
+    contributions: parts.map((p, i) => (i === 0 ? { ...p, topUpGstCredit: null } : p)),
+  });
+  assert.equal(unknown.values.inputCredit, null);
+  assert.equal(unknown.values.actualProfit, null);
 });

@@ -1,4 +1,6 @@
 'use client';
+import IndiaNormalProfitTable from "@/components/admin/revenue/IndiaNormalProfitTable";
+import { consolidatedIndiaRow } from "@/lib/india-profit-views";
 import TopUpBreakdownButton from '@/components/admin/TopUpBreakdownButton';
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader} from "@/components/admin/DraggableProfitTable";
 
@@ -93,8 +95,22 @@ export default function ConsolidatedProfitPage() {
       {key === "topUpCharge" ? <TopUpBreakdownButton date={row.date} entries={row.topUps || []} note={row.topUpNote} /> : <button aria-label={`${dateLabel(row.date)} ${columns.find(c=>c.key===key)?.label} breakdown`} onClick={()=>setSelected({row,key})} className="rounded p-1 text-white/40 hover:bg-white/10 hover:text-cyan-300 focus-visible:outline focus-visible:outline-cyan-300"><Info size={14}/></button>}
     </div></td>;
   };
-  return <main className="min-h-screen bg-[#0A0F1C] px-4 py-8 text-white md:px-8">
-    <div className="mx-auto max-w-[1600px]">
+  const indiaSheet = country === "india" ? (
+        <section role="tabpanel" aria-label={`India ${profitSourceLabels[source]} profit sheet`}>
+          {report ? <>
+            <IndiaNormalProfitTable
+              key={[source,...selectedFunnels,start,end].join(":")}
+              data={report.rows.map(consolidatedIndiaRow)}
+              preferenceKey="consolidated:india:net-revenue-v1"
+              title={`India · ${profitSourceLabels[source]} · Profit Sheet`}
+              subtitle={`${countryFunnels.india.filter(f=>selectedFunnels.includes(f.id)).map(f=>f.label).join(" + ")} · ₹${report.exchangeRate.toFixed(2)} per US$1 · Select an info icon for the source breakdown.`}
+            />
+            <p className="mt-4 text-xs leading-6 text-white/40">Amounts in INR. Account balances count shared accounts once and use the final selected day. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:""}</p>
+          </> : loading && <p role="status" className="py-20 text-center text-white/50">Preparing the selected reporting window…</p>}
+        </section>
+  ) : null;
+  return <main className={`min-h-screen bg-[#0A0F1C] px-4 py-8 text-white ${country === "us" ? "md:px-8" : ""}`}>
+    <div className={country === "india" ? "w-full" : "mx-auto max-w-[1600px]"}>
       <Link href="/admin" className="mb-6 inline-flex items-center gap-2 text-sm text-white/60 hover:text-white"><ArrowLeft size={16}/>Admin dashboard</Link>
       <div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold">Consolidated Profit Sheet</h1><p className="mt-2 text-sm text-white/50">All funnels and sources. One view of your India and US business.</p></div>
         <button aria-label="Refresh profit sheet" aria-busy={loading} disabled={loading} onClick={()=>{requestedRefresh.current=true;setRefresh(n=>n+1);}} className="flex items-center gap-2 rounded-xl border border-white/15 p-3 hover:bg-white/5 disabled:opacity-60"><RefreshCw size={19} className={loading?'animate-spin':''}/>{loading && report && 'Refreshing…'}</button></div>
@@ -112,6 +128,7 @@ export default function ConsolidatedProfitPage() {
       </section>
       {error&&<p role="alert" className="mb-5 rounded-xl border border-red-400/30 bg-red-400/5 p-4 text-sm text-red-200">{error}</p>}
       {report?.syncWarning&&<p className="mb-4 text-sm text-white/50">Showing saved figures while the source refresh completes.</p>}
+      {indiaSheet ?? <>
       <section role="tabpanel" aria-label={`${country==='india'?'India':'US'} ${profitSourceLabels[source]} profit sheet`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#1A2235]">
         <div className="border-b border-white/10 px-5 py-4"><h2 className="font-semibold">{country==='india'?'India':'US'} · {profitSourceLabels[source]} · Profit Sheet</h2><p className="mt-1 text-xs text-white/45">{report?`${countryFunnels[country].filter(f=>selectedFunnels.includes(f.id)).map(f=>f.label).join(' + ')} · ₹${report.exchangeRate.toFixed(2)} per US$1 · Select an info icon for the source breakdown.`:'Preparing the selected reporting window.'}</p></div>
         <div className="overflow-x-auto"><DraggableProfitTable preferenceKey={`consolidated:${country}`} columnIds={["date","day",...columns.map(c=>c.key)]} className="w-full text-sm"><thead className="bg-white/5 text-xs text-white/60"><ProfitColumnRow><ProfitColumnHeader columnId="date" className="px-4 py-4 text-left">Date</ProfitColumnHeader><ProfitColumnHeader columnId="day" className="px-4 py-4 text-left">Day</ProfitColumnHeader>{columns.map(col=><ProfitColumnHeader columnId={col.key} key={col.key} className="whitespace-nowrap px-4 py-4 text-right">{col.label}</ProfitColumnHeader>)}</ProfitColumnRow></thead>
@@ -120,6 +137,7 @@ export default function ConsolidatedProfitPage() {
         </DraggableProfitTable></div>
       </section>
       {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. {country==='us'?'Profit = revenue − ad spend. No tax or fee deductions.':'Profit includes the selected funnel’s GST and fees.'} ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:''}</p>}
+      </>}
       <dialog ref={dialog} onCancel={()=>setSelected(null)} onClose={()=>setSelected(null)} onClick={e=>{if(e.target===dialog.current)setSelected(null);}} className="m-auto max-h-[85vh] w-[min(640px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-white/15 bg-[#161F30] p-0 text-white shadow-2xl backdrop:bg-black/70">
         {selected&&<><header className="flex items-start justify-between border-b border-white/10 p-5"><div><h2 className="text-lg font-semibold">{columns.find(col=>col.key===selected.key)?.label} breakdown</h2><p className="mt-1 text-sm text-white/50">{dateLabel(selected.row.date)} · {country==='india'?'India':'US'}</p></div><button autoFocus aria-label="Close breakdown" onClick={()=>setSelected(null)} className="rounded-lg p-2 hover:bg-white/10"><X size={19}/></button></header>
           <div className="p-5"><p className="mb-5 text-xs text-white/50">{windowLabel}</p>

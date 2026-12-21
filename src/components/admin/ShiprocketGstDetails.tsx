@@ -6,7 +6,7 @@ import { gstExplanation } from "@/lib/consolidated-profit-details";
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const money = (amount?: number | null) => amount == null ? "Unavailable" : inr.format(amount);
 
-function RechargeCalculation({ entries, credit }: { entries: TopUpBreakdownEntry[]; credit: number }) {
+export function RechargeCalculation({ entries, credit }: { entries: TopUpBreakdownEntry[]; credit: number }) {
   // Use the saved minor amounts, including per-event rounding. Never derive a recharge from spend.
   if (!entries.length || credit <= 0) return null;
   const seen = new Set<string>();
