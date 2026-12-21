@@ -20,25 +20,32 @@ import {
 import type { ProfitSheetDayMode, ProfitSheetRow } from "./ProfitSheetTab";
 
 const columns = [
-  ["date", "Date", 132],
-  ["orders", "Bundles / Orders", 142],
-  ["revenue", "Revenue", 138],
-  ["refund", "Refund", 122],
-  ["afterRefund", "Revenue After Refund", 165],
-  ["gst", "GST", 140],
-  ["netRevenue", "Net Revenue", 141],
-  ["platformFee", "Platform Fees", 146],
-  ["commission", "Commission", 150],
-  ["adCost", "Ad Cost (₹)", 148],
-  ["profit", "Profit", 138],
-  ["inputCredit", "Input Tax Credit (GST)", 164],
-  ["actualProfit", "Actual Profit", 150],
-  ["profitPercent", "Profit %", 119],
-  ["roas", "ROAS", 96],
-  ["balance", "Account Balance", 152],
+  ["date", "Date", 106],
+  ["orders", "Bundles / Orders", 98],
+  ["revenue", "Revenue", 105],
+  ["refund", "Refund", 91],
+  ["afterRefund", "Revenue After Refund", 119],
+  ["gst", "GST", 107],
+  ["netRevenue", "Net Revenue", 109],
+  ["platformFee", "Platform Fees", 102],
+  ["commission", "Commission", 109],
+  ["adCost", "Ad Cost (₹)", 110],
+  ["profit", "Profit", 102],
+  ["inputCredit", "Input Tax Credit (GST)", 117],
+  ["actualProfit", "Actual Profit", 106],
+  ["profitPercent", "Profit %", 92],
+  ["roas", "ROAS", 80],
+  ["balance", "Account Balance", 111],
 ] as const;
 type Column = (typeof columns)[number][0];
 const ids = columns.map(([id]) => id);
+// Keep the longest headers to two lines while allowing amounts to set the column widths.
+const labelLayout: Partial<Record<Column, string>> = {
+  afterRefund: "min-w-[5rem]",
+  inputCredit: "min-w-[4.75rem]",
+  profitPercent: "whitespace-nowrap",
+  adCost: "whitespace-nowrap",
+};
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const dateLabel = new Intl.DateTimeFormat("en-GB", {
@@ -125,8 +132,8 @@ function Values({
 }) {
   const label = day ? dateLabel.format(new Date(day.date)) : "Table total";
   const balance = day?.accountBalance;
-  const cell = "px-3 py-3 text-right whitespace-nowrap";
-  const field = "flex items-center justify-end gap-1.5";
+  const cell = "whitespace-nowrap px-1.5 py-3 text-right min-[1800px]:px-2";
+  const field = "flex items-center justify-end gap-[3px]";
   return (
     <ProfitColumnRow
       className={
@@ -135,7 +142,7 @@ function Values({
           : "border-t-2 border-white/20 bg-white/10 font-semibold"
       }
     >
-      <td className="px-4 py-2.5 text-left text-white/90">
+      <td className="whitespace-nowrap px-2 py-2.5 text-left text-white/90">
         {day ? (
           <time dateTime={day.date}>
             {label}
@@ -297,8 +304,7 @@ export default function IndiaNormalProfitTable({
         <DraggableProfitTable
           columnIds={ids}
           preferenceKey="india:meta:net-revenue-v1"
-          className="w-full table-fixed text-sm tabular-nums text-white/80"
-          style={{ minWidth: columns.reduce((sum, c) => sum + c[2], 0) }}
+          className="w-full table-auto text-[13px] leading-5 tabular-nums text-white/80"
         >
           <ProfitColumnGroup>
             {columns.map(([key, , width]) => (
@@ -315,16 +321,18 @@ export default function IndiaNormalProfitTable({
                     key={key}
                     columnId={key}
                     aria-sort={order}
-                    className={`px-3 py-3 text-xs font-semibold text-white/70 ${key === "date" ? "text-left" : "text-right"}`}
+                    className={`px-1.5 py-3 text-xs font-semibold text-white/70 min-[1800px]:px-2 ${key === "date" ? "text-left" : "text-right"}`}
                   >
                     <button
                       type="button"
-                      className="flex items-center gap-1 text-inherit hover:text-white"
+                      className="flex items-center gap-0.5 text-inherit hover:text-white"
                       onClick={() =>
                         setSort(order === "descending" ? null : { key, ascending: order === "none" })
                       }
                     >
-                      <span className={key === "date" ? "text-left" : "text-right"}>{title}</span>
+                      <span className={`${key === "date" ? "text-left" : "text-right"} ${labelLayout[key] ?? ""}`}>
+                        {title}
+                      </span>
                       <Icon className="shrink-0 text-white/45" size={13} />
                     </button>
                   </ProfitColumnHeader>

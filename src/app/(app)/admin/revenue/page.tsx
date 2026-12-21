@@ -1138,6 +1138,9 @@ function AdminRevenuePage() {
   const configuredMetaAccountCount = metaAccountRows.filter((row) => row.accountId.trim()).length;
   const activeMetaAccountCount = metaAccountRows.filter((row) => getMetaAccountRuntimeStatus(row) === "active").length;
 
+  const fullWidthProfit = activeTab === "profit-sheet" && adSource === "meta";
+  const contentWidth = activeTab === "dashboard" ? "max-w-[1500px]" : fullWidthProfit ? "w-full" : "max-w-6xl";
+
   return (
     <div className="min-h-screen bg-[#0A0E1A] pb-24">
       {showMetaAccountSettings && (
@@ -1412,7 +1415,7 @@ function AdminRevenuePage() {
 
       {/* Header */}
       <div className="bg-gradient-to-b from-[#1A1F2E] to-transparent px-4 pt-12 pb-6">
-        <div className={activeTab === "dashboard" ? "max-w-[1500px] mx-auto" : "max-w-6xl mx-auto"}>
+        <div className={`${contentWidth} mx-auto`}>
           <div className="flex items-center justify-between mb-4">
             <button
                 onClick={() => router.push(sourceUrl("/admin", adSource))}
@@ -1509,7 +1512,7 @@ function AdminRevenuePage() {
         </div>
       </div>
 
-      <div className={activeTab === "dashboard" ? "max-w-[1500px] mx-auto px-4" : "max-w-6xl mx-auto px-4 space-y-6"}>
+      <div className={`${contentWidth} mx-auto px-4 ${activeTab === "dashboard" ? "" : "space-y-6"}`}>
         {activeTab === "dashboard" && <RevenueDashboardTab refreshSignal={dashboardRefresh}/>}
 
         {/* Profit Sheet Tab Content */}
