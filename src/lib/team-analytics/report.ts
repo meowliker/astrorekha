@@ -24,11 +24,20 @@ export const groups = [
   "utm",
   "product",
 ];
-export const reports = ["tracking", "campaigns", "profit"];
+export const reports = [
+  "tracking",
+  "campaigns",
+  "profit",
+  "balances",
+  "topups",
+  "experiments",
+  "comparison",
+];
 export const properties = {
   funnel: {
     type: "string",
-    description: "One authorized funnel ID from analytics_access",
+    description:
+      "One permitted funnel. Omit only for balances/topups across all permitted accounts.",
   },
   start: { type: "string", description: "First date YYYY-MM-DD" },
   end: {
@@ -39,7 +48,7 @@ export const properties = {
     type: "string",
     enum: reports,
     description:
-      "Default tracking. campaigns requires meta or google, profit uses saved consolidated sheets.",
+      "Default tracking. comparison compares tracking to the prior equal period. campaigns requires meta or google. profit reads saved reports. balances reads remaining Meta ad account balances (omit dates for latest). topups reads saved Meta account additions and Shiprocket estimates (default last 30 days IST). experiments reads A/B metrics (default lifetime, all sources). Other reports require start and end.",
   },
   source: {
     type: "string",
@@ -60,21 +69,41 @@ export const properties = {
 export const schema = {
   type: "object",
   properties,
-  required: ["funnel", "start", "end"],
   additionalProperties: false,
 };
 export function capabilities(g: Grant) {
+  const privileged = ["administrator", "analyst"].includes(g.role);
+  const permitted = reports.filter(
+    (r) =>
+      r === "tracking" ||
+      r === "comparison" ||
+      (r === "campaigns" &&
+        g.role !== "developer" &&
+        g.channels.some((c) => c !== "other")) ||
+      (privileged &&
+        (r === "profit" ||
+          (r === "experiments"
+            ? channels.every((c) => g.channels.includes(c))
+            : g.channels.includes("meta")))),
+  );
+  const permittedGroups = groups.filter(
+    (x) => x !== "product" || g.role !== "developer",
+  );
   return {
     ...g,
-    reports: reports.filter(
-      (r) =>
-        r === "tracking" ||
-        (r === "campaigns" && g.role !== "developer") ||
-        (r === "profit" && ["administrator", "analyst"].includes(g.role)),
-    ),
-    groups: groups.filter((x) => x !== "product" || g.role !== "developer"),
+    reports: permitted,
+    groups: permittedGroups,
     financialMetrics: g.role !== "developer",
-    schema,
+    schema: {
+      ...schema,
+      properties: {
+        ...properties,
+        report: { ...properties.report, enum: permitted },
+        funnel: { ...properties.funnel, enum: g.funnels },
+        group: { ...properties.group, enum: permittedGroups },
+        source: { ...properties.source, enum: ["all", ...g.channels] },
+      },
+    },
   };
 }
 export function parse(input: Attribution, g: Grant) {
@@ -113,7 +142,7 @@ export function parse(input: Attribution, g: Grant) {
     throw bad;
   if (
     !groups.includes(group) ||
-    !reports.includes(report) ||
+    !["tracking", "comparison", "campaigns", "profit"].includes(report) ||
     (report !== "tracking" && input.group !== undefined) ||
     (report === "campaigns" && !["meta", "google"].includes(source))
   )
@@ -229,12 +258,7 @@ const counts = () => ({
   refundsMinor: 0,
 });
 type Stage =
-  | "visits"
-  | "started"
-  | "completed"
-  | "checkout"
-  | "sale"
-  | "refund";
+  "visits" | "started" | "completed" | "checkout" | "sale" | "refund";
 export function aggregate(q: Query) {
   const rows = new Map<
     string,
@@ -242,6 +266,24 @@ export function aggregate(q: Query) {
   >();
   const seen = new Set<string>();
   const total = counts();
+  // Only intersect stages seen in the same authorized source scope and day.
+  const stages = new Map<string, number>();
+  const bits = { visits: 1, started: 2, completed: 4, checkout: 8 };
+  function dropOffs() {
+    const missing = {
+      visitsToStart: 0,
+      startedToCompletion: 0,
+      completedToCheckout: 0,
+    };
+    for (const mask of stages.values()) {
+      if (mask & bits.visits && !(mask & bits.started)) missing.visitsToStart++;
+      if (mask & bits.started && !(mask & bits.completed))
+        missing.startedToCompletion++;
+      if (mask & bits.completed && !(mask & bits.checkout))
+        missing.completedToCheckout++;
+    }
+    return missing;
+  }
   function add(
     row: Attribution,
     at: string,
@@ -289,6 +331,10 @@ export function aggregate(q: Query) {
         422,
         "Incompatible order currency or amount in range.",
       );
+    if (stage !== "sale" && stage !== "refund") {
+      const key = date + ":" + identity;
+      stages.set(key, (stages.get(key) || 0) | bits[stage]);
+    }
     const campaign = {
       source,
       campaignId,
@@ -368,6 +414,7 @@ export function aggregate(q: Query) {
     add,
     result: () => ({
       totals: format(total),
+      ...(q.group !== "product" ? { dropOffs: dropOffs() } : {}),
       rows: [...rows.keys()].sort().map((k) => {
         const r = rows.get(k)!;
         return { ...r.key, ...format(r.values) };

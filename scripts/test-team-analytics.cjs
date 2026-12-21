@@ -315,3 +315,307 @@ test("admin-only management, key returned once, rotations and stale updates", as
       else process.env[name] = value;
   }
 });
+
+test("drop-offs use matching identities rather than subtracting unrelated counts", () => {
+  const q = parse(day, grant),
+    a = aggregate(q);
+  for (const stage of ["visits", "started", "completed", "checkout"])
+    a.add(fb, q.from, stage, "seen");
+  for (const stage of ["visits", "started", "completed", "checkout"])
+    a.add(fb, q.from, stage, stage);
+  assert.deepEqual(a.result().dropOffs, {
+    visitsToStart: 1,
+    startedToCompletion: 1,
+    completedToCheckout: 1,
+  });
+});
+test("account and experiment scope is checked before reading records", async () => {
+  for (const kind of ["balances", "topups", "experiments"]) {
+    for (const role of ["developer", "media_buyer"])
+      await assert.rejects(
+        report(null, { ...grant, role }, { report: kind, ...day }),
+        { status: 403 },
+      );
+    await assert.rejects(
+      report(
+        null,
+        { ...narrow, role: "analyst", channels: ["google"] },
+        { report: kind, ...day },
+      ),
+      { status: 403 },
+    );
+    await assert.rejects(
+      report(
+        null,
+        { ...grant, role: "analyst", funnels: ["us-main"] },
+        { report: kind, ...day },
+      ),
+      { status: 403 },
+    );
+    for (const extra of [
+      { start: "2026-12-01" },
+      { group: "day" },
+      { accountId: "12345" },
+      { offset: -1 },
+      { source: "google" },
+      { ...day, end: "2026-12-32" },
+    ])
+      await assert.rejects(
+        report(null, grant, { report: kind, funnel: day.funnel, ...extra }),
+        { status: 400 },
+      );
+  }
+});
+test("REST and MCP return the same scoped saved balances and deduplicated credited funds, with no business writes", async () => {
+  const old = global.fetch,
+    url = process.env.NEXT_PUBLIC_SUPABASE_URL,
+    service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.invalid";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "mock";
+  const accountId = "1123080110423751",
+    shared = "222222222222222",
+    zero = "333333333333333";
+  const at = "2026-12-16T18:30:00.000Z";
+  const own = {
+    accountId,
+    at,
+    remaining: 123.45,
+    outstanding: 999,
+    status: "ok",
+    currency: "INR",
+    funnels: ["AstroRekha"],
+  };
+  const event = {
+    id: "one",
+    accountId,
+    at,
+    currency: "INR",
+    kind: "limit_change",
+    before: 100,
+    after: 200,
+    amount: 100,
+    reference: "private",
+  };
+  let access = grant,
+    revoked = false,
+    conflict = false,
+    history = null;
+  const calls = [];
+  global.fetch = async (input, opts = {}) => {
+    const u = new URL(input.url || input),
+      table = u.pathname.split("/").pop();
+    assert.equal(u.origin, "https://test.invalid");
+    calls.push([table, opts.method]);
+    const ok = (x) => Response.json(x);
+    if (table === "team_analytics_use")
+      return ok({ ...access, revision: 1, id: "qa" });
+    if (table === "team_analytics_access")
+      return ok(revoked ? [] : [{ revision: 1 }]);
+    if (table === "settings")
+      return ok([
+        {
+          value: {
+            accounts: [{ accountId, accessToken: "private" }, { accountId }],
+          },
+        },
+      ]);
+    if (table === "soulmate_admin_settings")
+      return ok([{ accounts: [{ accountId: zero }] }]);
+    if (
+      ["us_main_admin_settings", "us_soulmate_admin_settings"].includes(table)
+    )
+      return ok([{ accounts: [{ accountId: shared }] }]);
+    if (table === "us_astro_map_admin_settings") return ok([{ accounts: [] }]);
+    if (table === "admin_balance_current")
+      return ok(
+        [
+          {
+            account_id: accountId,
+            last_verified: own,
+            last_attempt: { ...own, status: "error", error: "private" },
+          },
+          {
+            account_id: zero,
+            last_verified: {
+              ...own,
+              accountId: zero,
+              remaining: 0,
+              funnels: ["Soulmate"],
+            },
+          },
+          {
+            account_id: shared,
+            last_verified: {
+              ...own,
+              accountId: shared,
+              remaining: null,
+              currency: "USD",
+              funnels: ["US AstroRekha", "US Soulmate"],
+            },
+          },
+        ].filter((r) =>
+          u.searchParams.get("account_id").includes(r.account_id),
+        ),
+      );
+    if (table === "admin_balance_runs")
+      return ok([{ started_at: "2026-12-20T00:00:00Z" }]);
+    if (table === "admin_balance_snapshots")
+      return ok([{ account_id: accountId, captured_at: at, payload: own }]);
+    if (table === "admin_balance_history")
+      return ok(
+        (
+          history || [
+            event,
+            { ...event, id: "duplicate" },
+            { ...event, before: 0, after: 100, id: "setup" },
+            { ...event, amount: -5, id: "decrease" },
+            { ...event, accountId: shared, currency: "USD" },
+            ...(conflict ? [{ ...event, before: 300, after: 400 }] : []),
+          ]
+        )
+          .filter((e) => u.searchParams.get("account_id").includes(e.accountId))
+          .map((e) => ({
+            account_id: e.accountId,
+            occurred_at: e.at,
+            payload: e,
+          })),
+      );
+    throw Error("Unexpected query");
+  };
+  const headers = {
+    authorization: "Bearer " + generate(),
+    "content-type": "application/json",
+  };
+  const read = async (q) =>
+    rest(
+      new Request("https://test/api?" + new URLSearchParams(q), { headers }),
+    );
+  const tool = async (name, args = {}) =>
+    await (
+      await mcp(
+        new Request("https://test/api", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            id: 1,
+            jsonrpc: "2.0",
+            method: name ? "tools/call" : "tools/list",
+            params: name ? { name, arguments: args } : {},
+          }),
+        }),
+      )
+    ).json();
+  try {
+    const list = (await tool()).result.tools;
+    assert.deepEqual(
+      list.map((x) => x.name),
+      [
+        "analytics_access",
+        "analytics_report",
+        "account_balances",
+        "account_topups",
+      ],
+    );
+    assert(list.every((x) => x.annotations.readOnlyHint));
+    for (const [kind, fields] of [
+      ["balances", {}],
+      ["topups", { start: day.start, end: day.end }],
+    ]) {
+      const res = await read({ report: kind, ...fields });
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.deepEqual(
+        JSON.parse(
+          (await tool("account_" + kind, fields)).result.content[0].text,
+        ),
+        data,
+      );
+      assert.deepEqual(
+        JSON.parse(
+          (await tool("analytics_report", { report: kind, ...fields })).result
+            .content[0].text,
+        ),
+        data,
+      );
+      assert.doesNotMatch(
+        JSON.stringify(data),
+        /private|accessToken|outstanding|reference/,
+      );
+      if (kind === "balances") {
+        assert.deepEqual(data.remainingMinorByCurrency, { INR: 12345 });
+        assert.equal(data.rows.length, 3);
+        assert.equal(
+          data.rows.find((r) => r.accountId === zero).remainingMinor,
+          0,
+        );
+        assert.equal(
+          data.rows.find((r) => r.accountId === accountId).lastAttemptFailed,
+          true,
+        );
+        assert.equal(
+          data.rows.find((r) => r.accountId === shared).remainingMinor,
+          null,
+        );
+      } else {
+        assert.deepEqual(data.creditedMinorByCurrency, {
+          INR: 10000,
+          USD: 10000,
+        });
+        assert.equal(data.rows.length, 2);
+        assert.equal(data.rows[0].estimatedShiprocket.gstMinor, 1863);
+        assert.equal(data.rows[1].estimatedShiprocket, null);
+      }
+    }
+    const snapshots = await (await read({ report: "balances", ...day })).json();
+    assert.equal(snapshots.rows[0].remainingMinor, 12345);
+    assert(!snapshots.remainingMinorByCurrency);
+    conflict = true;
+    assert.equal((await read({ report: "topups", ...day })).status, 503);
+    history = Array.from({ length: 101 }, (_, i) => ({
+      ...event,
+      id: String(i),
+      before: 100 + i,
+      after: 200 + i,
+    }));
+    const pages = await Promise.all(
+      [0, 100].map(async (offset) =>
+        (await read({ report: "topups", ...day, offset })).json(),
+      ),
+    );
+    assert.equal(pages[0].nextOffset, 100);
+    assert.equal(pages[1].nextOffset, null);
+    assert.equal(pages[0].rows.length + pages[1].rows.length, 101);
+    assert.equal(pages[1].creditedMinorByCurrency.INR, 1010000);
+    access = {
+      ...grant,
+      role: "analyst",
+      funnels: ["us-main"],
+      channels: ["meta"],
+    };
+    assert.deepEqual(
+      (await (await read({ report: "balances" })).json()).rows,
+      [],
+    );
+    assert.equal(
+      (await read({ report: "balances", funnel: "soulmate" })).status,
+      403,
+    );
+    access = { ...access, role: "developer" };
+    assert.equal((await tool()).result.tools.length, 2);
+    assert((await tool("account_balances")).error);
+    assert.equal((await read({ report: "balances" })).status, 403);
+    access = grant;
+    revoked = true;
+    assert.equal((await read({ report: "balances" })).status, 401);
+    assert((await tool("account_balances")).result.isError);
+    assert(calls.every(([t, m]) => m === "GET" || t === "team_analytics_use"));
+  } finally {
+    global.fetch = old;
+    for (const [key, value] of Object.entries({
+      NEXT_PUBLIC_SUPABASE_URL: url,
+      SUPABASE_SERVICE_ROLE_KEY: service,
+    }))
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  }
+});

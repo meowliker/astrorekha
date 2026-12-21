@@ -11,7 +11,8 @@ export const protocols = ["rest", "mcp"] as const;
 export const roles = {
   developer: "Traffic and funnel steps",
   media_buyer: "Traffic, paid orders, revenue, refunds and ad performance",
-  analyst: "Media buyer reports plus profit sheet data",
+  analyst:
+    "Media buyer reports plus profit, ad balances, top-ups and A/B results within scope",
   administrator: "All analytics for every funnel and source",
 };
 export type Role = keyof typeof roles;

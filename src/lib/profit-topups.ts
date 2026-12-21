@@ -9,7 +9,7 @@ export { SHIPROCKET_TOPUP_ACCOUNTS } from "./profit-sheet-gst";
 
 export type TopUpDay = { topUpCharge: number | null; topUpGstCredit: number | null; topUps: TopUpBreakdownEntry[]; topUpNote?: string };
 
-export function topUpsForWindow(history: BalanceHistory[], accountIds: string[], start: number, end: number) {
+export function balanceAdditionsForWindow(history: BalanceHistory[], accountIds: string[], start: number, end: number) {
   const seen = new Map<string, BalanceHistory>();
   const sourceIds = new Map<string, string>();
   for (const event of history) {
@@ -29,7 +29,11 @@ export function topUpsForWindow(history: BalanceHistory[], accountIds: string[],
     sourceIds.set(sourceKey, key);
     seen.set(key, event);
   }
-  return [...seen].map(([id, event]): TopUpBreakdownEntry => ({
+  return [...seen];
+}
+
+export function topUpsForWindow(history: BalanceHistory[], accountIds: string[], start: number, end: number) {
+  return balanceAdditionsForWindow(history, accountIds, start, end).map(([id, event]): TopUpBreakdownEntry => ({
     id, accountId: event.accountId, accountName: event.accountName, occurredAt: event.at,
     currency: event.currency, ...reconstructAgencyTopUp(Math.round(event.amount * 100)),
   })).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
