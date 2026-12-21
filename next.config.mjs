@@ -18,6 +18,9 @@ function preparePalmRuntime() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   outputFileTracingIncludes: {
+    "/api/admin/invoice": ["./assets/invoice/astrorekha.png"],
+    "/api/invoice/*": ["./assets/invoice/astrorekha.png"],
+    "/api/cron/send-purchase-access-emails": ["./assets/invoice/astrorekha.png"],
     "/api/cron/fulfill-us-astro-map-orders": ["./assets/pdf-fonts/**/*"],
     "/api/cron/prepare-us-astro-map-reports": ["./assets/pdf-fonts/**/*"],
     "/api/admin/us-astro-map": ["./assets/pdf-fonts/**/*"],

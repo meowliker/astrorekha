@@ -68,9 +68,9 @@ test('order and invoice use IST payment date, saved number and IGST without deli
     const bytes=Buffer.from(await res.arrayBuffer());
     const pdf=bytes.toString('latin1');
     for(const text of ['%PDF-','GSTIN: 22DCMPP5674L1ZY','IGST','Invoice Date: 21 Dec 2026','12:05:42 am IST','INR 1599.00','INR 287.82','INR 1886.82','gateway-payment'])assert.ok(pdf.includes(text),text);
-    assert.doesNotMatch(pdf,/Account Created|Delivery & Access|Last Updated|\(GST |Payment Gateway|Fastrr|Airpay|VedicRekha/);
+    assert.doesNotMatch(pdf,/Visionary Era|Account Created|Delivery & Access|Last Updated|\(GST |Payment Gateway|Fastrr|Airpay|VedicRekha/);
     assert.equal(invoice.payment.gateway,'Fastrr (Airpay)');
-    for (const label of ['BILLED TO','ISSUED BY','Visionary Era','team.astrorekha@gmail.com','+91 0000000000','Payment Status: paid','Subtotal: INR 1599.00','Total: INR 1886.82']) {
+    for (const label of ['BILLED TO','ISSUED BY','/Subtype /Image','team.astrorekha@gmail.com','+91 0000000000','Payment Status: paid','Subtotal: INR 1599.00','Total: INR 1886.82']) {
       assert.ok(pdf.includes(label),label);
     }
     assert.equal(pdf.match(/IGST/g)?.length,1);

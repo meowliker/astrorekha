@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { INDIA_SUPPLIER } from "@/lib/india-invoice-brand";
 import { loadAdminInvoice } from "@/lib/admin-invoice-client";
 import type { ReportEvidence } from "@/lib/invoice-report-evidence";
 import type { CreditEvidence } from "@/lib/invoice-credit-evidence";
@@ -105,6 +107,7 @@ function AdminInvoiceViewContent() {
     ? "Order proof and customer invoice"
     : "";
   const [invoice, setInvoice] = useState<InvoicePayload | null>(null);
+  const india = invoice?.currency === "INR";
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
@@ -174,7 +177,7 @@ function AdminInvoiceViewContent() {
   return (
     <div className="min-h-screen bg-[#0A0E1A] text-white">
       <div className="print:hidden border-b border-white/10 bg-[#111827]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-3">
             <button
               onClick={() => router.push(backRoute)}
@@ -228,10 +231,16 @@ function AdminInvoiceViewContent() {
             {error}
           </div>
         ) : invoice ? (
-          <section className="rounded-2xl border border-[#334155] bg-[#1B2233] p-6 text-[#F8FAFC] shadow-2xl print:rounded-none print:border-[#334155] print:bg-[#1B2233] print:p-6 print:text-[#F8FAFC] print:shadow-none">
-            <div className="mb-12 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <h2 className="text-2xl font-bold">AstroRekha Invoice</h2>
-              <div className="text-sm leading-5 text-[#E5E7EB] sm:text-right">
+          <section data-india-invoice={india || undefined} className="rounded-2xl border border-[#334155] bg-[#1B2233] p-6 text-[#F8FAFC] shadow-2xl print:rounded-none print:border-[#334155] print:bg-[#1B2233] print:p-6 print:text-[#F8FAFC] print:shadow-none">
+            <div className={india
+              ? "-mx-6 -mt-6 mb-6 flex flex-col gap-4 rounded-t-2xl bg-[#1A2032] p-6 sm:flex-row sm:items-center sm:justify-between print:flex-row print:items-center print:justify-between print:rounded-none print:[print-color-adjust:exact]"
+              : "mb-12 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"}>
+              <h2 className="flex items-center gap-3 text-2xl font-bold">
+                {india && <Image src="/logo.webp" alt="" width={72} height={72} unoptimized priority className="size-16 shrink-0 rounded-full sm:size-[72px]" />}
+                AstroRekha Invoice
+              </h2>
+              <div className="break-words text-sm leading-5 text-[#E5E7EB] sm:text-right print:text-right">
+                {india && <p>GSTIN: {INDIA_SUPPLIER.gstin}</p>}
                 <p>Invoice No: {invoice.invoiceNumber}</p>
                 <p>Date: {formatDateTime(invoice.invoiceDate)}</p>
                 <p>Currency: {invoice.currency}</p>
@@ -240,11 +249,18 @@ function AdminInvoiceViewContent() {
 
             <div className="mb-6 grid gap-4 md:grid-cols-2">
               <div className="min-h-[205px] rounded-xl border border-[#334155] bg-[#0F172A] p-4">
-                <h3 className="mb-3 text-base font-semibold">Customer</h3>
+                <h3 className="mb-3 text-base font-semibold">{india ? "Billed To" : "Customer"}</h3>
                 <div className="space-y-1 text-sm text-[#E5E7EB]">
                   <p className="break-all">User ID: {invoice.customer.userId}</p>
-                  <p>Email: {invoice.customer.email}</p>
+                  <p className="break-all">Email: {invoice.customer.email}</p>
                 </div>
+                {india && (
+                  <div className="mt-4">
+                    <h3 className="mb-1 text-base font-semibold">Issued By</h3>
+                    <p className="text-sm text-[#E5E7EB]">{INDIA_SUPPLIER.brand}</p>
+                    <p className="break-all text-sm text-[#E5E7EB]">{INDIA_SUPPLIER.email}</p>
+                  </div>
+                )}
               </div>
 
               <div className="min-h-[205px] rounded-xl border border-[#334155] bg-[#0F172A] p-4">
@@ -261,7 +277,7 @@ function AdminInvoiceViewContent() {
               </div>
             </div>
 
-            <div className="mb-4 overflow-hidden rounded-xl border border-[#334155]">
+            <div className="mb-4 overflow-x-auto rounded-xl border border-[#334155]">
               <table className="w-full border-collapse text-sm">
                 <thead className="bg-[#2B3448] text-[#E5E7EB]">
                   <tr>

@@ -202,6 +202,22 @@
 
 
 @media print {
+  [data-india-invoice] {
+    background: white;
+  }
+  [data-india-invoice] > :not(:first-child),
+  [data-india-invoice] > :not(:first-child) * {
+    color: #1a2032;
+    background: white;
+  }
+  [data-india-invoice] > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-india-invoice] > .grid > div,
+  [data-india-invoice] table {
+    break-inside: avoid;
+  }
+
   [data-draggable-profit-table] > thead {
     transform: none !important;
   }

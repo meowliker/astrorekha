@@ -94,10 +94,10 @@ test('invoice-only worker creates no code, saves no hash and sends only the curr
    assert.equal(mail.attachment.length,1);
    assert.ok(!mail.htmlContent.includes('one-time sign-in'));
    const attachment=Buffer.from(mail.attachment[0].content,'base64').toString('latin1');
-   for (const label of ['%PDF-', 'ISSUED BY', 'BILLED TO', 'Visionary Era', 'GSTIN: 22DCMPP5674L1ZY', 'Total: INR 582.00']) {
+   for (const label of ['%PDF-', 'ISSUED BY', 'BILLED TO', '/Subtype /Image', 'GSTIN: 22DCMPP5674L1ZY', 'Total: INR 582.00']) {
      assert.ok(attachment.includes(label),label);
    }
-   assert.doesNotMatch(attachment,/Payment Gateway|Fastrr|Airpay|IGST|\+91 /);
+   assert.doesNotMatch(attachment,/Visionary Era|Payment Gateway|Fastrr|Airpay|IGST|\+91 /);
  }
 });
 

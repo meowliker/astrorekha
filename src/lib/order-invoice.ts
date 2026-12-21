@@ -2,18 +2,17 @@ import { paymentItemNames, splitPaymentAmount } from './payment-item-names';
 import { normalizeIndianWhatsappNumber } from "./whatsapp";
 import { jsPDF } from "jspdf";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { INDIA_SUPPLIER } from "./india-invoice-brand";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "./pricing";
 import { sendEmailWithAttachments } from "./brevo";
 
 const PAID_STATUSES = new Set(["paid", "success", "captured"]);
 
-const INDIA_SUPPLIER = {
-  brand: "AstroRekha",
-  business: "Visionary Era",
-  email: "team.astrorekha@gmail.com",
-  gstin: "22DCMPP5674L1ZY",
-};
+// PNG copy of public/logo.webp for transparent, offline jsPDF rendering.
+let invoiceLogo: Buffer | undefined;
 
 export type PaymentRow = {
   payment_verified_at?: string | null;
@@ -423,7 +422,13 @@ export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stable
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
   doc.setTextColor(255, 255, 255);
-  doc.text("AstroRekha Invoice", margin, 16);
+  if (india) {
+    invoiceLogo ??= readFileSync(join(process.cwd(), "assets/invoice/astrorekha.png"));
+    doc.addImage(invoiceLogo, "PNG", margin, 6, 22, 22, "astrorekha", "FAST");
+    doc.text(`${INDIA_SUPPLIER.brand} Invoice`, margin + 26, 19.5);
+  } else {
+    doc.text("AstroRekha Invoice", margin, 16);
+  }
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   if (india) {
@@ -465,7 +470,6 @@ export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stable
     const userIdLines = doc.splitTextToSize(`User ID: ${invoice.customer.userId}`, columnWidth);
     doc.text(userIdLines, margin, buyerY);
     doc.text(INDIA_SUPPLIER.email, sellerX, detailsY + 22);
-    doc.text(INDIA_SUPPLIER.business, sellerX, detailsY + 28);
     y = Math.max(detailsY + 43, buyerY + userIdLines.length * 4 + 6);
   } else {
     y = 54;
