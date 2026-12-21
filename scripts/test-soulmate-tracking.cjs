@@ -78,6 +78,7 @@ test('browser funnel queues GA before SDK load, dedupes effects, distinguishes p
   trackSoulmate('checkout_view',{plan:'standard',value:1178.82,once:'checkout'});
   trackSoulmate('checkout_view',{plan:'express',value:1768.82,once:'checkout'});
   assert.equal(pixel.length,2); assert.equal(requests.length,2); assert.equal(window.dataLayer.length,2);
+  assert.equal(Object.prototype.toString.call(window.dataLayer[0]), '[object Arguments]');
   const event=window.dataLayer[0]; assert.equal(event[1],'begin_checkout'); assert.equal(event[2].funnel,'soulmate_standalone'); assert.equal(event[2].items[0].item_id,'soulmate_standard');
   assert.deepEqual(requests[0].body.attribution,{utm_source:'meta',meta_campaign_id:'123'});
   window.location.hostname='127.0.0.1'; trackSoulmate('chat_start'); assert.equal(requests.length,2);
@@ -104,4 +105,54 @@ test('GA does not silently re-date sales older than its backdating limit',async(
   await sendSoulmatePurchase(input);
   assert.equal(requests.filter(r=>r.url.includes('google-analytics')).length,0);
   assert.equal(rows.get(input.id).ga_purchase_sent_at,undefined);
+});
+
+test('India Soulmate preserves the original GA session and does not re-tag a purchase as a new visit', () => {
+  for (const click of ['gclid','gbraid','wbraid',null]) {
+    const input = order();
+    const marketing = {utm_source:'google',utm_medium:'cpc',utm_campaign:'sketch', ...(click ? {[click]:'test-click'} : {})};
+    input.attribution.marketing = {...marketing};
+    const {ga} = soulmatePurchasePayloads(input);
+    assert.equal(ga.events.length,1);
+    assert.equal(ga.events[0].name,'purchase');
+    assert.equal(ga.timestamp_micros,Date.parse(input.paid_at)*1000);
+    assert.equal(ga.client_id,input.attribution.gaClientId);
+    const p=ga.events[0].params;
+    assert.equal(p.transaction_id,input.id);
+    assert.equal(p.session_id,123);
+    assert.equal(p.value,1178.82);
+    assert.equal(p.currency,'INR');
+    for (const k of ['source','medium','campaign','gclid','gbraid','wbraid']) assert.equal(k in p,false);
+    assert.deepEqual(input.attribution.marketing,marketing);
+  }
+  for (const id of [null,'','0','-1','1.2','3e3','9007199254740993']) {
+    const input = order();
+    input.attribution.gaSessionId = id;
+    assert.equal('session_id' in soulmatePurchasePayloads(input).ga.events[0].params,false);
+  }
+});
+
+test('GA retry after an error uses the original purchase ID and only one successful send',async()=>{
+  const input=order();
+  rows.set(input.id,{...input});
+  const original=global.fetch;
+  let reject=true;
+  global.fetch=async(url,opts)=>{
+    const result=await original(url,opts);
+    if (reject && url.includes('google-analytics')) return {ok:false};
+    return result;
+  };
+  try {
+    await sendSoulmatePurchase(input);
+    assert.ok(rows.get(input.id).meta_purchase_sent_at);
+    assert.ok(!rows.get(input.id).ga_purchase_sent_at);
+    reject=false;
+    await Promise.all(Array.from({length:10},()=>sendSoulmatePurchase(input)));
+    await sendSoulmatePurchase(input);
+    const ga=requests.filter(r=>r.url.includes('google-analytics'));
+    assert.equal(ga.length,2);
+    assert.deepEqual(ga.map(r=>r.body.events[0].params.transaction_id),[input.id,input.id]);
+    assert.equal(requests.filter(r=>r.url.includes('facebook')).length,1);
+    assert.ok(rows.get(input.id).ga_purchase_sent_at);
+  } finally { global.fetch=original; }
 });

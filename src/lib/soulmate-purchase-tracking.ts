@@ -14,6 +14,8 @@ const hash = (text: string) => crypto.createHash("sha256").update(text).digest("
 export function soulmatePurchasePayloads(order: SoulmateOrder) {
   const attribution = order.attribution || {};
   const marketing = attribution.marketing || {};
+  const session = attribution.gaSessionId;
+  const sessionId = session && /^\d+$/.test(session) ? Number(session) : 0;
   const value = order.amount / 100;
   const itemId = `soulmate_${order.plan}`;
   const items = order.line_items?.length ? order.line_items.map((item) => ({ item_id: item.id, item_name: soulmateItemName(item), price: item.amount_paise / 100, quantity: item.quantity })) : [{ item_id: itemId, item_name: order.product_info, price: value, quantity: 1 }];
@@ -35,10 +37,10 @@ export function soulmatePurchasePayloads(order: SoulmateOrder) {
       timestamp_micros: Date.parse(order.paid_at!) * 1000,
       events: [{ name: "purchase", params: {
         transaction_id: order.id, value, currency: "INR", funnel: SOULMATE_FUNNEL,
-        ...(attribution.gaSessionId ? { session_id: attribution.gaSessionId } : {}), engagement_time_msec: 1,
-        ...(marketing.utm_source ? { source: marketing.utm_source } : {}),
-        ...(marketing.utm_medium ? { medium: marketing.utm_medium } : {}),
-        ...(marketing.utm_campaign ? { campaign: marketing.utm_campaign } : {}),
+        ...(Number.isSafeInteger(sessionId) && sessionId > 0 ? { session_id: sessionId } : {}),
+        engagement_time_msec: 1,
+        // Payment isn't a new campaign visit. Let GA4 join the original tagged session.
+        // Checkout UTMs stay on the order and must not override Google Ads click credit.
         items, ...selections, tax: order.gst_amount / 100,
       } }],
     },

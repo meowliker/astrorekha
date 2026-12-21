@@ -43,7 +43,8 @@ function emitSoulmate(event: FunnelEvent, options: { plan?: DeliveryId; value?: 
   const params = { funnel: SOULMATE_FUNNEL, ...(options.plan ? { plan: options.plan, item_id: `soulmate_${options.plan}` } : {}), ...(options.value ? { value: options.value, currency: "INR" } : {}) };
   // Queue even if the global GA script has not finished loading.
   const target = window as Window & { dataLayer?: unknown[] };
-  if (!target.gtag) target.gtag = (...args) => { (target.dataLayer ||= []).push(args); };
+  // The Google tag expects queued commands as Arguments objects (including early gtag get calls).
+  if (!target.gtag) target.gtag = function () { (target.dataLayer ||= []).push(arguments); };
   target.gtag("event", event === "checkout_view" ? "begin_checkout" : `soulmate_${event}`, { ...params, ...(process.env.NEXT_PUBLIC_GA_ID ? { send_to: process.env.NEXT_PUBLIC_GA_ID } : {}), ...(event === "checkout_view" ? { items: [{ item_id: `soulmate_${options.plan}`, item_name: options.plan === "express" ? "Complete Soulmate Vision" : "Soulmate Sketch", price: options.value, quantity: 1 }] } : {}) });
   if (event === "landing_view") trackPixelEvent("ViewContent", { ...params, content_name: "Soulmate Sketch", content_category: SOULMATE_FUNNEL });
   else if (event === "checkout_view") trackPixelEvent("InitiateCheckout", { ...params, content_ids: [`soulmate_${options.plan}`], num_items: 1 });
