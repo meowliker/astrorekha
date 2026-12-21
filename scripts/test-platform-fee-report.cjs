@@ -87,3 +87,30 @@ test('regional fee timing follows the actual fixed revenue window, not an unsupp
  const report=await(await withPlatformFees(req,Response.json(body),'soulmate')).json();
  assert.equal(calls.at(-1).mode,'business_1130_ist');assert.equal(report.rows[0].profit,95547);
 });
+
+test('Pine Labs uses a matched settlement including tax, never a blanket zero', async () => {
+  const { createHash } = require('node:crypto');
+  const ledger = require('../src/lib/pinelabs-mpr-ledger.json');
+  const { pineLabsSettlementFee } = require('../src/lib/pinelabs-settled-fees');
+  const { summarizePlatformFees } = require('../src/lib/platform-fees');
+  const row = { id: 'fixture', gateway: 'pinelabs', gateway_order_id: 'ord', gateway_transaction_id: 'txn' };
+  const hash = createHash('sha256').update(JSON.stringify(['soulmate', 'pinelabs', 'fixture', 'ord', 'txn', 117882])).digest('hex');
+  const purchase = {id:row.id, paymentKey:'pinelabs:txn', gateway:'pinelabs', currency:'INR', occurredAt:'2026-11-16T05:00:00Z', amountMinor:117882};
+  assert.equal(pineLabsSettlementFee('soulmate', row, 117882), undefined);
+  ledger[hash] = { report: '2026-11-17', row: 3, feePaise: 0 };
+  try {
+    for (const override of [{id:'other'}, {gateway:'shiprocket'}, {gateway_order_id:'x'}, {gateway_transaction_id:'x'}]) {
+      assert.equal(pineLabsSettlementFee('soulmate', {...row, ...override}, 117882), undefined);
+    }
+    assert.equal(pineLabsSettlementFee('astrorekha', row, 117882), undefined);
+    assert.equal(pineLabsSettlementFee('soulmate', row, 117883), undefined);
+    for (const amount of [0, 149]) {
+      ledger[hash].feePaise = amount;
+      const fee = pineLabsSettlementFee('soulmate', row, 117882);
+      assert.equal(summarizePlatformFees([purchase, purchase], [fee, fee]).platformFee, amount);
+      assert.equal(summarizePlatformFees([purchase, {...purchase, paymentKey:'pinelabs:other'}], [fee]).platformFee, null);
+    }
+  } finally {
+    delete ledger[hash];
+  }
+});

@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProfitFinancialBounds } from './profit-financial-bounds';
 import { readAdSourceFinance, type FinanceScope } from './admin-source-finance';
 import type { AcquisitionFunnel, AdSource } from './admin-acquisition';
-import { summarizePlatformFees, type PlatformFeePurchase, type PlatformFeeSummary } from './platform-fees';
+import { pineLabsSettlementFee } from './pinelabs-settled-fees';
+import { summarizePlatformFees, type PlatformFeeEvidence, type PlatformFeePurchase, type PlatformFeeSummary } from './platform-fees';
 
 export type PlatformFeeDay = PlatformFeeSummary & { feeReceipts: number };
 export function unavailablePlatformFeeDays(dates: string[], note: string) {
@@ -14,16 +15,26 @@ export async function readPlatformFeeDays(db: () => SupabaseClient, dates: strin
   const unavailable = (note: string) => unavailablePlatformFeeDays(dates, note);
   // Stripe/other providers need actual settlement fees, not the India Fastrr rate.
   if (funnel.startsWith('us-')) return unavailable('Platform fees for this gateway have not been reconciled yet.');
+  const evidence = new Map(dates.map(date => [date, [] as PlatformFeeEvidence[]]));
   const purchases = new Map(dates.map(date=>[date, [] as PlatformFeePurchase[]]));
   try {
     const sorted=[...dates].sort();
     const days=await readAdSourceFinance(db(),funnel,source,sorted[0],sorted.at(-1)!,mode,scope,(row,date,at,amount)=>{
       if (amount===0) return;
       const gateway=String(row.gateway || 'payu');
+      const fee = pineLabsSettlementFee(funnel, row, amount);
+      if (fee) evidence.get(date)?.push(fee);
       purchases.get(date)?.push({id:String(row.id),paymentKey:`${gateway}:${row.gateway_transaction_id || row.gateway_order_id || row.payu_txn_id || row.id}`,
         gateway,amountMinor:amount,currency:'INR',occurredAt:at});
     },true);
-    for(const date of dates) result.set(date,{...summarizePlatformFees(purchases.get(date)!),feeReceipts:days.find(day=>day.date===date)?.received ?? -1});
+    for (const date of dates) {
+      const fees = evidence.get(date)!;
+      const summary = summarizePlatformFees(purchases.get(date)!, fees);
+      if (fees.length) {
+        summary.platformFeeNote = [summary.platformFeeNote, 'Pine Labs fees include tax and come from matched payout records.'].filter(Boolean).join(' ');
+      }
+      result.set(date, {...summary, feeReceipts: days.find(day => day.date === date)?.received ?? -1});
+    }
     return result;
   } catch {
     return unavailable('Platform fee evidence could not be read completely. No zero fee has been assumed.');
