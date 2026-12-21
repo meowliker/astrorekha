@@ -7,7 +7,10 @@ import { sendEmailWithAttachments } from "./brevo";
 
 const PAID_STATUSES = new Set(["paid", "success", "captured"]);
 
-type PaymentRow = {
+const INDIA_GSTIN = "22DCMPP5674L1ZY";
+
+export type PaymentRow = {
+  payment_verified_at?: string | null;
   invoice_issued_at?:string|null;
   receipt_items?: Array<{ name: string; amount_minor: number }> | null;
   id: string;
@@ -137,7 +140,7 @@ function buildInvoiceNumber(now: Date, txnId: string, paymentId: string): string
   return `AR-INV-${getIstDateCompact(now)}-${suffix}`;
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string, showIst: boolean): string {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
     day: "2-digit",
@@ -145,8 +148,9 @@ function formatDate(value: string): string {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    second: showIst ? "2-digit" : undefined,
     hour12: true,
-  }).format(new Date(value));
+  }).format(new Date(value)) + (showIst ? " IST" : "");
 }
 
 async function getPricingConfig(): Promise<PricingConfig> {
@@ -223,7 +227,7 @@ async function findUser(payment: PaymentRow): Promise<UserRow | null> {
   return null;
 }
 
-export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<OrderInvoice> {
+export async function buildCombinedOrderInvoice(txnIds: string[], options?: { download: boolean }): Promise<OrderInvoice> {
   const uniqueTxnIds = Array.from(new Set(txnIds.map((txnId) => txnId.trim()).filter(Boolean)));
   const foundPayments = await Promise.all(uniqueTxnIds.map((txnId) => findPaidPayment(txnId)));
   if (foundPayments.some(payment => !payment)) throw new Error("A requested invoice payment is not verified paid.");
@@ -240,34 +244,52 @@ export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<Order
   }
 
   const [pricing, user] = await Promise.all([getPricingConfig(), findUser(payment)]);
-  if(payment.gateway === "superprofile" && !payment.invoice_issued_at)throw new Error("Invoice awaits verified payment evidence");
-  const invoiceNow = payment.gateway === "superprofile" ? new Date(payment.invoice_issued_at!) : new Date();
-  const paidAt = payment.gateway === "superprofile" ? (payment.paid_at || "") : firstDefined(payment.paid_at, payment.fulfilled_at, payment.created_at, invoiceNow.toISOString());
+  if (options?.download && uniquePayments.length === 1) {
+    return downloadInvoiceForPayment(payment, pricing, user);
+  }
+  return invoiceForPayments(uniquePayments, pricing, user);
+}
+
+function requireIssueEvidence(payment: PaymentRow) {
+  if (payment.gateway === "superprofile" && !payment.invoice_issued_at) {
+    throw new Error("Invoice awaits verified payment evidence");
+  }
+}
+
+function invoiceForPayments(uniquePayments: PaymentRow[], pricing: PricingConfig, user: UserRow | null): OrderInvoice {
+  const payment = uniquePayments[0];
+  requireIssueEvidence(payment);
+  // Legacy providers sometimes saved only the confirmation time. Never use the download clock.
+  const paidAt = payment.gateway === "superprofile" ? payment.paid_at || ""
+    : firstDefined(payment.paid_at, payment.payment_verified_at, payment.fulfilled_at);
+  const invoiceTime = new Date(firstDefined(paidAt, payment.invoice_issued_at));
+  if (!Number.isFinite(invoiceTime.getTime())) throw new Error("No recorded payment or issue date for invoice.");
+  const taxLabel = (payment.currency || "INR") === "INR" ? "IGST" : "GST";
   const paymentTxnId = firstDefined(payment.payu_txn_id, payment.id);
   const paymentId = firstDefined(payment.gateway_transaction_id, payment.payu_payment_id);
-    const items = uniquePayments.flatMap((paidPayment) => buildPaymentItems(paidPayment, pricing));
-    const subtotal = roundMoney(items.reduce((sum, item) => sum + item.amount, 0));
-    const total = roundMoney(uniquePayments.reduce((sum, paidPayment) => sum + getPaymentTotalInr(paidPayment), 0));
-    const taxLines: OrderInvoice["taxLines"] = [];
-    const displayLines: OrderInvoice["items"] = [];
-    for (const paidPayment of uniquePayments) {
-      displayLines.push(...buildPaymentItems(paidPayment, pricing));
-      const tax = roundMoney(getPaymentTotalInr(paidPayment) - getPaymentInvoiceLineInr(paidPayment));
-      if (tax > 0) {
-        const rate = Number(paidPayment.gst_rate || 18);
-        taxLines.push({ label: "GST", ratePercent: rate, amount: tax });
-        displayLines.push({ name: `GST (${rate}%)`, kind: "tax", quantity: 1, amount: tax,
-          txnId: firstDefined(paidPayment.payu_txn_id, paidPayment.id),
-          paymentId: firstDefined(paidPayment.gateway_transaction_id, paidPayment.payu_payment_id) });
-      }
+  const items = uniquePayments.flatMap((paidPayment) => buildPaymentItems(paidPayment, pricing));
+  const subtotal = roundMoney(items.reduce((sum, item) => sum + item.amount, 0));
+  const total = roundMoney(uniquePayments.reduce((sum, paidPayment) => sum + getPaymentTotalInr(paidPayment), 0));
+  const taxLines: OrderInvoice["taxLines"] = [];
+  const displayLines: OrderInvoice["items"] = [];
+  for (const paidPayment of uniquePayments) {
+    displayLines.push(...buildPaymentItems(paidPayment, pricing));
+    const tax = roundMoney(getPaymentTotalInr(paidPayment) - getPaymentInvoiceLineInr(paidPayment));
+    if (tax > 0) {
+      const rate = Number(paidPayment.gst_rate || 18);
+      taxLines.push({ label: taxLabel, ratePercent: rate, amount: tax });
+      displayLines.push({ name: `${taxLabel} (${rate}%)`, kind: "tax", quantity: 1, amount: tax,
+        txnId: firstDefined(paidPayment.payu_txn_id, paidPayment.id),
+        paymentId: firstDefined(paidPayment.gateway_transaction_id, paidPayment.payu_payment_id) });
     }
-    if (Math.round(displayLines.reduce((sum, item) => sum + item.amount, 0) * 100) !== Math.round(total * 100)) {
-      throw new Error("Invoice lines do not match verified payments.");
-    }
+  }
+  if (Math.round(displayLines.reduce((sum, item) => sum + item.amount, 0) * 100) !== Math.round(total * 100)) {
+    throw new Error("Invoice lines do not match verified payments.");
+  }
 
   return {
-    invoiceNumber: buildInvoiceNumber(invoiceNow, paymentTxnId, paymentId),
-    invoiceDate: invoiceNow.toISOString(),
+    invoiceNumber: buildInvoiceNumber(invoiceTime, paymentTxnId, paymentId),
+    invoiceDate: invoiceTime.toISOString(),
     customer: {
       userId: user?.id || payment.user_id || "-",
       email: user?.email || payment.customer_email || "-",
@@ -279,22 +301,72 @@ export async function buildCombinedOrderInvoice(txnIds: string[]): Promise<Order
       txnId: paymentTxnId,
       paymentId,
       paidAt,
-      },
-      items,
-      displayLines,
-      subtotal,
-      taxLines,
-      total,
+    },
+    items,
+    displayLines,
+    subtotal,
+    taxLines,
+    total,
     currency: payment.currency || "INR",
     deliveryStatus: "Completed digitally in-app",
   };
 }
 
 export async function buildOrderInvoice(txnId: string): Promise<OrderInvoice> {
-  return buildCombinedOrderInvoice([txnId]);
+  return buildCombinedOrderInvoice([txnId], { download: true });
 }
 
-export function generateOrderInvoicePdf(invoice: OrderInvoice, options?: { stableMetadata?: boolean }): Buffer {
+// Apply presentation corrections to historical receipts without rewriting the stored snapshot.
+function invoiceForDisplay(invoice: OrderInvoice): OrderInvoice {
+  if (invoice.currency !== "INR") return invoice;
+  return {
+    ...invoice,
+    invoiceDate: invoice.payment.paidAt || invoice.invoiceDate,
+    taxLines: invoice.taxLines.map(line => ({ ...line, label: line.label.replace(/^GST\b/i, "IGST") })),
+    displayLines: invoice.displayLines?.map(line => line.kind === "tax"
+      ? { ...line, name: line.name.replace(/^GST\b/i, "IGST") } : line),
+  };
+}
+
+function matchesSavedLines(invoice: OrderInvoice): boolean {
+  const minor = (amount: number) => Math.round(amount * 100);
+  const orderLines = invoice.displayLines || invoice.items;
+  const subtotal = invoice.items.reduce((sum, line) => sum + minor(line.amount), 0);
+  const tax = invoice.taxLines.reduce((sum, line) => sum + minor(line.amount), 0);
+  return invoice.items.length > 0 && subtotal === minor(invoice.subtotal) && subtotal + tax === minor(invoice.total)
+    && (!invoice.displayLines || orderLines.reduce((sum, line) => sum + minor(line.amount), 0) === minor(invoice.total))
+    && [...invoice.items, ...orderLines].every(line =>
+      (!line.txnId || line.txnId === invoice.payment.txnId) &&
+      (!line.paymentId || line.paymentId === invoice.payment.paymentId));
+}
+
+export async function downloadInvoiceForPayment(payment: PaymentRow, pricing: PricingConfig, user: UserRow | null): Promise<OrderInvoice> {
+  if (!PAID_STATUSES.has(String(payment.payment_status).toLowerCase())) throw new Error("Payment is not paid.");
+  requireIssueEvidence(payment);
+  if ((payment.currency || "INR") === "INR" && payment.user_id) {
+    const { data, error } = await getSupabaseAdmin().from("purchase_access_emails")
+      .select("order_ids,user_id,amount_minor,invoice_snapshot")
+      .eq("source", "IN").eq("order_id", payment.id).maybeSingle();
+    if (error) throw new Error("Unable to verify saved invoice.");
+    const saved = data?.invoice_snapshot as OrderInvoice | undefined;
+    // A combined email may include other orders. A single-order download must never include them.
+    if (saved && (!data?.order_ids?.length || data.order_ids.length === 1)) {
+      if (data?.user_id !== payment.user_id || (data.order_ids?.length && data.order_ids[0] !== payment.id) ||
+          saved.customer.userId !== payment.user_id || saved.currency !== "INR" ||
+          ![payment.id, payment.payu_txn_id].includes(saved.payment.txnId) ||
+          saved.payment.paymentId !== firstDefined(payment.gateway_transaction_id, payment.payu_payment_id) ||
+          Number(data.amount_minor) !== Number(payment.amount) || Math.round(saved.total * 100) !== Number(payment.amount) ||
+          !matchesSavedLines(saved) || !/^AR-INV-[a-zA-Z0-9-]+$/.test(saved.invoiceNumber)) {
+        throw new Error("Saved invoice does not match this payment.");
+      }
+      return invoiceForDisplay({ ...saved, payment: { ...saved.payment, paidAt: payment.paid_at || saved.payment.paidAt } });
+    }
+  }
+  return invoiceForPayments([payment], pricing, user);
+}
+
+export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stableMetadata?: boolean }): Buffer {
+  const invoice = invoiceForDisplay(source);
   const doc = new jsPDF();
   if (options?.stableMetadata) {
     // A prepared receipt must retry the same attachment, not a new random PDF ID
@@ -327,10 +399,11 @@ export function generateOrderInvoicePdf(invoice: OrderInvoice, options?: { stabl
     return 5;
   };
 
-    const paidAt = invoice.payment.gateway === "Cosmofeed (SuperProfile)" && !invoice.payment.paidAt ? "Not supplied by payment provider" : formatDate(invoice.payment.paidAt || invoice.invoiceDate);
-    const invoiceDate = formatDate(invoice.invoiceDate);
-    const totalLabel = `${invoice.currency} ${invoice.total.toFixed(2)}`;
-    const hasTaxLines = invoice.taxLines.length > 0;
+  const india = invoice.currency === "INR";
+  const paidAt = invoice.payment.paidAt ? formatDate(invoice.payment.paidAt, india) : "Not supplied by payment provider";
+  const invoiceDate = formatDate(invoice.invoiceDate, india);
+  const totalLabel = `${invoice.currency} ${invoice.total.toFixed(2)}`;
+  const hasTaxLines = invoice.taxLines.length > 0;
 
   doc.setFillColor(26, 32, 50);
   doc.rect(0, 0, pageWidth, 34, "F");
@@ -340,8 +413,14 @@ export function generateOrderInvoicePdf(invoice: OrderInvoice, options?: { stabl
   doc.text("AstroRekha Invoice", margin, 16);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text(`Invoice No: ${invoice.invoiceNumber}`, rightX - 62, 14);
-  doc.text(`Invoice Date: ${invoiceDate}`, rightX - 62, 24);
+  if (india) {
+    doc.text(`GSTIN: ${INDIA_GSTIN}`, rightX, 10, { align: "right" });
+    doc.text(`Invoice No: ${invoice.invoiceNumber}`, rightX, 18, { align: "right" });
+    doc.text(`Invoice Date: ${invoiceDate}`, rightX, 26, { align: "right" });
+  } else {
+    doc.text(`Invoice No: ${invoice.invoiceNumber}`, rightX - 62, 14);
+    doc.text(`Invoice Date: ${invoiceDate}`, rightX - 62, 24);
+  }
 
   y = 54;
   doc.setFont("helvetica", "bold");

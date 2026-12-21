@@ -100,11 +100,11 @@ test('combined receipt lists bundle base, GST, unequal saved add-ons and a singl
  const {buildCombinedOrderInvoice,generateOrderInvoicePdf}=require('../src/lib/order-invoice');
  const combined=await buildCombinedOrderInvoice(['bundle','addon','addon']);
  assert.deepEqual(combined.displayLines.map(i=>i.amount),[839,151.02,588.82,500.88]);
- assert.equal(combined.displayLines[1].name,'GST (18%)');assert.equal(combined.total,2079.72);assert.equal(combined.subtotal,1928.70);
+ assert.equal(combined.displayLines[1].name,'IGST (18%)');assert.equal(combined.total,2079.72);assert.equal(combined.subtotal,1928.70);
  const html=renderPurchaseAccessEmail({...row,order_id:'bundle',amount_minor:207972},'DEMO1234',combined);
- assert.equal((html.match(/GST \(18%\)/g)||[]).length,1);assert.equal((html.match(/Soulmate Sketch/g)||[]).length,1);
- assert.ok(html.indexOf('GST (18%)')<html.indexOf('Soulmate Sketch'));assert.ok(html.includes('2,079.72'));
- const pdf=generateOrderInvoicePdf(combined).toString('latin1');assert.ok(pdf.includes('GST'));assert.ok(pdf.includes('839.00'));assert.ok(pdf.includes('2079.72'));
+ assert.equal((html.match(/IGST \(18%\)/g)||[]).length,1);assert.equal((html.match(/Soulmate Sketch/g)||[]).length,1);
+ assert.ok(html.indexOf('IGST (18%)')<html.indexOf('Soulmate Sketch'));assert.ok(html.includes('2,079.72'));
+ const pdf=generateOrderInvoicePdf(combined).toString('latin1');assert.ok(pdf.includes('IGST'));assert.ok(pdf.includes('839.00'));assert.ok(pdf.includes('2079.72'));
  await assert.rejects(()=>buildCombinedOrderInvoice(['bundle','missing']),/not verified paid/);
  payments[1].receipt_items[1].amount_minor=1;await assert.rejects(()=>buildCombinedOrderInvoice(['bundle','addon']),/item prices/);
 });

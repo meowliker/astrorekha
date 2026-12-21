@@ -3,7 +3,7 @@
 import { loadAdminInvoice } from "@/lib/admin-invoice-client";
 import type { ReportEvidence } from "@/lib/invoice-report-evidence";
 import type { CreditEvidence } from "@/lib/invoice-credit-evidence";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, FileJson, Loader2, Printer } from "lucide-react";
 
@@ -102,14 +102,15 @@ function AdminInvoiceViewContent() {
   const backRoute = isFromOrders ? "/admin/orders" : "/admin/invoices";
   const pageTitle = "Digital Delivery Invoice";
   const pageSubtitle = isFromOrders
-    ? "Order proof with invoice details and downloadable PDF"
+    ? "Order proof and customer invoice"
     : "";
   const [invoice, setInvoice] = useState<InvoicePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
-  const fetchInvoice = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
     const token = localStorage.getItem("admin_session_token");
     const expiry = localStorage.getItem("admin_session_expiry");
 
@@ -123,37 +124,35 @@ function AdminInvoiceViewContent() {
     setLoading(true);
     setError("");
 
-    try {
-      setInvoice(await loadAdminInvoice<InvoicePayload>(token, userId, txnId));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate invoice");
-      setInvoice(null);
-    } finally {
-      setLoading(false);
-    }
+    setInvoice(null);
+    loadAdminInvoice<InvoicePayload>(token, userId, txnId)
+      .then(result => { if (active) setInvoice(result); })
+      .catch(err => { if (active) setError(err instanceof Error ? err.message : "Failed to generate invoice"); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [router, txnId, userId]);
 
-  useEffect(() => {
-    fetchInvoice();
-  }, [fetchInvoice]);
-
   const downloadPdf = async () => {
-    if (!invoice) return;
+    if (!invoice || downloading) return;
+    setError("");
     setDownloading(true);
     try {
       const token = localStorage.getItem("admin_session_token") || "";
-      const params = new URLSearchParams({ token, format: "pdf" });
+      const params = new URLSearchParams({ format: "pdf", txnId: txnId || invoice.orderMetadata.primaryTxnId });
       if (userId) params.set("userId", userId);
-      if (txnId) params.set("txnId", txnId);
-      const response = await fetch(`/api/admin/invoice?${params.toString()}`);
-      if (!response.ok) throw new Error("PDF download failed");
+      const response = await fetch(`/api/admin/invoice?${params}`, {
+        cache: "no-store", headers: { "x-admin-session": token },
+      });
+      if (!response.ok || response.headers.get("content-type") !== "application/pdf") {
+        throw new Error("Invoice download failed. Please reload the order and try again.");
+      }
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${invoice.invoiceNumber}.pdf`;
+      link.download = response.headers.get("content-disposition")?.match(/filename="([^"]+\.pdf)"/)?.[1] || `${invoice.invoiceNumber}.pdf`;
       link.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF download failed");
     } finally {
@@ -192,11 +191,11 @@ function AdminInvoiceViewContent() {
           <div className="flex items-center gap-2">
             <button
               onClick={downloadPdf}
-              disabled={!invoice || downloading}
+              disabled={!invoice || loading || downloading}
               className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              PDF
+              Invoice
             </button>
             <button
               onClick={downloadJson}
@@ -308,7 +307,7 @@ function AdminInvoiceViewContent() {
                   {(invoice.taxLines || []).length > 0 ? (
                     <div className="mb-3 space-y-1 text-sm text-[#D1D5DB]">
                       <div className="flex justify-between gap-3">
-                        <span>Bundle Price</span>
+                        <span>Subtotal</span>
                         <span>{formatCurrency(invoice.subtotal, invoice.currency)}</span>
                       </div>
                       {(invoice.taxLines || []).map((taxLine) => (

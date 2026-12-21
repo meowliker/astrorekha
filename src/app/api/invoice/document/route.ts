@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     }
 
     const txnIds = verifyInvoiceAccessToken(token);
-    const invoice = await buildCombinedOrderInvoice(txnIds);
+    const invoice = await buildCombinedOrderInvoice(txnIds, { download: true });
     const pdf = generateOrderInvoicePdf(invoice);
 
     return new NextResponse(Uint8Array.from(pdf).buffer as ArrayBuffer, {
