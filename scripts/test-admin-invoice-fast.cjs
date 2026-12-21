@@ -48,7 +48,7 @@ test('order and invoice use IST payment date, saved number and IGST without deli
   try {
     Object.assign(payment,{
       id:'src_paid123456',gateway:'shiprocket',payu_payment_id:null,payu_txn_id:null,
-      gateway_transaction_id:'gateway-payment',type:'bundle',bundle_id:'palm-birth-sketch',
+      gateway_transaction_id:'gateway-payment',customer_phone:'910000000000',type:'bundle',bundle_id:'palm-birth-sketch',
       paid_at:'2026-12-20T18:35:42Z',fulfilled_at:'2026-12-22T02:00:00Z',
       amount:188682,total_amount:188682,base_amount:159900,gst_amount:28782,gst_rate:18,tax_mode:'exclusive_gst'
     });
@@ -68,7 +68,13 @@ test('order and invoice use IST payment date, saved number and IGST without deli
     const bytes=Buffer.from(await res.arrayBuffer());
     const pdf=bytes.toString('latin1');
     for(const text of ['%PDF-','GSTIN: 22DCMPP5674L1ZY','IGST','Invoice Date: 21 Dec 2026','12:05:42 am IST','INR 1599.00','INR 287.82','INR 1886.82','gateway-payment'])assert.ok(pdf.includes(text),text);
-    assert.doesNotMatch(pdf,/Account Created|Delivery & Access|Last Updated|\(GST /);
+    assert.doesNotMatch(pdf,/Account Created|Delivery & Access|Last Updated|\(GST |Payment Gateway|Fastrr|Airpay|VedicRekha/);
+    assert.equal(invoice.payment.gateway,'Fastrr (Airpay)');
+    for (const label of ['BILLED TO','ISSUED BY','Visionary Era','team.astrorekha@gmail.com','+91 0000000000','Payment Status: paid','Subtotal: INR 1599.00','Total: INR 1886.82']) {
+      assert.ok(pdf.includes(label),label);
+    }
+    assert.equal(pdf.match(/IGST/g)?.length,1);
+    assert.ok(pdf.indexOf('Subtotal:') < pdf.indexOf('IGST') && pdf.indexOf('IGST') < pdf.indexOf('Total:'));
     assert.deepEqual(bytes,Buffer.from(await (await GET(request('pdf'))).arrayBuffer()));
     assert.equal(saved.taxLines[0].label,'GST');
     assert.equal(saved.invoiceDate,'2026-12-22T02:05:00Z');

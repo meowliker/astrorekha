@@ -8,7 +8,7 @@ const admin=require('../src/lib/supabase-admin');
 const {shouldIncludeAccessCode}=require('../src/lib/purchase-access/email-policy');
 const {renderPurchaseAccessEmail,sendPurchaseAccessEmails}=require('../src/lib/purchase-access/email');
 const row={id:'receipt',source:'IN',order_id:'test-report',user_id:'buyer',email:'buyer@example.invalid',amount_minor:58200,currency:'INR',code_nonce:'fixture',code_hash:null};
-const invoice={invoiceNumber:'TEST-RECEIPT',invoiceDate:'2026-12-02T00:00:00Z',customer:{userId:row.user_id,email:row.email},payment:{type:'report',paidAt:'2026-12-02T00:00:00Z',txnId:row.order_id},items:[{name:'Soulmate Sketch',quantity:1,amount:582}],total:582,subtotal:582,currency:'INR',taxLines:[]};
+const invoice={invoiceNumber:'TEST-RECEIPT',invoiceDate:'2026-12-02T00:00:00Z',customer:{userId:row.user_id,email:row.email},payment:{type:'report',gateway:'Fastrr (Airpay)',status:'paid',paidAt:'2026-12-02T00:00:00Z',txnId:row.order_id},items:[{name:'Soulmate Sketch',quantity:1,amount:582}],total:582,subtotal:582,currency:'INR',taxLines:[]};
 
 test('report and feature aliases represent one purchase at full captured price',()=>{
  for(const type of ['report','upsell']){
@@ -89,7 +89,16 @@ test('invoice-only worker creates no code, saves no hash and sends only the curr
  invoice.payment.type='report';
  assert.equal(sent.length,3);
  for(const update of updates.filter(x=>'code_hash' in x)){assert.equal(update.code_hash,null);assert.equal(update.include_access_code,false);assert.equal(update.invoice_snapshot.total,582)}
- for(const mail of sent){assert.equal(mail.headers.idempotencyKey,row.id);assert.equal(mail.attachment.length,1);assert.ok(!mail.htmlContent.includes('one-time sign-in'))}
+ for (const mail of sent) {
+   assert.equal(mail.headers.idempotencyKey,row.id);
+   assert.equal(mail.attachment.length,1);
+   assert.ok(!mail.htmlContent.includes('one-time sign-in'));
+   const attachment=Buffer.from(mail.attachment[0].content,'base64').toString('latin1');
+   for (const label of ['%PDF-', 'ISSUED BY', 'BILLED TO', 'Visionary Era', 'GSTIN: 22DCMPP5674L1ZY', 'Total: INR 582.00']) {
+     assert.ok(attachment.includes(label),label);
+   }
+   assert.doesNotMatch(attachment,/Payment Gateway|Fastrr|Airpay|IGST|\+91 /);
+ }
 });
 
 test('combined receipt lists bundle base, GST, unequal saved add-ons and a single reconciled total',async t=>{
@@ -105,6 +114,10 @@ test('combined receipt lists bundle base, GST, unequal saved add-ons and a singl
  assert.equal((html.match(/IGST \(18%\)/g)||[]).length,1);assert.equal((html.match(/Soulmate Sketch/g)||[]).length,1);
  assert.ok(html.indexOf('IGST (18%)')<html.indexOf('Soulmate Sketch'));assert.ok(html.includes('2,079.72'));
  const pdf=generateOrderInvoicePdf(combined).toString('latin1');assert.ok(pdf.includes('IGST'));assert.ok(pdf.includes('839.00'));assert.ok(pdf.includes('2079.72'));
+ assert.ok(pdf.includes('Subtotal: INR 1928.70'));
+ assert.equal(pdf.match(/IGST/g)?.length,1);
+ assert.equal(pdf.match(/INR 151.02/g)?.length,1);
+ assert.doesNotMatch(pdf,/Payment Gateway|Fastrr|Airpay/);
  await assert.rejects(()=>buildCombinedOrderInvoice(['bundle','missing']),/not verified paid/);
  payments[1].receipt_items[1].amount_minor=1;await assert.rejects(()=>buildCombinedOrderInvoice(['bundle','addon']),/item prices/);
 });

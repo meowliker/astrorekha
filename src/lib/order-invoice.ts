@@ -1,4 +1,5 @@
 import { paymentItemNames, splitPaymentAmount } from './payment-item-names';
+import { normalizeIndianWhatsappNumber } from "./whatsapp";
 import { jsPDF } from "jspdf";
 import { createHash } from "node:crypto";
 import { getSupabaseAdmin } from "./supabase-admin";
@@ -7,7 +8,12 @@ import { sendEmailWithAttachments } from "./brevo";
 
 const PAID_STATUSES = new Set(["paid", "success", "captured"]);
 
-const INDIA_GSTIN = "22DCMPP5674L1ZY";
+const INDIA_SUPPLIER = {
+  brand: "AstroRekha",
+  business: "Visionary Era",
+  email: "team.astrorekha@gmail.com",
+  gstin: "22DCMPP5674L1ZY",
+};
 
 export type PaymentRow = {
   payment_verified_at?: string | null;
@@ -20,6 +26,7 @@ export type PaymentRow = {
   feature: string | null;
   coins: number | null;
   customer_email: string | null;
+  customer_phone?: string | null;
   amount: number | null;
   currency: string | null;
   payment_status: string | null;
@@ -49,6 +56,7 @@ export type OrderInvoice = {
   customer: {
     userId: string;
     email: string;
+    whatsappNumber?: string | null;
   };
   payment: {
     status: string;
@@ -293,6 +301,7 @@ function invoiceForPayments(uniquePayments: PaymentRow[], pricing: PricingConfig
     customer: {
       userId: user?.id || payment.user_id || "-",
       email: user?.email || payment.customer_email || "-",
+      whatsappNumber: payment.customer_phone || null,
     },
     payment: {
       status: payment.payment_status || "paid",
@@ -359,7 +368,11 @@ export async function downloadInvoiceForPayment(payment: PaymentRow, pricing: Pr
           !matchesSavedLines(saved) || !/^AR-INV-[a-zA-Z0-9-]+$/.test(saved.invoiceNumber)) {
         throw new Error("Saved invoice does not match this payment.");
       }
-      return invoiceForDisplay({ ...saved, payment: { ...saved.payment, paidAt: payment.paid_at || saved.payment.paidAt } });
+      return invoiceForDisplay({
+        ...saved,
+        customer: { ...saved.customer, whatsappNumber: saved.customer.whatsappNumber ?? payment.customer_phone },
+        payment: { ...saved.payment, paidAt: payment.paid_at || saved.payment.paidAt },
+      });
     }
   }
   return invoiceForPayments([payment], pricing, user);
@@ -414,7 +427,7 @@ export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stable
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   if (india) {
-    doc.text(`GSTIN: ${INDIA_GSTIN}`, rightX, 10, { align: "right" });
+    doc.text(`GSTIN: ${INDIA_SUPPLIER.gstin}`, rightX, 10, { align: "right" });
     doc.text(`Invoice No: ${invoice.invoiceNumber}`, rightX, 18, { align: "right" });
     doc.text(`Invoice Date: ${invoiceDate}`, rightX, 26, { align: "right" });
   } else {
@@ -422,18 +435,52 @@ export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stable
     doc.text(`Invoice Date: ${invoiceDate}`, rightX - 62, 24);
   }
 
-  y = 54;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(20, 20, 20);
-  doc.text("Billed To", margin, y);
-  y += 8;
-  y += text(`Email: ${invoice.customer.email}`, margin, y, { maxWidth: contentWidth }) + 1;
-  y += text(`User ID: ${invoice.customer.userId}`, margin, y, { maxWidth: contentWidth }) + 5;
+  if (india) {
+    const columnGap = 14;
+    const columnWidth = (contentWidth - columnGap) / 2;
+    const sellerX = margin + columnWidth + columnGap;
+    const detailsY = 49;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(105, 92, 125);
+    doc.text("BILLED TO", margin, detailsY);
+    doc.text("ISSUED BY", sellerX, detailsY);
+
+    doc.setFontSize(12);
+    doc.setTextColor(20, 20, 20);
+    const buyerEmail = doc.splitTextToSize(invoice.customer.email, columnWidth);
+    doc.text(buyerEmail, margin, detailsY + 12);
+    doc.text(INDIA_SUPPLIER.brand, sellerX, detailsY + 12);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(95, 95, 105);
+    let buyerY = detailsY + 22 + (buyerEmail.length - 1) * 5;
+    const phone = normalizeIndianWhatsappNumber(invoice.customer.whatsappNumber);
+    if (phone) {
+      doc.text(`+91 ${phone.slice(3)}`, margin, buyerY);
+      buyerY += 6;
+    }
+    const userIdLines = doc.splitTextToSize(`User ID: ${invoice.customer.userId}`, columnWidth);
+    doc.text(userIdLines, margin, buyerY);
+    doc.text(INDIA_SUPPLIER.email, sellerX, detailsY + 22);
+    doc.text(INDIA_SUPPLIER.business, sellerX, detailsY + 28);
+    y = Math.max(detailsY + 43, buyerY + userIdLines.length * 4 + 6);
+  } else {
+    y = 54;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(20, 20, 20);
+    doc.text("Billed To", margin, y);
+    y += 8;
+    y += text(`Email: ${invoice.customer.email}`, margin, y, { maxWidth: contentWidth }) + 1;
+    y += text(`User ID: ${invoice.customer.userId}`, margin, y, { maxWidth: contentWidth }) + 5;
+  }
 
   line(y);
   y += 10;
-  y += text(`Payment Gateway: ${invoice.payment.gateway}`, margin, y) + 1;
+  if (!india) y += text(`Payment Gateway: ${invoice.payment.gateway}`, margin, y) + 1;
   y += text(`Payment Status: ${invoice.payment.status}`, margin, y) + 1;
   y += text(`Paid At: ${paidAt}`, margin, y) + 5;
 
@@ -454,12 +501,14 @@ export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stable
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
   let productNumber = 0;
-  (invoice.displayLines || invoice.items).forEach((item) => {
+  // India lists purchased items here and shows the captured tax once below the subtotal.
+  const rows = india ? invoice.items : invoice.displayLines || invoice.items;
+  rows.forEach((item) => {
     const isTax = item.kind === "tax";
     const itemIndent = isTax ? 8 : 0;
     const itemLines = doc.splitTextToSize(item.name, 52 - itemIndent);
     const txnLines = doc.splitTextToSize(item.txnId || "-", 40);
-    const paymentLines = doc.splitTextToSize(item.paymentId || "-", 37);
+    const paymentLines = doc.splitTextToSize(item.paymentId || "-", india ? 28 : 37);
     const rowHeight = Math.max(itemLines.length, txnLines.length, paymentLines.length, 1) * 4 + 4;
 
     if (!isTax) {
@@ -473,31 +522,32 @@ export function generateOrderInvoicePdf(source: OrderInvoice, options?: { stable
     y += rowHeight;
   });
 
-    line(y);
-    y += 10;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    if (hasTaxLines && !invoice.displayLines) {
-      doc.text(`Subtotal: ${invoice.currency} ${invoice.subtotal.toFixed(2)}`, rightX, y, { align: "right" });
+  line(y);
+  y += 10;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  if (hasTaxLines && (india || !invoice.displayLines)) {
+    doc.text(`Subtotal: ${invoice.currency} ${invoice.subtotal.toFixed(2)}`, rightX, y, { align: "right" });
+    y += 6;
+    invoice.taxLines.forEach((taxLine) => {
+      doc.text(
+        `${taxLine.label} (${taxLine.ratePercent}%): ${invoice.currency} ${taxLine.amount.toFixed(2)}`,
+        rightX,
+        y,
+        { align: "right" }
+      );
       y += 6;
-      invoice.taxLines.forEach((taxLine) => {
-        doc.text(
-          `${taxLine.label} (${taxLine.ratePercent}%): ${invoice.currency} ${taxLine.amount.toFixed(2)}`,
-          rightX,
-          y,
-          { align: "right" }
-        );
-        y += 6;
-      });
-    }
-    doc.setFontSize(12);
-    doc.text(`Total: ${totalLabel}`, rightX, y, { align: "right" });
-    y += 14;
+    });
+  }
+  doc.setFontSize(12);
+  doc.text(`Total: ${totalLabel}`, rightX, y, { align: "right" });
+  y += 14;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   y += text(
-    "Your purchase has been delivered digitally to your AstroRekha account ",
+    india ? "View your purchased access and report status in your AstroRekha account."
+      : "Your purchase has been delivered digitally to your AstroRekha account ",
     margin,
     y,
     { maxWidth: contentWidth }
