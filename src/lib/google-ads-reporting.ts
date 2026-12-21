@@ -411,10 +411,10 @@ function markGoogleGaps(report:GoogleAccountReport,missing:string[]) {
   return report;
 }
 
-export async function readGoogleProfitContext(accountId:string,funnel:AcquisitionFunnel,start:string,end:string,manual=false,picks?:string[]) {
+export async function readGoogleProfitContext(accountId:string,funnel:AcquisitionFunnel,start:string,end:string,manual=false,picks?:string[],onlySaved=false) {
   if (!(GOOGLE_ADS_CUSTOMERS as readonly string[]).includes(accountId)) throw new Error('Choose a configured Google account.');
   validateGoogleRange(start,end);
-  const {raw,campaigns,missing}=await profitSnapshot(getSupabaseAdmin({fresh:true}),accountId,start,end,manual,picks);
+  const {raw,campaigns,missing}=await profitSnapshot(getSupabaseAdmin({fresh:true}),accountId,start,end,manual,picks,onlySaved);
   const account=aggregateGoogleWorkspaceDays(raw,funnel,start,end);
   if(missing.length){
     account.error='Some Google spend is awaiting historical recovery.';

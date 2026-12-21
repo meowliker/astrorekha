@@ -1,3 +1,4 @@
+import { profitWindowEnd } from './profit-completion';
 import { recentProfitWindow } from './profit-window';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -111,11 +112,17 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
   const picks = params.get('refreshDates')?.split(',');
   const manual = params.get('refresh') === '1';
   const revision = funnel.startsWith('us-') ? 4 : 5;
-  const load = async () => {
-    const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end,manual,picks);
+  const load = async (savedRate?: number) => {
+    const {account,campaigns,fetchedAt} = await readGoogleProfitContext(id,funnel,start,end,manual,picks,savedRate !== undefined);
+    if (savedRate !== undefined && (account.id !== id || account.currency !== 'INR' ||
+        !['Asia/Calcutta','Asia/Kolkata'].includes(account.timezone) ||
+        !(Date.parse(fetchedAt) >= profitWindowEnd(end,'calendar_ist')) ||
+        account.rows.some(row => row.status !== 'reported' || row.costMicros === null))) {
+      throw new Error('Incomplete saved Google day.');
+    }
     const today = googleAccountDate(Date.now(),account.timezone);
     if (start>today) return Response.json({error:'The selected dates have not started in this account timezone.'},{status:400});
-    let rate = Number(suppliedRate);
+    let rate = savedRate ?? Number(suppliedRate);
     if (!rate && !recentProfitWindow(start,end,today,picks)) {
       const saved = await db.from('profit_sheet_calendar').select('exchange_rate').lte('date',end)
         .gt('exchange_rate',0).order('date',{ascending:false}).limit(1).maybeSingle();
@@ -178,6 +185,24 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
       rows:unmatched.filter(day=>day.orders||day.refunds),unknownRefundTime:unmatchedRefundTime,
     }});
   };
+  // A range cached before midnight may contain only part of its last day.
+  // Rebuild the entire account snapshot together (spend, receipts, refunds and
+  // attribution) from the closed-day store before the fee overlay runs.
+  const reconcileClosed = async (saved: Record<string,unknown>) => {
+    const boundary = profitWindowEnd(end,'calendar_ist');
+    const rate = Number(saved.exchangeRate);
+    if (saved.funnel !== funnel || saved.dayMode !== 'google_account' ||
+        (saved.account as {id?:string})?.id !== id || !(rate > 0 && Number.isFinite(rate)) ||
+        Date.now() < boundary || !(Date.parse(String(saved.sourceFetchedAt)) < boundary)) return saved;
+    try {
+      const restored = await (await load(rate)).json();
+      if (restored.attributionComplete && restored.rows?.length === (saved.rows as unknown[]).length &&
+          restored.rows.at(-1)?.date === end) return restored;
+    } catch {
+      console.warn('[google-profit] Unable to verify closed India report from saved days');
+    }
+    return saved;
+  };
   try { const response = await cachedProfitReport(db,googleProfitCacheKey(funnel,id,start,end,suppliedRate,picks),load,after,async(fresh,previous) => {
     const merge = (next: Record<string,unknown>, before: Record<string,unknown> | null): Record<string,unknown> & {additionalReports:Record<string,unknown>[]} => {
       const main = retainVerifiedGoogleProfit(next, before);
@@ -199,7 +224,7 @@ export async function googleProfitResponse(request: Request, funnel: Acquisition
       }
     }
     return merged;
-  },manual);
+  },manual, funnel === 'astrorekha' || funnel === 'soulmate' ? reconcileClosed : undefined);
     if (!response.ok || response.status === 202) return response;
     const body = await response.clone().json();
     if (!Array.isArray(body.rows)) return response;

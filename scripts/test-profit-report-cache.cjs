@@ -64,3 +64,12 @@ test('manual failure releases the lease and retains the last good snapshot',asyn
  await assert.rejects(f.run(undefined,true),/provider unavailable/);
  assert.equal(f.row.refresh_token,null);assert.equal(f.row.payload.rows[0].revenue,50);
 });
+
+test('read-time reconciliation does not overwrite the cached base or enqueue a second refresh',async()=>{
+ const f=fixture({payload:{rows:[{revenue:50}]},fetched_at:'2020-01-01'});
+ const read=()=>cachedProfitReport(f.db,'key',async()=>Response.json({rows:[]}),fn=>f.tasks.push(fn),undefined,false,
+  async saved=>({...saved,rows:[{revenue:saved.rows[0].revenue+10}]}));
+ assert.equal((await(await read()).json()).rows[0].revenue,60);
+ assert.equal(f.row.payload.rows[0].revenue,50);
+ assert.equal(f.tasks.length,1);
+});

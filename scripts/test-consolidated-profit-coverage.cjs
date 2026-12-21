@@ -154,3 +154,25 @@ for(const country of ['india','us']) test(country+' consolidated refresh combine
  assert.deepEqual(calls,[{start:all[2],end:all[3]}]);
  assert.deepEqual(writes,[[all[2]],[all[2]]]);
 });
+
+test('India reconciles a settled calendar observation once without replacing a newer or differently scoped cost',()=>{
+ const {recoverCalendarSpend}=require('../src/lib/consolidated-meta-recovery');
+ const part={key:'astrorekha:meta',accounts:[{id:'1',adsInr:30},{id:'2',adsInr:50}],
+   fetchedAt:'2026-12-14T13:25:48Z',salesTax:180,
+   values:{received:1000,refund:0,adsInr:80,adsUsd:1,platformFee:2,topUpCharge:0}};
+ const saved={source:'payu_live_and_verified_backups',date:'2026-12-13',synced_at:'2026-12-14T17:45:52Z',
+   ads_cost_inr:90,indian_ad_spend_inr:90,indian_ad_accounts:[{accountId:'2',spendInr:55},{accountId:'1',spendInr:35}]};
+ const run=(p,s=saved,shared=new Set())=>recoverCalendarSpend(p,s,90,shared,0);
+ const result=run(part);
+ assert.equal(result.values.adsInr,90);
+ assert.equal(result.values.platformFee,2);
+ assert.equal(result.values.received,1000);
+ assert.deepEqual(result.accounts.map(a=>a.adsInr),[35,55]);
+ assert.equal(result.fetchedAt,saved.synced_at);
+ assert.equal(result.retainedAt,undefined);
+ assert.equal(run(result),result);
+ for(const synced_at of [part.fetchedAt,'2026-12-14T12:00:00Z','invalid'])assert.equal(run(part,{...saved,synced_at}),part);
+ assert.equal(run(part,saved,new Set(['1'])),part);
+ assert.equal(run(part,{...saved,indian_ad_accounts:[{accountId:'2',spendInr:55},{accountId:'3',spendInr:35}]}),part);
+ assert.equal(part.values.adsInr,80);
+});

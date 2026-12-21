@@ -24,6 +24,7 @@ export const GET = withAdminAccess(async (request: NextRequest) => {
   const key = createHash('sha256').update(JSON.stringify([country==='india'?'consolidated-profit-v9':'consolidated-profit-v6',country,start,end,countryTimezone(country)])).digest('hex');
   const manual = params.get('refresh') === '1';
   const response = await cachedProfitReport(db,key,async()=>Response.json(await loadConsolidatedProfit(db,country,start,end,manual)),after,
-    (fresh,previous)=>recoverConsolidatedMeta(db, retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null)), manual);
+    (fresh,previous)=>recoverConsolidatedMeta(db, retainConsolidatedSpend(fresh as unknown as ConsolidatedReport,previous as unknown as ConsolidatedReport|null)), manual,
+    country === 'india' ? saved => recoverConsolidatedMeta(db, saved as unknown as ConsolidatedReport) : undefined);
   return withConsolidatedPlatformFees(await withConsolidatedTopUps(response));
 }, 'administrator');

@@ -20,6 +20,9 @@ export async function cachedProfitReport(
   schedule: (task: () => Promise<void>) => void,
   reconcile?: (fresh: Record<string, unknown>, previous: Record<string, unknown> | null) => Record<string, unknown> | Promise<Record<string, unknown>>,
   manual = false,
+  // Reconcile cached range responses against saved daily evidence, without
+  // taking a refresh lease, persisting overlays or contacting providers.
+  onSaved?: (report: Record<string, unknown>) => Promise<Record<string, unknown>>,
 ): Promise<Response> {
   const saved = await db.from(TABLE).select("payload,fetched_at,refresh_error,refresh_until").eq("cache_key", key).maybeSingle();
   if (saved.error) throw new Error("Profit report storage is unavailable. Please retry.");
@@ -54,8 +57,9 @@ export async function cachedProfitReport(
     }
     const stale = Date.now() - Date.parse(saved.data.fetched_at) >= MAX_AGE_MS;
     if (stale && !manual && !active) schedule(async () => { try { await refresh(); } catch { console.error("[profit snapshot] Background refresh failed"); } });
-    return Response.json({ ...saved.data.payload, fetchedAt: saved.data.fetched_at, savedReport: true, refreshing: manual || active || stale,
-      syncWarning: [saved.data.payload.syncWarning, saved.data.refresh_error].filter(Boolean).join(" ") || null });
+    const payload = onSaved ? await onSaved(saved.data.payload) : saved.data.payload;
+    return Response.json({ ...payload, fetchedAt: saved.data.fetched_at, savedReport: true, refreshing: manual || active || stale,
+      syncWarning: [payload.syncWarning, saved.data.refresh_error].filter(Boolean).join(" ") || null });
   }
   const loaded = await refresh();
   if (!loaded) return Response.json({ preparing: true, rows: [], message: "Preparing this reporting window for the first time." }, { status: 202 });

@@ -159,3 +159,37 @@ test('All sources recalculate 18% from combined revenue and apply the Google cre
  assert.equal(tax({...saved,stale:true},200).adGst,null);
  assert.deepEqual(saved,{revenue:100000,salesGst:15000,adGst:1800});
 });
+
+test('India Google replaces a partial cached range only with complete saved spend and matching account finance',async t=>{
+ const reporting=require('../src/lib/google-ads-reporting'),finance=require('../src/lib/admin-source-finance'),cache=require('../src/lib/profit-report-cache');
+ const originalUrl=process.env.NEXT_PUBLIC_SUPABASE_URL,originalKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ process.env.NEXT_PUBLIC_SUPABASE_URL='https://fixture.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='fixture';
+ t.after(()=>{
+  if(originalUrl===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=originalUrl;
+  if(originalKey===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=originalKey;
+ });
+ const region=googleProfitRegion('soulmate');
+ const saved={funnel:'soulmate',dayMode:'google_account',account:{...region,currency:'INR',rows:[]},exchangeRate:92,
+  sourceFetchedAt:'2026-11-14T10:00:00Z',rows:[{date:day.date,received:7000,revenue:7000,adsInr:5600}]};
+ let status='reported',sourceTime='2026-11-14T18:31:00Z',savedOnly,reads=0,hook;
+ t.mock.method(cache,'cachedProfitReport',async(_d,_k,_l,_s,_r,_m,onSaved)=>{
+  hook=onSaved;
+  return Response.json(onSaved?await onSaved(saved):saved);
+ });
+ t.mock.method(reporting,'readGoogleProfitContext',async(id,f,start,end,manual,picks,onlySaved)=>{
+  reads++;savedOnly=onlySaved;
+  return {account:{...region,currency:'INR',rows:[{date:day.date,costMicros:100000000,status}]},
+   campaigns:[{id:'42',accountId:id,name:'matched'}],fetchedAt:sourceTime};
+ });
+ t.mock.method(finance,'readAdSourceFinance',async(db,f,src,start,end,mode,scope)=>
+  scope.include({google_campaign_id:'42'})?[day]:[]);
+ const read=async(f='soulmate')=>(await googleProfitResponse(new Request('https://astrorekha.com/?start='+day.date+'&end='+day.date),f)).json();
+ const {rows}=await read();
+ assert.equal(savedOnly,true);assert.equal(rows.length,1);
+ assert.equal(rows[0].received,day.received);assert.equal(rows[0].adsInr,10000);
+ assert.equal(saved.rows[0].received,7000);
+ status='unavailable';assert.equal((await read()).rows[0].received,7000);
+ status='reported';sourceTime='2026-11-14T16:00:00Z';assert.equal((await read()).rows[0].received,7000);
+ saved.sourceFetchedAt='2026-11-14T18:31:00Z';await read();assert.equal(reads,3);
+ await read('us-soulmate');assert.equal(hook,undefined);assert.equal(reads,3);
+});
