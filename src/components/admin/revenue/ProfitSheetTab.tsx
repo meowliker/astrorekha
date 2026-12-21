@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpDown, ArrowUp, ArrowDown, Info, X, ChevronLeft, ChevronRight, RefreshCw, Loader2 } from "lucide-react";
 import {DraggableProfitTable,ProfitColumnRow,ProfitColumnHeader,ProfitColumnGroup} from "@/components/admin/DraggableProfitTable";
+import IndiaNormalProfitTable from "./IndiaNormalProfitTable";
 import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
 import TopUpBreakdownButton from "@/components/admin/TopUpBreakdownButton";
 import RevenueBreakdownButton from "@/components/admin/RevenueBreakdownButton";
@@ -30,6 +31,7 @@ export interface ProfitSheetRow {
   fastrrCommission?: number;
   platformFeeNote?: string;
   topUpCharge?: number | null;
+  topUpGstCredit?: number | null;
   topUps?: TopUpBreakdownEntry[];
   topUpNote?: string;
   retainedAt?: string;
@@ -227,6 +229,7 @@ export default function ProfitSheetTab({
   const currentAdSource = useAdSource();
   const astroMap = scope === "astro-map";
   const adSource = astroMap ? "meta" : currentAdSource;
+  const normalIndia = scope === "astrorekha" && adSource === "meta" && currency === "INR";
   const costsUnavailable = data.some(row => row.spendUnavailable);
   const profitUnavailable = costsUnavailable || data.some(row=>row.profitUnavailable);
   const adjustedProfitUnavailable = profitUnavailable || data.some(row => row.topUpCharge === null || row.platformFee === null);
@@ -581,9 +584,11 @@ export default function ProfitSheetTab({
   );
 
   // Filter data based on filters
-  let filteredData = selectedDates.length > 0
+  const selectedRows = selectedDates.length > 0
     ? data.filter((row) => selectedDateSet.has(row.date))
     : [...data];
+  // The India Meta table applies its own ROAS filter using net revenue.
+  let filteredData = normalIndia ? [] : selectedRows;
   const missingGstDates = astroMap ? [] : filteredData.filter((row) => row.date >= INDIAN_AD_GST_START_DATE && !row.gstBreakdown && !row.spendUnavailable).map((row) => row.date).sort();
 
   const refreshMissingGst = async () => {
@@ -786,7 +791,7 @@ export default function ProfitSheetTab({
   const hasCurrentDateSelection = astroMap || (selectedDates.length > 0
     ? selectedDates.some((date) => date >= gstChangeDate)
     : endDate >= gstChangeDate);
-  const showCombinedTotals = hasLegacyDateSelection && hasCurrentDateSelection;
+  const showCombinedTotals = !normalIndia && hasLegacyDateSelection && hasCurrentDateSelection;
   const profitColumnIds = ["date","day","grossRevenue","refundAmount","revenue","adsCostUSD","adsCostINR","gst","topUpCharge","platformFee","balance","netRevenue","profitPercent","roas","bundlePurchases","transactionCount"].filter(id => !astroMap || !["adsCostINR", "gst", "topUpCharge"].includes(id));
   const profitTableColumnWidths = [96, 72, 120, 105, 120, 105, 135, 135, 145, 145, 120, 90, 80, 125, 85];
   const getProfitTableColumnWidths = (showAccountBalance: boolean) => astroMap ? [96,72,120,105,120,105,145,...(showAccountBalance ? [150] : []),120,90,80,125,85] : showAccountBalance
@@ -1245,8 +1250,8 @@ export default function ProfitSheetTab({
               className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-primary/50"
             >
               <option value="all">All</option>
-              <option value="positive">Profitable (ROAS &gt; 1)</option>
-              <option value="negative">Loss (ROAS ≤ 1)</option>
+              <option value="positive">{normalIndia ? "ROAS > 1" : "Profitable (ROAS > 1)"}</option>
+              <option value="negative">{normalIndia ? "ROAS ≤ 1" : "Loss (ROAS ≤ 1)"}</option>
               <option value="noads">No Ads</option>
             </select>
           </div>
@@ -1390,6 +1395,8 @@ export default function ProfitSheetTab({
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
           <span className="ml-2 text-white/60">Loading profit sheet...</span>
         </div>
+      ) : normalIndia ? (
+        <IndiaNormalProfitTable data={selectedRows} dayMode={dayMode} roasFilter={roasFilter} />
       ) : (
         <>
           {hasLegacyDateSelection && renderProfitTable({
