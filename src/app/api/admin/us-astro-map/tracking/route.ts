@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAdminAccess } from "@/lib/admin-access";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { mapPlanName } from "@/lib/astro-map/catalog";
 import { ASTRO_MAP_ADMIN_START } from "@/lib/astro-map/admin-metrics";
 import {
   joinMapTracking,
@@ -64,8 +65,8 @@ async function handleGET(request: NextRequest) {
         return {
           id: order.id,
           email: order.customer_email,
-          productType: "Bundle",
-          productName: "Astro Map",
+          productType: order.plan_id === "map" ? "Report" : "Bundle",
+          productName: mapPlanName(order.plan_id),
           amount: order.amount_cents / 100,
           at: order.paid_at,
           campaign: tags.name,

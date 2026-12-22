@@ -1,5 +1,4 @@
 "use client";
-import { reportsForPlan } from "@/lib/astro-map/catalog";
 import AdSourceBadge from "@/components/admin/AdSourceBadge";
 
 import Link from "next/link";
@@ -8,7 +7,7 @@ import TrackingDateRangePicker from "../us-soulmate/tracking/TrackingDateRangePi
 import { api } from "./admin-client";
 import { ASTRO_MAP_ADMIN_START, istDay, shiftDay, istDateTime as date } from "@/lib/astro-map/admin-metrics";
 import { mapOrderStage, stageStyle, type Order } from "@/lib/astro-map/admin-orders";
-import { money } from "@/lib/astro-map/catalog";
+import { mapPlanName, money, reportsForPlan } from "@/lib/astro-map/catalog";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, PackageOpen, RefreshCw, Search, X } from "lucide-react";
@@ -251,7 +250,7 @@ export function AstroMapOrders({ reports }: { reports: boolean }) {
                           {date(status === "paid" ? order.paid_at : order.created_at)}
                         </td>
                         <td className="max-w-[260px] px-4 py-3">
-                          <p className="truncate text-white/75">Astro Map</p>
+                          <p className="text-white/75">{mapPlanName(order.plan_id)}</p>
                           <p className="mt-1 text-xs text-white/45">{files.length} of {reportsForPlan(order.plan_id).length} PDFs ready</p>
                           {reports &&
                             files.map((file) => (

@@ -1574,7 +1574,7 @@ test("Astro Map attribution keeps only its own campaign and GA identities", () =
 test("verified purchase payloads use exact captured USD amount, stable order IDs and no birth data", () => {
   const { mapTrackingPayload } = require("../src/lib/astro-map/tracking-server");
   const { eventMapping } = require("../src/lib/astro-map/tracking-events");
-  const job = { event_id: "us_am_test", email: " Test@Example.com ", event: {
+  const job = { plan_id: null, order_amount_cents: 2700, event_id: "us_am_test", email: " Test@Example.com ", event: {
     event_id: "us_am_test", event: "purchase", order_id: "us_am_test", step: "", page_path: "/us/astro-map/payment", created_at: "2026-12-15T10:00:00Z", environment: "production", amount_cents: 2700,
     attribution: { gaClientId: "123.456", gaSessionId: "1797328800", fbc: "fb.1.1797328800000.click", lastTouch: { utm_source: "facebook", utm_medium: "paid", utm_campaign: "map" } },
     answers: { birthDate: "1990-06-15", birthPlace: "Secret city" },
@@ -1592,7 +1592,7 @@ test("verified purchase payloads use exact captured USD amount, stable order IDs
   assert.doesNotMatch(JSON.stringify(payload), /Test@Example|1990-06-15|Secret city/);
   assert.equal(eventMapping.page_view.ga, "astro_map_page_view", "shared GA stream owns automatic standard page_view");
   assert.deepEqual(mapTrackingPayload(job), payload);
-  const historical = mapTrackingPayload({ ...job, event: { ...job.event, amount_cents: 3700 } });
+  const historical = mapTrackingPayload({ ...job, order_amount_cents: 3700, event: { ...job.event, amount_cents: 3700 } });
   assert.equal(historical.ga.events[0].params.value, 37);
   assert.equal(historical.ga.events[0].params.coupon, undefined);
 });
@@ -1604,7 +1604,7 @@ test("tracking dispatcher excludes previews, waits for new Meta configuration an
   const keys = ["VERCEL_ENV", "NEXT_PUBLIC_ASTRO_MAP_META_PIXEL_ID", "ASTRO_MAP_META_CAPI_ACCESS_TOKEN", "NEXT_PUBLIC_US_MAIN_GA_ID", "US_MAIN_GA4_API_SECRET"];
   const originalEnv = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   const calls = [], sent = [];
-  const job = { event_id: "us_am_tracking_test", lease_id: "test-lease", provider: "meta", attempts: 1, email: "test@example.com", event: { event_id: "us_am_tracking_test", event: "purchase", order_id: "us_am_tracking_test", step: "", page_path: "/us/astro-map/payment", created_at: new Date().toISOString(), environment: "production", amount_cents: 2700, attribution: {} } };
+  const job = { plan_id: "map", order_amount_cents: 2700, event_id: "us_am_tracking_test", lease_id: "test-lease", provider: "meta", attempts: 1, email: "test@example.com", event: { event_id: "us_am_tracking_test", event: "purchase", order_id: "us_am_tracking_test", step: "", page_path: "/us/astro-map/payment", created_at: new Date().toISOString(), environment: "production", amount_cents: 2700, attribution: {} } };
   try {
     keys.forEach(k => delete process.env[k]);
     let queue = [job];

@@ -138,7 +138,7 @@ test("GA dispatcher accepts client-only checkout, blocks missing clients and bro
   delete process.env.ASTRO_MAP_META_CAPI_ACCESS_TOKEN;
   process.env.US_MAIN_GA4_API_SECRET = "offline-only";
   const id = "us_am_01234567890123456789";
-  const job = {event_id:id, lease_id:"lease", event:{event_id:id, order_id:id, event:"purchase",
+  const job = {plan_id:"map",order_amount_cents:2700,event_id:id, lease_id:"lease", event:{event_id:id, order_id:id, event:"purchase",
     amount_cents:2700, created_at:new Date().toISOString(), environment:"production", attribution:{}}};
   const sent = [], status = [];
   t.mock.method(server,"database",()=>({rpc:async (name,args)=>{

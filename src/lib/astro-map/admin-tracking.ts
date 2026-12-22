@@ -31,6 +31,7 @@ type Arrival = { created_at: string; attribution: Record<string, unknown> | null
 type Paid = Arrival & {
   id: string;
   customer_email: string;
+  plan_id: string | null;
   amount_cents: number;
   refunded_cents: number;
   paid_at: string;
@@ -55,7 +56,7 @@ export function mapSales(db: SupabaseClient, start: string, end: string) {
     (from, to) =>
       db
         .from("us_astro_map_orders")
-        .select("id,customer_email,created_at,paid_at,amount_cents,refunded_cents,attribution")
+        .select("id,plan_id,customer_email,created_at,paid_at,amount_cents,refunded_cents,attribution")
         .eq("environment", "production")
         .eq("payment_mode", "live")
         .eq("payment_status", "paid")

@@ -16,7 +16,7 @@ import {
   attachmentsForPlan,
   type AstroMapReportKind,
 } from "@/lib/astro-map/report-delivery-template";
-import { money, quizSteps } from "@/lib/astro-map/catalog";
+import { mapPlanName, money, quizSteps } from "@/lib/astro-map/catalog";
 const button =
   "inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2.5 text-sm hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed";
 const input =
@@ -236,6 +236,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
                       ["Customer name", order.birth_details?.fullName || order.customer_name],
                       ["Email", order.customer_email],
                       ["Order reference", id],
+                      ["Package", mapPlanName(order.plan_id)],
                       ["Ordered at", dateTime(order.created_at)],
                       [
                         "Payment",

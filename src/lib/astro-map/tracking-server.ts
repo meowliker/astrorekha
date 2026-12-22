@@ -3,13 +3,16 @@ import crypto from "node:crypto";
 import { after } from "next/server";
 import { database, digest, type MapSession } from "./server";
 import { eventCommerce, eventMapping, type MapEvent } from "./tracking-events";
-import { ASTRO_MAP_PRICE } from "./catalog";
+import { ASTRO_MAP_PRICE, getMapPlan } from "./catalog";
 import { astroMapPixelId, astroMapGaId } from "./tracking-config";
 import type { MapAttribution } from "./attribution";
 
 export async function recordMapEvent(session: MapSession, event: Exclude<MapEvent, "purchase">, step: string, path: string, key?: string, amountCents: number = ASTRO_MAP_PRICE) {
   const repeatable = event === "page_view" || event === "checkout_error";
-  const eventId = `am_${digest(`${session.id}:${event}:${step}:${repeatable ? key || crypto.randomUUID() : ""}`)}`;
+  // A checkout retry for the same package keeps its ID. Switching packages
+  // must not reuse a Meta event carrying a different checkout value.
+  const scope = ["checkout_view", "payment_info", "checkout"].includes(event) ? amountCents : "";
+  const eventId = `am_${digest(`${session.id}:${event}:${step}:${repeatable ? key || crypto.randomUUID() : scope}`)}`;
   const result = await database().rpc("record_us_astro_map_tracking", {
     p_event_id: eventId, p_session: session.id, p_event: event, p_step: step,
     p_path: path, p_amount: ["landing","offer","promo_view","checkout_view","payment_info","checkout"].includes(event) ? amountCents : null,
@@ -18,12 +21,23 @@ export async function recordMapEvent(session: MapSession, event: Exclude<MapEven
   return result.data && { ...result.data, amountCents };
 }
 export type TrackingJob = {
+  plan_id: string | null;
+  order_amount_cents: number | null;
   event_id: string; provider: "meta" | "ga"; lease_id: string; attempts: number; email?: string | null;
   event: { event_id: string; event: MapEvent; step: string; page_path: string; created_at: string; order_id: string | null; environment: string; amount_cents: number | null; attribution: MapAttribution };
 };
 const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
+function validPurchase(job: TrackingJob) {
+  const e = job.event;
+  return !!e.order_id && e.order_id === job.event_id && e.event_id === job.event_id &&
+    Number.isSafeInteger(e.amount_cents) && e.amount_cents !== null && e.amount_cents > 0 &&
+    e.amount_cents === job.order_amount_cents &&
+    (job.plan_id === null || getMapPlan(job.plan_id)?.price === e.amount_cents);
+}
+
 export function mapTrackingPayload(job: TrackingJob) {
-  const e = job.event, a = e.attribution, mapping = eventMapping[e.event], commerce = eventCommerce(e.event, e.amount_cents ?? ASTRO_MAP_PRICE);
+  if (job.event.event === "purchase" && !validPurchase(job)) throw new Error("Purchase does not match order");
+  const e = job.event, a = e.attribution, mapping = eventMapping[e.event], commerce = eventCommerce(e.event, e.amount_cents ?? undefined, job.plan_id);
   const touch = a.lastTouch;
   const ga = soulmateGaIdentity(a);
   return {
@@ -60,7 +74,8 @@ export async function flushMapTracking(limit = 10) {
       try {
         if (!Number.isFinite(age) || age < -60000 || age > (provider === "ga" ? 72 : 168)*3600000) { status = "expired"; reason = "Outside provider event window"; }
         else if (e.environment !== "production") { status = "expired"; reason = "Non-production event"; }
-        else if (provider === "ga" && (e.event !== "purchase" || !e.order_id || e.order_id !== job.event_id || !e.amount_cents || e.amount_cents <= 0)) { status = "blocked"; reason = "Invalid GA purchase"; }
+        else if (e.event === "purchase" && !validPurchase(job)) { status = "blocked"; reason = "Purchase does not match order"; }
+        else if (provider === "ga" && e.event !== "purchase") { status = "blocked"; reason = "Invalid GA purchase"; }
         else if (provider === "ga" && !soulmateGaIdentity(e.attribution).gaClientId) { status = "blocked"; reason = "Missing GA browser identity"; }
         else if (provider === "meta" && !job.email && !e.attribution.fbp && !e.attribution.fbc) { status = "blocked"; reason = "Missing Meta matching identity"; }
         else {

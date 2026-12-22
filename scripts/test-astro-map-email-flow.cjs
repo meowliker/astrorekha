@@ -347,12 +347,17 @@ test('paid order → one invoice email → complete approved collection → one 
     return id;
   };
   await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261222010100_astro_map_require_package.sql'),'utf8'));
+  for (const file of ['20261216060000_astro_map_tracking_queue.sql','20261222020000_astro_map_plan_reporting.sql']) {
+    await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations',file),'utf8'));
+  }
+  const purchases = new Map();
   await assert.rejects(purchase(null,2700), /package required/);
   assert.equal((await q("select us_astro_map_bundle_ready($1) ready",[generated]))[0].ready,true);
   await assert.rejects(purchase('complete',2700), /package_price/);
   await assert.rejects(purchase('bad',4700), /package_price/);
   for(const [plan,cents,expected] of [['map',2700,['astrocartography']],['love',3700,['astrocartography','love']],['complete',4700,kinds]]) {
     const id=await purchase(plan,cents);
+    purchases.set(id,{plan,cents});
     await assert.rejects(q('update us_astro_map_orders set plan_id=null where id=$1',[id]),/immutable/);
     await pay(id);await confirm(id);
     if(plan!=='complete') await assert.rejects(addFile(id,'natal'),/not purchased/);
@@ -371,6 +376,55 @@ test('paid order → one invoice email → complete approved collection → one 
       const title={astrocartography:'Astrocartography',natal:'Natal Chart',love:'Love',numerology:'Numerology'}[kind]+' Report';
       assert.equal(invoice.textContent.includes(title+': $'),expected.includes(kind));
       assert.equal(delivery.attachment.some(f=>f.name===title.replaceAll(' ','-')+'.pdf'),expected.includes(kind));
+    }
+  }
+  // Repeated paid notifications must leave a single conversion per provider.
+  const { mapTrackingPayload } = require('../src/lib/astro-map/tracking-server');
+  for(const id of purchases.keys()) await q("update us_astro_map_orders set payment_status='paid' where id=$1",[id]);
+  for(const provider of ['ga','meta']) {
+    const claim=()=>q("select claim_us_astro_map_tracking($1,20) job",[provider]);
+    const jobs=[];
+    for(let n=0;n<10;n++) {
+      const rows=await claim();
+      if(!rows.length)break;
+      for(const {job} of rows){
+        if(purchases.has(job.event_id)) jobs.push(job);
+        await q("select finish_us_astro_map_tracking($1,$2,$3,'accepted',null)",[job.event_id,provider,job.lease_id]);
+      }
+    }
+    assert.equal(jobs.length,3);
+    assert.equal(new Set(jobs.map(j=>j.event_id)).size,3);
+    for(const job of jobs){
+      const {plan,cents}=purchases.get(job.event_id);
+      assert.equal(job.plan_id,plan);
+      assert.equal(job.order_amount_cents,cents);
+      const payload=mapTrackingPayload(job);
+      const ga=payload.ga.events[0].params;
+      assert.equal(ga.transaction_id,job.event_id);
+      assert.equal(payload.meta.event_id,job.event_id);
+      assert.equal(ga.items[0].price,cents/100);
+      assert.equal(ga.items[0].quantity,1);
+      assert.equal(ga.items[0].item_variant,payload.meta.custom_data.content_name);
+      for(const params of [ga,payload.meta.custom_data]){
+        assert.equal(params.value,cents/100);
+        assert.equal(params.currency,'USD');
+        assert.equal(params.plan_id,plan);
+      }
+      for(const amount_cents of [null,0,cents+1000]) {
+        assert.throws(()=>mapTrackingPayload({...job,event:{...job.event,amount_cents}}),/does not match/);
+      }
+      assert.throws(()=>mapTrackingPayload({...job,plan_id:'invalid'}),/does not match/);
+    }
+    assert.deepEqual(await claim(),[]);
+  }
+  for(const business of [true,false]){
+    const {report}= (await q("select us_astro_map_admin_dashboard(current_date-2,current_date,$1) report",[business]))[0];
+    assert.equal(report.plans.reduce((s,p)=>s+p.gross,0),report.gross);
+    assert.equal(report.plans.reduce((s,p)=>s+p.orders,0),report.paidOrders);
+    assert.equal(report.plans.reduce((s,p)=>s+p.refunds,0),report.refunds);
+    assert.ok(report.plans.some(p=>p.plan_id===null && p.orders>0));
+    for(const {plan,cents} of purchases.values()){
+      assert.deepEqual(report.plans.find(p=>p.plan_id===plan),{plan_id:plan,orders:1,gross:cents,refunds:0});
     }
   }
   const products=(await q("select us_astro_map_admin_dashboard(current_date-2,current_date,true) report"))[0].report.products;

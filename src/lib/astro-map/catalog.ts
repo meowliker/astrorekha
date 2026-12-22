@@ -13,6 +13,11 @@ export type MapPlan = (typeof ASTRO_MAP_PLANS)[number];
 export type MapPlanId = MapPlan["id"];
 export const getMapPlan = (id: unknown) => ASTRO_MAP_PLANS.find((plan) => plan.id === id);
 
+export function mapPlanName(id?: string | null) {
+  if (id == null) return "Original collection (legacy)";
+  return getMapPlan(id)?.name ?? "Unknown package";
+}
+
 // Pre-package purchases included the entire collection at both $27 and $37.
 export function reportsForPlan(id?: string | null): readonly ReportKind[] {
   if (id == null) return REPORT_KINDS;

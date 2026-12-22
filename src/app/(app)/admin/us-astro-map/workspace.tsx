@@ -41,6 +41,7 @@ export type Dashboard = {
   generated: number;
   bundlesReady: number;
   delivered: number;
+  plans: { plan_id: string | null; orders: number; gross: number; refunds: number }[];
   products: { kind: string; purchased: number; generated: number }[];
   tracking: {
     event: string;
@@ -389,7 +390,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                     <div className="mb-5 grid grid-cols-3 gap-4">
                       {[
                         ["PDFs generated", report.generated],
-                        ["Complete bundles", report.bundlesReady],
+                        ["Orders ready", report.bundlesReady],
                         ["Delivered bundles", report.delivered],
                       ].map(([label, v]) => (
                         <div key={label} className="rounded-xl border border-white/10 bg-[#1A2235] p-5">
