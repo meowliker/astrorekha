@@ -371,8 +371,10 @@ export default function AnalyticsAccess() {
           Use group=utm for tags or group=ad for IDs. Use report=campaigns with
           source=meta or google for ad performance. Use report=profit for saved
           consolidated days. Meta profit includes other traffic and requires
-          both permissions. Astro Map has no consolidated profit or Google Ads
-          feed.
+          both permissions. For Google Ads, use source=google with report=conversions,
+          balances, topups or billing. Check the observation date for posted funds.
+          Use funnel=us-astro-map with report=astro_map for packages and delivery
+          or report=profit for its separate profit sheet.
         </p>
         <p>
           India tracking days start at midnight IST and US tracking days at

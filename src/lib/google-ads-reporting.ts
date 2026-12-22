@@ -6,7 +6,8 @@ import { readProfitDays, reportDates, saveProfitDays } from './profit-day-store'
 import { google } from 'googleapis';
 import { GOOGLE_SPLIT_HOUR_NOTICE } from './google-ads-reporting-notices';
 import { campaignNameKey, campaignNameMatches, trackingDayStartUtc, nextTrackingDayStartUtc, type TrackingCampaign, type TrackingDayMode } from './tracking-dashboard';
-import type { AcquisitionFunnel } from './admin-acquisition';
+import type { AcquisitionFunnel as CoreFunnel } from './admin-acquisition';
+type AcquisitionFunnel = CoreFunnel | 'us-astro-map';
 import { acquisitionTags, acquisitionTouch, type Attribution } from './admin-acquisition';
 
 // Direct, read-only access granted to the existing Google service account.
@@ -56,10 +57,10 @@ function credentialAuth() {
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !process.env.GOOGLE_PRIVATE_KEY) throw new Error('Google Ads service-account credentials are not configured.');
   return auth ||= new google.auth.GoogleAuth({ credentials: { client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL, private_key: process.env.GOOGLE_PRIVATE_KEY.replace(/\\n/g, '\n') }, scopes: ['https://www.googleapis.com/auth/adwords'] });
 }
-async function search(customerId: string, query: string): Promise<Row[]> {
+async function search<T = Row>(customerId: string, query: string): Promise<T[]> {
   if (!(GOOGLE_ADS_CUSTOMERS as readonly string[]).includes(customerId)) throw new Error('Google Ads account is not configured.');
   const token = await credentialAuth().getAccessToken();
-  const rows: Row[] = []; let pageToken: string | undefined;
+  const rows: T[] = []; let pageToken: string | undefined;
   for (let page = 0; page < 100; page++) {
     const response = await fetch(`https://googleads.googleapis.com/${API_VERSION}/customers/${customerId}/googleAds:search`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -131,6 +132,7 @@ export function googleDestination(url: string): AcquisitionFunnel | null {
   try {
     const parsed = new URL(url); if (!['astrorekha.com', 'www.astrorekha.com'].includes(parsed.hostname)) return null;
     const path = parsed.pathname.replace(/\/+$/, '') || '/';
+    if (/^\/us\/astro-map(?:\/|$)/.test(path)) return 'us-astro-map';
     if (/^\/us\/soulmate(?:\/|$)/.test(path)) return 'us-soulmate';
     if (/^\/soulmate(?:\/|$)/.test(path)) return 'soulmate';
     if (/^\/us(?:\/|$)/.test(path)) return 'us-main';
@@ -320,7 +322,7 @@ type SavedGoogleDay = {
   hours:Array<[string,number,string]>;
   destinations:Array<[string,AcquisitionFunnel|null]>;
 };
-const landingPaths = {astrorekha:'/',soulmate:'/soulmate','us-main':'/us','us-soulmate':'/us/soulmate'};
+const landingPaths = {'us-astro-map':'/us/astro-map',astrorekha:'/',soulmate:'/soulmate','us-main':'/us','us-soulmate':'/us/soulmate'};
 const destinationUrl = (f:AcquisitionFunnel|null)=> f ? 'https://astrorekha.com'+landingPaths[f] : '';
 const googleScope = (id:string)=>'google:'+id;
 const googleZone = (id:string)=>id==='4870113996'?'America/New_York':'Asia/Kolkata';
@@ -506,4 +508,49 @@ export async function readConsolidatedGoogleContext(country: 'india' | 'us', sta
     campaigns,
     reports: Object.fromEntries(funnels.map(funnel => [funnel, markGoogleGaps(aggregateGoogleSnapshot(raw, funnel, start, end, mode, rate, true, googleWorkspaceFunnels(raw.customer.id,funnel)),missing)])),
     fetchedAt: raw.fetchedAt };
+}
+
+// Team reports use fixed, read-only queries. No client-supplied GAQL or account IDs.
+type ConversionMetrics = Record<'conversions' | 'conversionsValue' | 'allConversions' | 'allConversionsValue' |
+  'conversionsByConversionDate' | 'conversionsValueByConversionDate' | 'allConversionsByConversionDate' |
+  'allConversionsValueByConversionDate',number>;
+export type NativeConversion = {
+  campaign:{id:string;name:string};
+  segments:{date:string;conversionAction:string;conversionActionName:string;conversionActionCategory:string};
+  metrics:ConversionMetrics;
+};
+export async function googleConversionEvidence(id:string,start:string,end:string) {
+  validateGoogleRange(start,end);
+  const [raw,conversions]=await Promise.all([
+    snapshot(id,start,end),
+    search<NativeConversion>(id,`SELECT campaign.id, campaign.name, segments.date, segments.conversion_action,
+      segments.conversion_action_name, segments.conversion_action_category, metrics.conversions, metrics.conversions_value,
+      metrics.all_conversions, metrics.all_conversions_value, metrics.conversions_by_conversion_date,
+      metrics.conversions_value_by_conversion_date, metrics.all_conversions_by_conversion_date,
+      metrics.all_conversions_value_by_conversion_date FROM campaign WHERE segments.date BETWEEN '${start}' AND '${end}'`),
+  ]);
+  if(raw.customer.id!==id)throw Error('Google account mismatch');
+  return {raw,conversions};
+}
+export type GoogleBudget = {status:string;approvedStartDateTime:string;approvedEndDateTime?:string;
+  adjustedSpendingLimitMicros?:string;approvedSpendingLimitType?:string;amountServedMicros?:string;
+  approvedSpendingLimitMicros?:string;totalAdjustmentsMicros?:string};
+export type GoogleLimitChange={accountBudget:string;id:string;status:string;proposalType:string;approvalDateTime?:string;approvedSpendingLimitMicros?:string};
+export async function googleBillingEvidence(id:string,start:string,end:string,kind:"billing"|"topups"|"balances") {
+  validateGoogleRange(start,end);
+  const [customer,budgets,setups,costs,changes]=await Promise.all([
+    search(id,'SELECT customer.id, customer.currency_code, customer.time_zone FROM customer LIMIT 1'),
+    search<{accountBudget:GoogleBudget}>(id,`SELECT account_budget.status, account_budget.approved_start_date_time,
+      account_budget.approved_end_date_time, account_budget.approved_spending_limit_type,
+      account_budget.approved_spending_limit_micros, account_budget.adjusted_spending_limit_micros,
+      account_budget.amount_served_micros, account_budget.total_adjustments_micros FROM account_budget`),
+    search<{billingSetup:{status:string}}>(id,'SELECT billing_setup.status FROM billing_setup'),
+    kind==='billing' ? search(id,`SELECT segments.date, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '${start}' AND '${end}'`) : [],
+    kind!=="balances" ? search<{accountBudgetProposal:GoogleLimitChange}>(id,`SELECT account_budget_proposal.account_budget,
+      account_budget_proposal.id, account_budget_proposal.status, account_budget_proposal.proposal_type,
+      account_budget_proposal.approval_date_time, account_budget_proposal.approved_spending_limit_micros FROM account_budget_proposal`) : [],
+  ]);
+  if(customer[0]?.customer?.id!==id)throw Error('Google account mismatch');
+  return {customer:customer[0].customer,changes:changes.map(c=>c.accountBudgetProposal),budgets:budgets.map(r=>r.accountBudget),setupStatuses:setups.map(r=>r.billingSetup.status),
+    costs:costs.map(r=>({date:r.segments!.date!,costMicros:metric(r.metrics?.costMicros)})),fetchedAt:new Date().toISOString()};
 }

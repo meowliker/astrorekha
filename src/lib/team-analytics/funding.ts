@@ -183,7 +183,7 @@ export async function funding(
     accounts: Array.from(accounts.values(), visible),
     unit: "minor (100 per currency unit)",
     scope:
-      "Saved Meta ad accounts only. Google balances and top-ups are unavailable. Shared accounts are counted once. Do not sum across funnels or pages. Missing data is unavailable.",
+      "Saved Meta ad accounts only. Request source google separately for permitted Google Ads accounts. Shared accounts are counted once. Do not sum across funnels or pages. Missing data is unavailable.",
   };
   if (latest) {
     const result = ids.length

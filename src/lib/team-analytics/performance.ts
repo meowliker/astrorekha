@@ -1,3 +1,5 @@
+import { nativeConversions, googleFinance } from "./google";
+import { mapDashboard, mapOverview } from "./map";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { normalMetaCredentials } from "@/lib/normal-meta-campaigns";
@@ -27,7 +29,9 @@ import { readMapSpend } from "@/lib/astro-map/admin-reporting";
 import {
   profitRow,
   ASTRO_MAP_ADMIN_START,
+  type MapDaily,
 } from "@/lib/astro-map/admin-metrics";
+import { reportDates } from "@/lib/profit-day-store";
 import { tracking, label, parse, capabilities, type Query } from "./report";
 import type { Attribution } from "@/lib/admin-acquisition";
 
@@ -37,11 +41,6 @@ async function campaigns(db: SupabaseClient, q: Query) {
     503,
     "Ad reporting unavailable or incomplete for this selection. Tracking can still be queried separately.",
   );
-  if (funnel === "us-astro-map" && q.source === "google")
-    throw new AccessError(
-      422,
-      "Astro Map has no Google Ads reporting connection.",
-    );
   const range = {
     startMillis: Date.parse(q.from),
     endMillis: Date.parse(q.until),
@@ -58,7 +57,7 @@ async function campaigns(db: SupabaseClient, q: Query) {
       ? (await soulmateTrackingRate(db)).rate
       : Number(data?.exchange_rate);
   const ads = async () => {
-    if (q.source === "google" && funnel !== "us-astro-map") {
+    if (q.source === "google") {
       const google = await readGoogleSpend(funnel, start, end, mode, rate);
       if (!google.complete) throw unavailable;
       return google.accounts;
@@ -149,32 +148,86 @@ function metrics(a: TrackingCampaign | undefined, orders: number, net: number) {
 // Never enqueue a cache refresh. Only current-version consolidated snapshots qualify.
 async function profit(db: SupabaseClient, q: Query) {
   if (q.funnel === "us-astro-map") {
-    if (q.source !== "all" || q.allowed.length !== 3)
-      throw new AccessError(403, "Astro Map profit requires all sources.");
     if (q.start < ASTRO_MAP_ADMIN_START)
       throw new AccessError(
         422,
         "Astro Map reporting begins " + ASTRO_MAP_ADMIN_START,
       );
-    const result = await db.rpc("us_astro_map_admin_dashboard", {
-      p_start: q.start,
-      p_end: q.end,
-      p_business: true,
-    });
-    if (result.error || !Array.isArray(result.data?.daily))
-      throw new Error("Map results unavailable");
-    const { daily } = await readMapSpend(
-      db,
-      result.data.daily,
-      q.start,
-      q.end,
-      q.mode,
-    );
+    if (
+      q.source === "other" ||
+      (q.source === "meta" &&
+        (!q.allowed.includes("meta") || !q.allowed.includes("other")))
+    )
+      throw new AccessError(
+        403,
+        "Meta profit includes other traffic and requires both permissions.",
+      );
+    // Scoped keys never read the cross-source dashboard or allocate aggregate fees.
+    async function days(): Promise<MapDaily[]> {
+      if (q.source === "all") return (await mapDashboard(db, q)).daily;
+      const { rows } = await tracking(db, {
+        ...q,
+        report: "tracking",
+        group: "day",
+      });
+      const byDate = new Map(
+        rows.map((r) => {
+          if (!("date" in r) || typeof r.date !== "string")
+            throw Error("Missing business date");
+          return [r.date, r] as const;
+        }),
+      );
+      return reportDates(q.start, q.end)
+        .reverse()
+        .map((day) => {
+          const row = byDate.get(day);
+          return {
+            day,
+            orders: Number(row?.orders ?? 0),
+            gross: Number(row?.receivedMinor ?? 0),
+            refunds: Number(row?.refundsMinor ?? 0),
+            fees: null,
+            fulfillment: null,
+            note: null,
+            profit: null,
+            ad_spend: null,
+          };
+        });
+    }
+    const sales = await days();
+    const daily: MapDaily[] =
+      q.source === "google"
+        ? sales
+        : (await readMapSpend(db, sales, q.start, q.end, q.mode)).daily;
+    // dailySpendInr is in the target currency (USD for US destinations).
+    // No exchange rate fallback for unsupported cross-currency evidence.
+    const google =
+      q.source === "meta"
+        ? null
+        : await readGoogleSpend("us-astro-map", q.start, q.end, q.mode, NaN);
     return {
       timezone: "11:30 IST",
-      note: "Astro Map business day. Saved spend only. Profit is net revenue less spend.",
+      note: "Astro Map business day. Selected spend in USD. Meta includes other traffic. All combines saved Meta and matched Google spend once. Manual spend with overlapping Google cost or incomplete coverage gives unknown profit.",
       rows: daily.map((day) => {
-        const r = profitRow(day);
+        const googleSpendMinor = google?.complete
+          ? Math.round(
+              google.accounts.reduce(
+                (sum, a) => sum + a.dailySpendInr[day.day].total,
+                0,
+              ) * 100,
+            )
+          : null;
+        const spend =
+          q.source === "google"
+            ? googleSpendMinor
+            : q.source === "meta"
+              ? day.ad_spend
+              : day.ad_spend === null ||
+                  googleSpendMinor === null ||
+                  (day.spendSource === "Manual" && googleSpendMinor > 0)
+                ? null
+                : day.ad_spend + googleSpendMinor;
+        const r = profitRow({ ...day, ad_spend: spend });
         return {
           date: r.date,
           available: r.profit !== null,
@@ -184,6 +237,11 @@ async function profit(db: SupabaseClient, q: Query) {
           refundsMinor: r.refund,
           netMinor: r.revenue,
           spendMinor: r.adsUsd,
+          googleSpendMinor,
+          savedSpendMinor: day.ad_spend,
+          savedSpendSource: day.spendSource,
+          fulfillmentMinor: r.fulfillment,
+          afterCostsMinor: r.afterCosts,
           gstMinor: 0,
           topUpChargeMinor: 0,
           platformFeeMinor: r.platformFee,
@@ -294,21 +352,35 @@ async function profit(db: SupabaseClient, q: Query) {
 }
 export async function report(db: SupabaseClient, g: Grant, input: Attribution) {
   const kind = input.report;
-  if (kind === "balances" || kind === "topups" || kind === "experiments") {
+  if (
+    kind === "balances" ||
+    kind === "topups" ||
+    kind === "billing" ||
+    kind === "experiments"
+  ) {
     if (!capabilities(g).reports.includes(kind))
       throw new AccessError(403, "Report not permitted.");
     const experiment = kind === "experiments";
+    const google =
+      !experiment &&
+      (kind === "billing" ||
+        input.source === "google" ||
+        (input.source === undefined && !g.channels.includes("meta")));
+    if (!experiment && !google && !g.channels.includes("meta"))
+      throw new AccessError(403, "Meta access required.");
     if (
       input.group !== undefined ||
       (input.source !== undefined &&
-        input.source !== "all" &&
-        (experiment || input.source !== "meta")) ||
+        (google
+          ? input.source !== "google"
+          : input.source !== "all" &&
+            (experiment || input.source !== "meta"))) ||
       (experiment && input.funnel === undefined) ||
       (input.start === undefined) !== (input.end === undefined)
     )
       throw new AccessError(
         400,
-        "Use paired dates, no group, and all sources for experiments or meta for balances and top-ups.",
+        "Use paired dates, no group, and all sources for experiments or a permitted ad source for funding. Billing requires Google.",
       );
     const now = Date.now(),
       today = new Date(now + 19800000).toISOString().slice(0, 10);
@@ -320,7 +392,7 @@ export async function report(db: SupabaseClient, g: Grant, input: Attribution) {
         funnel: input.funnel === undefined ? g.funnels[0] : input.funnel,
         start: dated
           ? input.start
-          : kind === "topups"
+          : kind === "topups" || kind === "billing"
             ? new Date(Date.parse(today) - 29 * 86400000)
                 .toISOString()
                 .slice(0, 10)
@@ -330,6 +402,8 @@ export async function report(db: SupabaseClient, g: Grant, input: Attribution) {
       g,
     );
     const funnel = input.funnel === undefined ? undefined : q.funnel;
+    if (google)
+      return googleFinance(g, funnel, kind, q, !dated && kind === "balances");
     const result = experiment
       ? await experiments(
           db,
@@ -356,6 +430,9 @@ export async function report(db: SupabaseClient, g: Grant, input: Attribution) {
     };
   }
   const q = parse(input, g);
+  if (q.report === "conversions") return nativeConversions(q);
+  if (q.report === "astro_map")
+    return mapOverview(await mapDashboard(db, q), q);
   if (q.report === "comparison") {
     if (q.offset) throw new AccessError(400, "Comparison has no pagination.");
     const shift = (days: number) =>

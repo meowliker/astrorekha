@@ -1,3 +1,5 @@
+import { permittedGoogleAccounts } from "./google-scope";
+import { mapPlanName } from "@/lib/astro-map/catalog";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAdSourceFinance } from "@/lib/admin-source-finance";
 import {
@@ -27,6 +29,9 @@ export const groups = [
 export const reports = [
   "tracking",
   "campaigns",
+  "conversions",
+  "billing",
+  "astro_map",
   "profit",
   "balances",
   "topups",
@@ -37,7 +42,7 @@ export const properties = {
   funnel: {
     type: "string",
     description:
-      "One permitted funnel. Omit only for balances/topups across all permitted accounts.",
+      "One permitted funnel. Omit only for billing/balances/topups across all permitted accounts.",
   },
   start: { type: "string", description: "First date YYYY-MM-DD" },
   end: {
@@ -48,7 +53,7 @@ export const properties = {
     type: "string",
     enum: reports,
     description:
-      "Default tracking. comparison compares tracking to the prior equal period. campaigns requires meta or google. profit reads saved reports. balances reads remaining Meta ad account balances (omit dates for latest). topups reads saved Meta account additions and Shiprocket estimates (default last 30 days IST). experiments reads A/B metrics (default lifetime, all sources). Other reports require start and end.",
+      "Default tracking. comparison compares tracking to the prior equal period. campaigns requires meta or google. conversions requires google and reads native Google Ads actions in major currency units. billing reads Google Ads budget, daily costs in micros and verified statements. For Google funds and payments use balances/topups with source google. astro_map requires us-astro-map and all sources for plans, steps, tracking delivery and fulfillment. profit reads saved reports. balances reads remaining Meta ad account balances (omit dates for latest). topups reads saved Meta account additions and Shiprocket estimates (default last 30 days IST). experiments reads A/B metrics (default lifetime, all sources). Other reports require start and end.",
   },
   source: {
     type: "string",
@@ -73,19 +78,24 @@ export const schema = {
 };
 export function capabilities(g: Grant) {
   const privileged = ["administrator", "analyst"].includes(g.role);
-  const permitted = reports.filter(
-    (r) =>
-      r === "tracking" ||
-      r === "comparison" ||
-      (r === "campaigns" &&
-        g.role !== "developer" &&
-        g.channels.some((c) => c !== "other")) ||
-      (privileged &&
-        (r === "profit" ||
-          (r === "experiments"
-            ? channels.every((c) => g.channels.includes(c))
-            : g.channels.includes("meta")))),
-  );
+  const googleBilling = permittedGoogleAccounts(g).length > 0;
+  const permitted = reports.filter((r) => {
+    if (r === "tracking" || r === "comparison") return true;
+    if (r === "conversions")
+      return g.role !== "developer" && g.channels.includes("google");
+    if (r === "campaigns")
+      return g.role !== "developer" && g.channels.some((c) => c !== "other");
+    if (!privileged) return false;
+    if (r === "profit") return true;
+    if (r === "billing") return googleBilling;
+    if (r === "balances" || r === "topups")
+      return googleBilling || g.channels.includes("meta");
+    return (
+      (r === "experiments" ||
+        (r === "astro_map" && g.funnels.includes("us-astro-map"))) &&
+      channels.every((c) => g.channels.includes(c))
+    );
+  });
   const permittedGroups = groups.filter(
     (x) => x !== "product" || g.role !== "developer",
   );
@@ -142,8 +152,18 @@ export function parse(input: Attribution, g: Grant) {
     throw bad;
   if (
     !groups.includes(group) ||
-    !["tracking", "comparison", "campaigns", "profit"].includes(report) ||
+    ![
+      "tracking",
+      "comparison",
+      "campaigns",
+      "profit",
+      "conversions",
+      "astro_map",
+    ].includes(report) ||
     (report !== "tracking" && input.group !== undefined) ||
+    (report === "conversions" && source !== "google") ||
+    (report === "astro_map" &&
+      (source !== "all" || funnel !== "us-astro-map" || offset !== 0)) ||
     (report === "campaigns" && !["meta", "google"].includes(source))
   )
     throw bad;
@@ -258,7 +278,12 @@ const counts = () => ({
   refundsMinor: 0,
 });
 type Stage =
-  "visits" | "started" | "completed" | "checkout" | "sale" | "refund";
+  | "visits"
+  | "started"
+  | "completed"
+  | "checkout"
+  | "sale"
+  | "refund";
 export function aggregate(q: Query) {
   const rows = new Map<
     string,
@@ -372,7 +397,7 @@ export function aggregate(q: Query) {
                               row.type,
                           ) ||
                           (q.funnel === "us-astro-map"
-                            ? "Astro Map"
+                            ? mapPlanName(row.plan_id as string | null)
                             : "unclassified"),
                       }
                     : {};
@@ -577,7 +602,7 @@ export async function tracking(db: SupabaseClient, q: Query) {
           db,
           q,
           "us_astro_map_orders",
-          "id,paid_at,amount_cents,refunded_cents,currency,attribution",
+          "id,paid_at,amount_cents,refunded_cents,currency,attribution,plan_id",
           add,
           true,
         ),

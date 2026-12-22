@@ -357,7 +357,7 @@ test("account and experiment scope is checked before reading records", async () 
       { group: "day" },
       { accountId: "12345" },
       { offset: -1 },
-      { source: "google" },
+      { source: "other" },
       { ...day, end: "2026-12-32" },
     ])
       await assert.rejects(
@@ -512,6 +512,9 @@ test("REST and MCP return the same scoped saved balances and deduplicated credit
       [
         "analytics_access",
         "analytics_report",
+        "google_ads_billing",
+        "google_ads_conversions",
+        "astro_map_overview",
         "account_balances",
         "account_topups",
       ],
@@ -618,4 +621,316 @@ test("REST and MCP return the same scoped saved balances and deduplicated credit
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
   }
+});
+
+test("Google funding requires full shared account scope. Conversion and Map reports enforce funnel, role and channels", async () => {
+  const {
+    permittedGoogleAccounts,
+  } = require("../src/lib/team-analytics/google-scope");
+  const { capabilities } = require("../src/lib/team-analytics/report");
+  const analyst = {
+    ...grant,
+    role: "analyst",
+    channels: ["google"],
+    funnels: ["astrorekha", "soulmate"],
+  };
+  assert.deepEqual(permittedGoogleAccounts(analyst), ["6752275511"]);
+  assert.equal(permittedGoogleAccounts(grant).length, 2);
+  assert.equal(permittedGoogleAccounts(grant, "astrorekha").length, 1);
+  assert.equal(permittedGoogleAccounts(grant, "us-astro-map").length, 1);
+  for (const g of [
+    { ...analyst, funnels: ["astrorekha"] },
+    { ...analyst, role: "media_buyer" },
+    { ...analyst, channels: ["meta"] },
+  ]) {
+    for (const kind of ["billing", "balances", "topups"])
+      await assert.rejects(
+        report(null, g, { report: kind, source: "google", ...day }),
+        { status: 403 },
+      );
+  }
+  assert(!capabilities(narrow).reports.includes("conversions"));
+  assert(!capabilities(analyst).reports.includes("astro_map"));
+  assert.equal(
+    parse(
+      { ...day, report: "conversions", source: "google" },
+      { ...analyst, role: "media_buyer" },
+    ).report,
+    "conversions",
+  );
+  for (const extra of [
+    { source: "meta" },
+    { accountId: "1" },
+    { query: "SELECT customer.id" },
+    { group: "day" },
+    { end: "2027-05-02" },
+  ])
+    await assert.rejects(
+      report(null, grant, { ...day, report: "billing", ...extra }),
+      { status: 400 },
+    );
+  await assert.rejects(report(null, grant, { ...day, report: "astro_map" }), {
+    status: 400,
+  });
+  await assert.rejects(
+    report(
+      null,
+      { ...grant, channels: ["google"] },
+      { ...day, funnel: "us-astro-map", report: "astro_map" },
+    ),
+    { status: 403 },
+  );
+});
+test("verified statements reconcile in integers and never infer payments from budget changes", () => {
+  const {
+    statements,
+    budgetSummary,
+    budgetMovements,
+  } = require("../src/lib/team-analytics/google");
+  const period = {
+    month: "2025-01",
+    through: "2025-01-15",
+    observedAt: "2025-01-15T12:00:00Z",
+    openingMinor: 10,
+    closingMinor: 92,
+    campaignsMinor: 20,
+    creditsMinor: 5,
+    taxMinor: 3,
+    paymentsMinor: 100,
+    payments: [["2025-01-14", 100]],
+  };
+  const read = (...months) =>
+    statements("a", "INR", JSON.stringify({ a: { currency: "INR", months } }));
+  assert.equal(read(period)[0].netCostMinor, 18);
+  assert.throws(() => read(period, period));
+  assert.throws(() => read({ ...period, closingMinor: 93 }));
+  assert.throws(() =>
+    read({
+      ...period,
+      payments: [
+        ["2025-01-14", 50],
+        ["2025-01-14", 50],
+      ],
+    }),
+  );
+  assert.throws(() => read({ ...period, payments: [["2025-01-16", 100]] }));
+  assert.throws(() => read({ ...period, payments: [] }));
+  const b = {
+    approvedStartDateTime: "2025-01-01",
+    status: "APPROVED",
+    adjustedSpendingLimitMicros: "1250000",
+    amountServedMicros: "1010000",
+  };
+  assert.equal(budgetSummary([b], "2025-01-02").remainingBudgetMinor, 24);
+  assert.equal(
+    budgetSummary(
+      [{ ...b, approvedSpendingLimitType: "INFINITE" }],
+      "2025-01-02",
+    ).remainingBudgetMinor,
+    null,
+  );
+  assert.equal(budgetSummary([b, b], "2025-01-02"), null);
+  const c = (id, v, status = "APPROVED") => ({
+    id,
+    accountBudget: "a",
+    approvalDateTime: "2025-01-14 14:02:0" + id,
+    approvedSpendingLimitMicros: v,
+    status,
+  });
+  assert.deepEqual(
+    budgetMovements(
+      [
+        c("1", "500"),
+        c("2", "499"),
+        c("3", "500"),
+        c("4", "600"),
+        c("4", "600"),
+        c("5", "900", "CANCELLED"),
+      ],
+      "2025-01-14",
+      "2025-01-14",
+    ),
+    [{ date: "2025-01-14", netLimitChangeMicros: 100 }],
+  );
+});
+test("native Google metrics stay distinct, scoped, fractional and deduplicated", () => {
+  const { conversionRows } = require("../src/lib/team-analytics/google");
+  const customer = {
+    id: "123",
+    currencyCode: "USD",
+    timeZone: "America/New_York",
+  };
+  const campaign = { id: "12345", name: "test@example.com" };
+  const dest = (path) => ({
+    campaign,
+    adGroupAd: { ad: { finalUrls: ["https://astrorekha.com" + path] } },
+  });
+  const raw = {
+    customer,
+    landing: [],
+    destinations: [dest("/us/astro-map/discover")],
+  };
+  const action = {
+    campaign,
+    segments: {
+      date: day.start,
+      conversionAction: "customers/123/conversionActions/234",
+      conversionActionCategory: "PURCHASE",
+      conversionActionName: "Purchase",
+    },
+    metrics: {
+      conversions: 0.5,
+      allConversions: 1,
+      conversionsValue: 15,
+      allConversionsValue: 30,
+      conversionsByConversionDate: 1,
+      allConversionsByConversionDate: 1,
+      conversionsValueByConversionDate: 30,
+      allConversionsValueByConversionDate: 30,
+    },
+  };
+  const read = (conversions = [action], funnel = "us-astro-map") =>
+    conversionRows({ raw, conversions }, funnel, day.start, day.end);
+  assert.equal(read().rows[0].conversions, 0.5);
+  assert.equal(read().rows[0].allConversions, 1);
+  assert.equal(read().rows[0].campaignName, null);
+  assert.equal(read(undefined, "us-main").rows.length, 0);
+  assert.throws(() => read([action, action]));
+  raw.destinations.push(dest("/us/soulmate"));
+  assert.deepEqual(read(), { rows: [], incomplete: true });
+});
+test("one Astro Map legacy purchase is one order even with four reports, and private records never leave", () => {
+  const { mapOverview } = require("../src/lib/team-analytics/map");
+  const q = parse(
+    { ...day, funnel: "us-astro-map", report: "astro_map" },
+    grant,
+  );
+  const metrics = { orders: 1, gross: 2700, refunds: 200 };
+  const d = {
+    visits: 2,
+    paidOrders: 1,
+    gross: 2700,
+    refunds: 200,
+    plans: [{ ...metrics, plan_id: null }],
+    daily: [{ ...metrics, day: day.start, note: "private" }],
+    stages: { private: 123 },
+    products: [],
+    tracking: [{ event: "purchase", status: "blocked", last_error: "private" }],
+    steps: [],
+  };
+  const out = mapOverview(d, q);
+  assert.equal(out.totals.netMinor, 2500);
+  assert.equal(out.plans[0].reports.length, 4);
+  assert.equal(out.totals.orders, 1);
+  assert.doesNotMatch(JSON.stringify(out), /private/);
+  assert.throws(() =>
+    mapOverview({ ...d, plans: [...d.plans, ...d.plans] }, q),
+  );
+});
+
+test("Google tools and REST expose the same read-only evidence and reject preset overrides", async (t) => {
+  const auth = require("../src/lib/team-analytics/auth");
+  const google = require("../src/lib/google-ads-reporting");
+  const access = {
+    ...grant,
+    role: "analyst",
+    channels: ["google"],
+    funnels: ["astrorekha", "soulmate"],
+  };
+  let confirmations = 0;
+  t.mock.method(auth, "authorize", async () => ({
+    grant: access,
+    db: null,
+    confirm: async () => {
+      confirmations++;
+    },
+  }));
+  const live = t.mock.method(
+    google,
+    "googleBillingEvidence",
+    async (id, start, end, kind) => {
+      assert.equal(id, "6752275511");
+      return {
+        customer: { id, currencyCode: "INR", timeZone: "Asia/Kolkata" },
+        budgets: [],
+        setupStatuses: ["APPROVED"],
+        costs: kind === "billing" ? [{ date: start, costMicros: 10000 }] : [],
+        changes: [],
+        fetchedAt: "2025-01-20T10:01:00Z",
+      };
+    },
+  );
+  const key = "GOOGLE_ADS_BILLING_SNAPSHOTS",
+    prior = process.env[key];
+  t.after(() => {
+    if (prior === undefined) delete process.env[key];
+    else process.env[key] = prior;
+  });
+  process.env[key] = JSON.stringify({
+    6752275511: {
+      currency: "INR",
+      months: [
+        {
+          month: "2025-01",
+          through: "2025-01-20",
+          observedAt: "2025-01-20T10:00:00Z",
+          openingMinor: 0,
+          closingMinor: 98,
+          campaignsMinor: 2,
+          creditsMinor: 0,
+          taxMinor: 0,
+          paymentsMinor: 100,
+          payments: [["2025-01-11", 100]],
+        },
+      ],
+    },
+  });
+  const dates = { start: "2025-01-01", end: "2025-01-20" };
+  async function tool(name, args) {
+    const res = await mcp(
+      new Request("https://example.invalid/", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      }),
+    );
+    return (await res.json()).result;
+  }
+  for (const kind of ["billing", "balances", "topups"]) {
+    const args = { ...dates, source: "google" };
+    const r = await rest(
+      new Request(
+        "https://example.invalid/?" +
+          new URLSearchParams({ ...args, report: kind }),
+      ),
+    );
+    assert.equal(r.status, 200);
+    const result = await r.json();
+    const m =
+      kind === "billing"
+        ? await tool("google_ads_billing", dates)
+        : await tool("account_" + kind, args);
+    assert.deepEqual(JSON.parse(m.content[0].text), result);
+    assert.equal(result.rows.length, 1);
+    assert.equal(
+      result.rows[0][
+        {
+          billing: "campaignCostMicros",
+          balances: "remainingMinor",
+          topups: "amountMinor",
+        }[kind]
+      ],
+      { billing: 10000, balances: 98, topups: 100 }[kind],
+    );
+  }
+  assert(
+    (await tool("google_ads_billing", { ...dates, report: "profit" })).isError,
+  );
+  assert.equal(live.mock.callCount(), 6);
+  assert.equal(confirmations, 6);
 });
