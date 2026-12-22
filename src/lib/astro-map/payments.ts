@@ -6,6 +6,8 @@ import {
   ASTRO_MAP_FUNNEL,
   validOrderId,
   type Answers,
+  type MapPlanId,
+  getMapPlan,
 } from "./catalog";
 import { database } from "./server";
 import type { BirthDetails } from "./birth-details";
@@ -46,6 +48,7 @@ export type MapOrder = {
   customer_email: string;
   answers: Answers;
   amount_cents: number;
+  plan_id?: MapPlanId | null;
   currency: "USD";
   environment: string;
   payment_mode: "live" | "test";
@@ -110,6 +113,7 @@ export function validateSession(order: MapOrder, s: StripeSession) {
     s.client_reference_id !== order.id ||
     s.metadata?.order_id !== order.id ||
     s.metadata?.funnel !== ASTRO_MAP_FUNNEL ||
+    (order.plan_id != null && (s.metadata?.plan_id !== order.plan_id || getMapPlan(order.plan_id)?.price !== order.amount_cents)) ||
     s.currency !== "usd" ||
     s.amount_total !== order.amount_cents ||
     s.livemode !== (order.payment_mode === "live")
@@ -138,9 +142,13 @@ export async function createCheckout(order: MapOrder, origin: string) {
       "line_items[0][price_data][currency]": "usd",
       "line_items[0][price_data][unit_amount]": String(order.amount_cents),
       "line_items[0][price_data][product_data][name]":
-        "Personalized Astro Map Report",
+        getMapPlan(order.plan_id)?.name ?? "Personalized Astro Map Report",
       "line_items[0][quantity]": "1",
     });
+    if (order.plan_id) {
+      params.set("metadata[plan_id]", order.plan_id);
+      params.set("payment_intent_data[metadata][plan_id]", order.plan_id);
+    }
     session = await stripeRequest(
       "/checkout/sessions",
       params,
@@ -188,6 +196,7 @@ export function verifiedPayment(
     p.livemode !== (order.payment_mode === "live") ||
     p.metadata?.funnel !== ASTRO_MAP_FUNNEL ||
     p.metadata?.order_id !== order.id ||
+    (order.plan_id != null && p.metadata?.plan_id !== order.plan_id) ||
     typeof p.id !== "string" ||
     !c ||
     typeof c !== "object" ||

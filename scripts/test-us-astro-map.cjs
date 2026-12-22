@@ -387,10 +387,15 @@ test("complete quiz validates adult dates and options without requiring birth ti
   assert.deepEqual(catalog.reportBirthTime(a), { hour: 12, minute: 0, approximate: true });
   assert.deepEqual(catalog.reportBirthTime({ ...a, birthTime: "10:30" }), { hour: 10, minute: 30, approximate: false });
   assert.equal(catalog.ASTRO_MAP_PRICE, 2700);
-  assert.equal(catalog.ASTRO_MAP_ORIGINAL_PRICE, 5200);
-  assert.equal(catalog.ASTRO_MAP_ORIGINAL_PRICE - catalog.ASTRO_MAP_PRICE, 2500);
+  assert.deepEqual(catalog.ASTRO_MAP_PLANS.map(p => p.price), [2700,3700,4700]);
+  assert.deepEqual(catalog.reportsForPlan("map"), ["astrocartography"]);
+  assert.deepEqual(catalog.reportsForPlan("love"), ["astrocartography","love"]);
+  assert.deepEqual(catalog.reportsForPlan("complete"), catalog.reportsForPlan(null));
+  assert.throws(() => catalog.reportsForPlan("unknown"));
   assert.equal(catalog.ASTRO_MAP_DISCOUNT_PERCENT, 48);
-  assert.equal(catalog.ASTRO_MAP_PROMO_CODE, "ASTRO48");
+  for (const { price, originalPrice } of catalog.ASTRO_MAP_PLANS) {
+    assert.equal(Math.round(100 * (1 - price / originalPrice)), catalog.ASTRO_MAP_DISCOUNT_PERCENT);
+  }
   assert.equal(
     catalog.sanitizeAnswers({ ...a, attacker: "bad" }).attacker,
     undefined,
@@ -412,12 +417,23 @@ test("workspace routing and dashboard cards are isolated from all existing staff
     "/admin/us-astro-map/orders",
     "/api/admin/us-astro-map",
     "/admin/us-astro-map/profit",
+    "/admin/us-astro-map/analytics",
+    "/admin/us-astro-map/orders/us_am_01234567890123456789",
+    "/api/admin/us-astro-map/tracking",
+    "/api/admin/us-astro-map/tracking/budget",
+    "/api/admin/us-astro-map/tracking/bid",
+    "/api/admin/us-astro-map/tracking/views",
+    "/api/admin/us-astro-map/tracking/details",
   ]) {
     assert.equal(workspaceForPath(url), "us-astro-map");
     assert.equal(canAccess(scope, workspaceForPath(url)), false);
   }
   const group = DASHBOARD_GROUPS.find((g) => g.id === "us-astro-map");
-  assert.equal(group.cards.length, 4);
+  assert.deepEqual(group.cards.map(card => card.href), [
+    "/admin/us-astro-map/revenue",
+    "/admin/us-astro-map/orders",
+    "/admin/us-astro-map/tracking",
+  ]);
   assert.ok(
     group.cards.every(
       (c) =>
@@ -467,6 +483,16 @@ test("signed payment verifies the exact Astro Map order, amount, currency and ca
     },
   };
   assert.equal(verifiedPayment(order, good).payment_status, "paid");
+  for (const {id,price} of catalog.ASTRO_MAP_PLANS) {
+    const purchased = { ...order, plan_id: id, amount_cents: price };
+    const stripe = structuredClone(good);
+    stripe.metadata.plan_id = stripe.payment_intent.metadata.plan_id = id;
+    stripe.amount_total = stripe.payment_intent.amount_received = stripe.payment_intent.latest_charge.amount = price;
+    assert.equal(verifiedPayment(purchased, stripe).payment_status, "paid");
+    assert.throws(() => verifiedPayment(purchased, { ...stripe, metadata: good.metadata }));
+    stripe.payment_intent.metadata.plan_id = "wrong";
+    assert.throws(() => verifiedPayment(purchased, stripe));
+  }
   for (const change of [
     { amount_total: 1 },
     { currency: "inr" },
@@ -779,14 +805,75 @@ test("database: isolation, snapshot immutability, approval, delivery leases, inv
     await q("select record_us_astro_map_tracking($1,$2,'offer','','/us/astro-map/offer',2700)", [eventId,sid]);
     await q("select record_us_astro_map_tracking($1,$2,'offer','','/us/astro-map/offer',2700)", [eventId,sid]);
     assert.equal((await q(`select count(*)::int n from "astro-map".tracking_events where event_id=$1`,[eventId]))[0].n,1);
-    const claims = await q("select claim_us_astro_map_tracking('meta',20) job");
-    assert.ok(claims.length > 0);
+    // Reproduce a blocked backlog larger than the maximum worker batch before upgrading.
+    await q(`select record_us_astro_map_tracking('am_'||repeat(md5(i::text),2),$1,'page_view','','/us/astro-map',null)
+      from generate_series(1,30) i`, [sid]);
+    await q(`update "astro-map".tracking_deliveries d set status='blocked',attempts=7,
+      next_attempt_at=now()-interval '1 hour',last_error='Missing Meta matching identity'
+      from "astro-map".tracking_events e where e.event_id=d.event_id and e.event='page_view' and d.provider='meta'`);
+    await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261216060000_astro_map_tracking_queue.sql"), "utf8"));
+    assert.equal((await q(`select count(*)::int n from "astro-map".tracking_deliveries
+      where status='blocked' and provider='meta' and attempts=7 and not isfinite(next_attempt_at)`))[0].n,30);
+    await assert.rejects(q("select claim_us_astro_map_tracking('other',1)"));
+    const gaClaims = await q("select claim_us_astro_map_tracking('ga',20) job");
+    assert.equal(gaClaims.filter(({job}) => job.event_id === automatic).length, 1);
+    assert.ok(gaClaims.every(({job}) => job.event.event === "purchase" && job.event_id === job.event.order_id));
+    assert.equal((await q("select claim_us_astro_map_tracking('ga',20) job")).length, 0);
+    for (const {job} of gaClaims) {
+      await q("select finish_us_astro_map_tracking($1,'ga',$2,'accepted',null)", [job.event_id, job.lease_id]);
+    }
+    assert.equal((await q("select claim_us_astro_map_tracking('ga',20) job")).length, 0);
+    const claims = await q("select claim_us_astro_map_tracking('meta',1) job");
+    assert.equal(claims[0].job.event.event, "purchase");
+    const remaining = await q("select claim_us_astro_map_tracking('meta',20) job");
+    assert.ok(remaining.some(({job}) => job.event_id === eventId));
+    assert.ok(remaining.every(({job}) => job.event_id !== claims[0].job.event_id));
     assert.equal((await q("select claim_us_astro_map_tracking('meta',20) job")).length,0);
     const claimedEvent=claims[0].job;
     await q("select finish_us_astro_map_tracking($1,'meta',$2,'accepted',null)",[claimedEvent.event_id,'00000000-0000-4000-8000-000000000000']);
     assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'sending');
     await q("select finish_us_astro_map_tracking($1,'meta',$2,'accepted',null)",[claimedEvent.event_id,claimedEvent.lease_id]);
     assert.equal((await q(`select status from "astro-map".tracking_deliveries where event_id=$1 and provider='meta'`,[claimedEvent.event_id]))[0].status,'accepted');
+    // A stale lease or repeated event write cannot reopen an accepted delivery.
+    await db.exec("begin");
+    await q("select finish_us_astro_map_tracking($1,'meta',$2,'retry',null)",[claimedEvent.event_id,claimedEvent.lease_id]);
+    const enqueue = (id) => q("select record_us_astro_map_tracking($1,$2,'page_view','','/us/astro-map',null)", [id,sid]);
+    const claimMeta = async () => (await q("select claim_us_astro_map_tracking('meta',1) job")).map(row=>row.job);
+    const finishMeta = (job,status) => q("select finish_us_astro_map_tracking($1,'meta',$2,$3,null)",[job.event_id,job.lease_id,status]);
+    const freshId = 'am_' + 'b'.repeat(64);
+    const retryId = 'am_' + 'c'.repeat(64);
+    await enqueue(retryId);
+    const [firstAttempt] = await claimMeta();
+    assert.equal(firstAttempt.event_id,retryId);
+    await finishMeta(firstAttempt,'retry');
+    assert.deepEqual(await claimMeta(),[]);
+    // Even if a blocked row has an old, finite retry date, it cannot take a slot.
+    await q(`update "astro-map".tracking_deliveries set next_attempt_at=now()-interval '1 hour'
+      where provider='meta' and status in ('retry','blocked','accepted')`);
+    await enqueue(freshId);
+    const [fresh] = await claimMeta();
+    assert.equal(fresh.event_id,freshId);
+    await finishMeta(fresh,'accepted');
+    await enqueue(freshId);
+    const [retry] = await claimMeta();
+    assert.equal(retry.event_id,retryId);
+    assert.equal(retry.attempts,2);
+    assert.deepEqual(await claimMeta(),[]);
+    await q(`update "astro-map".tracking_deliveries set lease_until=now()-interval '1 second' where event_id=$1`,[retryId]);
+    const [reclaimed] = await claimMeta();
+    assert.equal(reclaimed.event_id,retryId);
+    assert.notEqual(reclaimed.lease_id,retry.lease_id);
+    await finishMeta(retry,'retry');
+    await finishMeta(reclaimed,'accepted');
+    const missingId = 'am_' + 'e'.repeat(64);
+    await enqueue(missingId);
+    await finishMeta((await claimMeta())[0],'blocked');
+    assert.equal((await q(`select count(*)::int n from "astro-map".tracking_deliveries
+      where event_id=$1 and status='blocked' and not isfinite(next_attempt_at)`,[missingId]))[0].n,1);
+    assert.deepEqual(await claimMeta(),[]);
+    assert.equal((await q(`select count(*)::int n from "astro-map".tracking_deliveries
+      where provider='meta' and event_id in ($1,$2,$3) and status='accepted'`,[claimedEvent.event_id,freshId,retryId]))[0].n,3);
+    await db.exec("rollback");
     // New checkout inputs are durable, payment-gated and atomically release exactly one report job.
     await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215190000_astro_map_birth_confirmation.sql"), "utf8"));
     await db.exec(fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261215200000_astro_map_confirmed_full_name.sql"), "utf8"));
@@ -866,7 +953,10 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
     checkoutCalls = 0,
     duplicate = false,
     fingerprintChanged = false;
-  t.mock.method(server, "startSession", async () => ({ session, cookie: null }));
+  t.mock.method(server, "startSession", async (request, context) => {
+    const attribution = require("../src/lib/astro-map/attribution").readMapAttribution(request, context);
+    return { session: session && { ...session, attribution }, cookie: null };
+  });
   t.mock.method(
     require("../src/lib/us-soulmate-stripe"),
     "stripeCheckoutConfig",
@@ -874,8 +964,8 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
   );
   t.mock.method(payments, "createCheckout", async (order) => {
     checkoutCalls++;
-    assert.equal(order.amount_cents, 2700);
-    return { receiptUrl: payments.receiptPath(order.id), amount: 2700 };
+    assert.equal(order.amount_cents, {map:2700, love:3700, complete:4700}[order.plan_id]);
+    return { receiptUrl: payments.receiptPath(order.id), amount: order.amount_cents };
   });
   t.mock.method(server, "database", () => ({
     async rpc() { return { data: {} }; },
@@ -909,12 +999,14 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
       };
     },
   }));
-  const req = (origin = "https://astrorekha.com") =>
+  const req = (origin = "https://astrorekha.com", plan = "map") =>
     new NextRequest("https://astrorekha.com/api/us/astro-map/checkout", {
       method: "POST",
       headers: { origin, "Content-Type": "application/json" },
       body: JSON.stringify({
+        plan,
         checkoutKey: "22222222-2222-4222-8222-222222222222",
+        context: { gaClientId: "111.222", gaSessionId: "12345" },
         amount: 1,
         email: "attacker@example.invalid",
       }),
@@ -926,6 +1018,8 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
   let response = await POST(req());
   assert.equal(response.status, 200);
   assert.equal(stored.customer_email, session.customer_email);
+  assert.equal(stored.attribution.gaClientId, "111.222");
+  assert.equal(stored.attribution.gaSessionId, "12345");
   assert.equal(stored.customer_name, "Astro Map customer");
   assert.equal(stored.amount_cents, 2700);
   assert.ok(
@@ -936,9 +1030,21 @@ test("checkout rejects preview and cross-origin requests; server owns price and 
   response = await POST(req());
   assert.equal(response.status, 200);
   assert.equal(stored.id, firstId);
+  assert.equal((await POST(req(undefined,"love"))).status, 409);
+  assert.equal((await POST(req(undefined,"invalid"))).status, 400);
+  assert.equal((await POST(req(undefined,null))).status, 400);
   fingerprintChanged = true;
   assert.equal((await POST(req())).status, 409);
   assert.equal(checkoutCalls, 2);
+  fingerprintChanged = duplicate = false;
+  for (const [plan, cents] of [["love",3700],["complete",4700]]) {
+    const res = await POST(req(undefined, plan));
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.amount, cents);
+    assert.equal(json.tracking.amountCents, cents);
+    assert.equal(stored.plan_id, plan);
+  }
   session = null;
   assert.equal((await POST(req())).status, 400);
 });
@@ -1006,6 +1112,7 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
     id: "11111111-1111-4111-8111-111111111111",
     order_id: "us_am_" + "c".repeat(20),
     kind: "confirmation",
+    status: "sending",
     lease_id: "lease",
   };
   let claimed = false,
@@ -1020,11 +1127,15 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
     customer_name: "QA",
     customer_email: "qa@example.invalid",
     amount_cents: 2700,
+    currency: "USD",
+    paid_at: "2026-12-15T12:00:00Z",
     birth_details_required: true,
     birth_details_confirmed_at: null,
   }));
   t.mock.method(server, "database", () => ({
     async rpc(name) {
+      if (name === "us_astro_map_email_pipeline_version") return { data: 2 };
+      if (name === "begin_us_astro_map_delivery") return { data: true };
       assert.equal(name, "claim_us_astro_map_delivery");
       if (claimed) return { data: [] };
       claimed = true;
@@ -1052,18 +1163,19 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
           return this;
         },
         then(resolve) {
-          resolve({ error: null });
+          resolve({ error: null, data: [{ id: job.id }] });
         },
         async single() {
           assert.equal(table, "us_astro_map_invoices");
           return {
             data: {
-              number: "ARAM-FIXTURE",
+              number: "ARM-INV-00001",
               issued_at: new Date().toISOString(),
               snapshot: {
                 name: "QA",
                 email: "qa@example.invalid",
                 amount_cents: 2700,
+                currency: "USD",
               },
             },
           };
@@ -1076,8 +1188,8 @@ test("email worker checkpoints ambiguous sends and never retries them blindly", 
     assert.equal(JSON.parse(options.body).to[0].email, "qa@example.invalid");
     const html = JSON.parse(options.body).htmlContent;
     assert.match(html, /\$27\.00 payment/);
-    assert.match(html, /within 24 hours after you confirm/);
-    const recovery = new URL(html.match(/href="([^"]+)"/)[1]);
+    assert.match(JSON.parse(options.body).textContent, /within 24 hours after you confirm/);
+    const recovery = new URL(html.match(/href="(https:\/\/astrorekha.com[^"]+)"/)[1].replaceAll("&amp;", "&"));
     assert.equal(recovery.searchParams.get("order"), job.order_id);
     assert.equal(recovery.searchParams.has("access"), false);
     const token = new URLSearchParams(recovery.hash.slice(1)).get("access");
@@ -1156,6 +1268,10 @@ test("calculated report includes all planetary angles, accurate segment distance
 test("automatic worker resumes saved calculations after storage failure, validates private bytes, and never emails from preview", async (t) => {
   const server = require("../src/lib/astro-map/server"),
     payments = require("../src/lib/astro-map/payments");
+  const bundle=require('../src/lib/astro-map/report-bundle'), personalization=require('../src/lib/astro-map/report-personalization');
+  t.mock.method(personalization,'validateChartContext',report=>report.personalization);
+  const rendered=[];
+  t.mock.method(bundle,'renderBundleFile',async(kind,report)=>{rendered.push(kind);assert.equal(report.name,'Confirmed Customer');return Buffer.from('%PDF-1.4\n'+kind+'x'.repeat(5200)+'\n%%EOF');});
   const { runReportGeneration } = require("../src/lib/astro-map/report-worker");
   const previous = {};
   for (const [k, v] of Object.entries({
@@ -1191,18 +1307,18 @@ test("automatic worker resumes saved calculations after storage failure, validat
     payment_status: "paid",
     refunded_cents: 0,
     review_status: "pending",
-    answers: fullAnswers(),
+    answers: fullAnswers(), paid_at:'2026-12-15T00:00:00Z',birth_details_confirmed_at:'2026-12-15T00:01:00Z',birth_details:{fullName:'Confirmed Customer',birthPlace:'New York, NY, United States',birthDate:'1990-06-15',birthTime:'00:30',unknownTime:true},
   }));
   t.mock.method(server, "database", () => ({
     async rpc(name, args) {
+      if(name==="us_astro_map_generation_version")return {data:1};
       if (name === "claim_us_astro_map_report") {
         if (finished) return { data: [] };
         job.status = "running";
         return { data: [JSON.parse(JSON.stringify(job))] };
       }
-      assert.equal(name, "finish_us_astro_map_report");
-      assert.ok(files.has(args.p_path));
-      assert.equal(args.p_size, files.get(args.p_path).length);
+      assert.equal(name, "finish_us_astro_map_report_bundle");
+      assert.equal(args.p_files.length,4);for(const f of args.p_files){assert.ok(files.has(f.path));assert.equal(f.size,files.get(f.path).length);}
       finished = true;
       return { error: null };
     },
@@ -1254,23 +1370,24 @@ test("automatic worker resumes saved calculations after storage failure, validat
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls++;
     const b = JSON.parse(options.body);
-    if (url.endsWith("/calculate")) {
-      assert.equal(b.hour, 12);
-      assert.equal(b.minute, 0);
+    if (url.endsWith("/astro-map/birth")) {
+      assert.equal(b.hour, 0);
+      assert.equal(b.minute, 30);
       return Response.json({
         success: true,
         chart: {
           birth_data: {
             latitude: 40.7128,
             longitude: -74.006,
-            julian_day: 2448058.166667,
+            julian_day: 2448057.6875,
           },
         },
       });
     }
+    if(url.endsWith("/astro-map/context")){assert.equal(b.birth.hour,0);assert.equal(b.birth.minute,30);return Response.json({version:"test-context"});}
     assert.equal(url, "https://json.astrologyapi.com/v1/acg/travel");
     assert.equal(b.tzone, -4);
-    assert.equal(b.min, 0);
+    assert.equal(b.min, 30);
     return Response.json(require("./fixtures/astro-map-provider.json"));
   });
   assert.equal((await runReportGeneration()).failures, 1);
@@ -1278,22 +1395,22 @@ test("automatic worker resumes saved calculations after storage failure, validat
   assert.ok(job.checkpoint.report);
   assert.equal(job.checkpoint.report.approximate, true);
   assert.deepEqual(job.checkpoint.report.cityHighlights, []);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   job.lease_id = "lease2";
   job.attempts++;
   assert.equal((await runReportGeneration()).generated, 1);
-  assert.equal(calls, 2);
-  assert.equal(files.size, 1);
+  assert.equal(calls, 3);
+  assert.equal(files.size, 4);assert.deepEqual(rendered,["astrocartography","astrocartography","natal","love","numerology"]);
   assert.equal((await runReportGeneration()).generated, 0);
   process.env.VERCEL_ENV = "preview";
   assert.equal(
     (await runReportGeneration()).skipped,
     "Preview generation disabled",
   );
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });
 
-test("automatically approved reports attach the verified private PDF and record provider acceptance", async (t) => {
+test("approved report collections attach all four verified private PDFs and record provider acceptance", async (t) => {
   const crypto = require("node:crypto"),
     server = require("../src/lib/astro-map/server"),
     payments = require("../src/lib/astro-map/payments");
@@ -1309,7 +1426,7 @@ test("automatically approved reports attach the verified private PDF and record 
     else process.env.BREVO_API_KEY = oldKey;
   });
   const id = "us_am_" + "f".repeat(20),
-    bytes = Buffer.from("%PDF-fixture-generated-report"),
+    bytes = Buffer.from("%PDF-1.4\n" + "fixture".repeat(30) + "\n%%EOF"),
     patches = [];
   let claimed = false,
     sends = 0;
@@ -1320,12 +1437,16 @@ test("automatically approved reports attach the verified private PDF and record 
     payment_mode: "live",
     refunded_cents: 0,
     review_status: "approved",
+    report_bundle_approved_at: "2026-12-15T12:00:00Z",
+    paid_at: "2026-12-15T12:00:00Z",
     reviewed_by: "astro-map-automation",
     customer_name: "Taylor",
     customer_email: "qa@example.invalid",
   }));
   t.mock.method(server, "database", () => ({
     async rpc(name) {
+      if (name === "us_astro_map_email_pipeline_version") return { data: 2 };
+      if (name === "begin_us_astro_map_delivery") return { data: true };
       assert.equal(name, "claim_us_astro_map_delivery");
       if (claimed) return { data: [] };
       claimed = true;
@@ -1335,6 +1456,7 @@ test("automatically approved reports attach the verified private PDF and record 
             id: "fixture-job",
             order_id: id,
             kind: "report",
+            status: "sending",
             lease_id: "lease",
           },
         ],
@@ -1342,7 +1464,7 @@ test("automatically approved reports attach the verified private PDF and record 
     },
     from(table) {
       assert.ok(
-        ["us_astro_map_deliveries", "us_astro_map_assets"].includes(table),
+        ["us_astro_map_deliveries", "us_astro_map_report_files"].includes(table),
       );
       return {
         select() {
@@ -1365,7 +1487,12 @@ test("automatically approved reports attach the verified private PDF and record 
           return this;
         },
         then(resolve) {
-          resolve({ error: null });
+          resolve({ error: null, data: table === "us_astro_map_report_files"
+            ? ["astrocartography", "natal", "love", "numerology"].map(kind => ({
+                order_id: id, kind, storage_path: `${id}/${kind}.pdf`, size_bytes: bytes.length,
+                input_confirmed_at: "2026-12-15T12:00:00Z",
+                sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+              })) : [{ id: "fixture-job" }] });
         },
         async single() {
           return {
@@ -1394,6 +1521,7 @@ test("automatically approved reports attach the verified private PDF and record 
     assert.equal(url, "https://api.brevo.com/v3/smtp/email");
     const body = JSON.parse(options.body);
     assert.equal(body.to[0].email, "qa@example.invalid");
+    assert.equal(body.attachment.length, 4);
     assert.equal(body.attachment[0].content, bytes.toString("base64"));
     assert.ok(body.tags.includes("us_astro_map"));
     sends++;
@@ -1479,7 +1607,8 @@ test("tracking dispatcher excludes previews, waits for new Meta configuration an
   const job = { event_id: "us_am_tracking_test", lease_id: "test-lease", provider: "meta", attempts: 1, email: "test@example.com", event: { event_id: "us_am_tracking_test", event: "purchase", order_id: "us_am_tracking_test", step: "", page_path: "/us/astro-map/payment", created_at: new Date().toISOString(), environment: "production", amount_cents: 2700, attribution: {} } };
   try {
     keys.forEach(k => delete process.env[k]);
-    server.database = () => ({ rpc: async (name, args) => { calls.push([name, args]); return { data: name === "claim_us_astro_map_tracking" ? [job] : null }; } });
+    let queue = [job];
+    server.database = () => ({ rpc: async (name, args) => { calls.push([name, args]); return { data: name === "claim_us_astro_map_tracking" ? queue : null }; } });
     global.fetch = async (url, options) => { sent.push([url, JSON.parse(options.body)]); return new Response(JSON.stringify({ events_received: 1 }), { status: 200 }); };
     process.env.VERCEL_ENV = "preview";
     assert.deepEqual(await flushMapTracking(), { accepted: 0, deferred: 0 });
@@ -1493,6 +1622,17 @@ test("tracking dispatcher excludes previews, waits for new Meta configuration an
     assert.equal(sent.length, 1);
     assert.equal(sent[0][1].data[0].event_id, job.event_id);
     assert.equal(calls.at(-1)[1].p_status, "accepted");
+    // An identity failure is local. It should never reach Meta or become a transient retry.
+    const missing = { ...job, event_id:"am_unmatched", email:null, lease_id:"unmatched-lease",
+      event:{ ...job.event, event_id:"am_unmatched", event:"page_view", order_id:null } };
+    queue = [missing];
+    assert.deepEqual(await flushMapTracking(), {accepted:0,deferred:1});
+    assert.equal(sent.length,1);
+    assert.equal(calls.at(-1)[1].p_status,"blocked");
+    assert.equal(calls.at(-1)[1].p_error,"Missing Meta matching identity");
+    assert.equal(calls.at(-1)[1].p_lease,missing.lease_id);
+
+    queue = [job];
     global.fetch = async () => new Response("unavailable", { status: 503 });
     await flushMapTracking();
     assert.equal(calls.at(-1)[1].p_status, "retry");

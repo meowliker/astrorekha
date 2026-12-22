@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import {
   ASTRO_MAP_FUNNEL,
-  ASTRO_MAP_PRICE,
+  getMapPlan,
   completeAnswers,
   validUuid,
 } from "@/lib/astro-map/catalog";
@@ -39,6 +39,8 @@ export async function POST(request: NextRequest) {
       );
     if (!validUuid(body.checkoutKey))
       return json({ error: "Please reload checkout." }, 400);
+    const plan = getMapPlan(body.plan);
+    if (!plan) return json({ error: "Please reload and select a package." }, 400);
     const { mode } = stripeCheckoutConfig();
     // Existing keys are live. Local/preview checkouts never create live charges or orders.
     if (session.environment !== "production")
@@ -54,7 +56,8 @@ export async function POST(request: NextRequest) {
         session: session.id,
         answers: session.answers,
         email: session.customer_email,
-        amount: ASTRO_MAP_PRICE,
+        plan: plan.id,
+        amount: plan.price,
         mode,
       }),
     );
@@ -70,7 +73,8 @@ export async function POST(request: NextRequest) {
       answers: session.answers,
       attribution: session.attribution,
       environment: session.environment,
-      amount_cents: ASTRO_MAP_PRICE,
+      plan_id: plan.id,
+      amount_cents: plan.price,
       birth_details_required: true,
       currency: "USD",
       payment_mode: mode,
@@ -95,7 +99,7 @@ export async function POST(request: NextRequest) {
         );
       order = existing.data;
     } else if (result.error) throw new Error("Unable to create order");
-    if (!order) throw new Error("Missing order");
+    if (!order || order.plan_id !== plan.id || order.amount_cents !== plan.price) throw new Error("Invalid order package");
     const cookie = receiptCookie(order.id);
     const checkout = order.payment_status === "paid"
         ? { checkStatus: true, receiptUrl: receiptPath(order.id) }
@@ -106,7 +110,7 @@ export async function POST(request: NextRequest) {
     const event = await db.rpc("record_us_astro_map_stage", { p_session: session.id, p_event: "checkout", p_step: "" });
     if (event.error) console.error("[astro-map] Checkout event unavailable");
     let tracking;
-    try { tracking = await recordMapEvent(session, "checkout", "", "/us/astro-map/checkout"); scheduleMapTracking(); }
+    try { tracking = await recordMapEvent(session, "checkout", "", "/us/astro-map/checkout", undefined, plan.price); scheduleMapTracking(); }
     catch { console.warn("[astro-map] Checkout tracking could not be recorded"); }
     const response = json({ ...checkout, tracking });
     response.cookies.set(cookie);

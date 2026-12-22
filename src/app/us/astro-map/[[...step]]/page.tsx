@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { AstroMapFunnel } from "../funnel";
 export const metadata: Metadata = {
@@ -15,6 +15,7 @@ export default async function Page({
 }) {
   const { step } = await params;
   const page = step?.[0] || "welcome";
+  if (step?.length === 1 && page === "promo-code") redirect("/us/astro-map/offer");
   if (
     (step?.length || 0) > 1 ||
     ![
@@ -22,7 +23,6 @@ export default async function Page({
       "review",
       "quiz",
       "email",
-      "promo-code",
       "offer",
       "checkout",
       "payment",

@@ -26,7 +26,9 @@ import {
 } from "lucide-react";
 import {
   ASTRO_MAP_PATH,
-  ASTRO_MAP_PRICE,
+  ASTRO_MAP_PLANS,
+  getMapPlan,
+  type MapPlan,
   completeAnswers,
   money,
   personalizedStep,
@@ -43,7 +45,6 @@ import { ElementArt } from "./element-art";
 import { AnimatedInsight } from "./animated-insight";
 import { PlanetInsight } from "./planet-insight";
 import { GuidePreparation } from "./guide-preparation";
-import { PromoPage } from "./promo-page";
 import { OfferCountdown, OfferMessages } from "./offer-banner";
 import { JourneyStrip } from "./journey-strip";
 import { PlanetCards } from "./planet-cards";
@@ -124,6 +125,8 @@ export function AstroMapFunnel({
 }) {
   const router = useRouter(),
     params = useSearchParams(),
+    preview = process.env.NODE_ENV === "development" && page === "offer" && params.get("preview") === "pricing",
+    [plan, setPlan] = useState<MapPlan>(ASTRO_MAP_PLANS[0]),
     [answers, setAnswers] = useState<Answers>({}),
     [email, setEmail] = useState(""),
     [hydrated, setHydrated] = useState(false),
@@ -150,24 +153,25 @@ export function AstroMapFunnel({
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(STORAGE) || "null");
-      if (saved && saved.savedAt > Date.now() - 7 * 86400000) {
+      if (!preview && saved && saved.savedAt > Date.now() - 7 * 86400000) {
+        setPlan(getMapPlan(saved.plan) ?? ASTRO_MAP_PLANS[0]);
         setAnswers(sanitizeAnswers(saved.answers));
         setEmail(typeof saved.email === "string" ? saved.email : "");
       }
     } catch {}
     setHydrated(true);
-  }, []);
+  }, [preview]);
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || preview) return;
     try {
       sessionStorage.setItem(
         STORAGE,
-        JSON.stringify({ answers, email, savedAt: Date.now() }),
+        JSON.stringify({ answers, email, plan: plan.id, savedAt: Date.now() }),
       );
     } catch {}
-  }, [answers, email, hydrated]);
+  }, [answers, email, hydrated, preview, plan.id]);
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || preview) return;
     const event =
       page === "welcome"
         ? "landing"
@@ -177,16 +181,15 @@ export function AstroMapFunnel({
             ? "offer"
             : undefined;
     if (event) void saveProgress({ event }).catch(() => {});
-  }, [page, hydrated, offer]);
+  }, [page, hydrated, offer, preview]);
   const lastTrackedPage = useRef("");
   useEffect(() => {
     const key = `${page}:${stepIndex}`;
-    if (!hydrated || lastTrackedPage.current === key) return;
+    if (preview || !hydrated || lastTrackedPage.current === key) return;
     lastTrackedPage.current = key;
     if (page === "payment") return;
     trackMapEvent("page_view", { step: page === "quiz" ? quizSteps[stepIndex]?.id : undefined, eventKey: newMapEventId() });
-    if (page === "promo-code") trackMapEvent("promo_view");
-  }, [page, stepIndex, hydrated]);
+  }, [page, stepIndex, hydrated, preview]);
   useEffect(() => {
     setError("");
     heading.current?.focus({ preventScroll: true });
@@ -194,22 +197,28 @@ export function AstroMapFunnel({
   }, [page, stepIndex]);
   useEffect(() => {
     if (
-      hydrated &&
+      hydrated && !preview &&
       ["email", "offer", "checkout"].includes(page) &&
       !completeAnswers(answersRef.current)
     )
       router.replace(`${ASTRO_MAP_PATH}/quiz`);
-  }, [hydrated, page, router]);
+  }, [hydrated, page, router, preview]);
   useEffect(() => {
     if (!offer || !hydrated) return;
     const panel = document.getElementById("checkout");
     if (!panel) return;
+    if (preview) {
+      const target = window.matchMedia("(max-width: 700px)").matches
+        ? document.getElementById("package-selection")
+        : panel;
+      target?.scrollIntoView({ block: "center" });
+    }
     const observer = new IntersectionObserver(([entry]) =>
       setCheckoutVisible(entry.isIntersecting),
     );
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [offer, hydrated]);
+  }, [offer, hydrated, preview]);
   function update(value: string | string[]) {
     setAnswers((current) => ({ ...current, [step.id]: value }));
   }
@@ -260,22 +269,26 @@ export function AstroMapFunnel({
         consent,
         event: "email_saved",
       });
-      go("promo-code");
+      go("offer");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save your details.");
     } finally {
       setSaving(false);
     }
   }
+  const checkoutTracked = useRef(false);
   useEffect(() => {
-    if (offer && cardPaymentOpen) trackMapEvent("checkout_view");
-  }, [offer, cardPaymentOpen]);
+    if (offer && cardPaymentOpen && !preview && !checkoutTracked.current) {
+      checkoutTracked.current = true;
+      trackMapEvent("checkout_view", { plan: plan.id });
+    }
+  }, [offer, cardPaymentOpen, preview, plan.id]);
   const paymentChange = useCallback(
     (value: PayAction | null) => setPayment(value),
     [],
   );
   async function pay() {
-    if (!payment || saving) return;
+    if (!payment?.ready || !consent || saving || preview || !live) return;
     setSaving(true);
     setError("");
     try {
@@ -286,7 +299,7 @@ export function AstroMapFunnel({
         consent: true,
         event: "email_saved",
       });
-      const signature = JSON.stringify({ answers, email, amount: ASTRO_MAP_PRICE });
+      const signature = JSON.stringify({ answers, email, plan: plan.id, amount: plan.price });
       let attempt;
       try {
         attempt = JSON.parse(
@@ -319,7 +332,6 @@ export function AstroMapFunnel({
       else go("review");
     } else if (page === "review") router.push(ASTRO_MAP_PATH);
     else if (page === "email") go(`quiz?step=${quizSteps.length - 1}`);
-    else if (offer) go("promo-code");
     else go("email");
   };
   const value = answers[step.id];
@@ -358,7 +370,7 @@ export function AstroMapFunnel({
           <a href={ASTRO_MAP_PATH} className={styles.brand}>
             astrorekha<span>✦</span>
           </a>
-          {(offer || page === "promo-code") && email && (
+          {offer && email && (
             <span className={styles.account}>
               <Mail size={14} />
               {email}
@@ -760,7 +772,7 @@ export function AstroMapFunnel({
               </button>
               <p className={styles.hint}>
                 <ShieldCheck size={19} />
-                Your report is delivered by email after purchase.
+                Your order is delivered by email after purchase.
               </p>
               {error && (
                 <p role="alert" className={styles.error}>
@@ -770,9 +782,6 @@ export function AstroMapFunnel({
             </form>
           </div>
         </main>
-      )}
-      {page === "promo-code" && hydrated && (
-        <PromoPage headingRef={heading} onContinue={() => go("offer")} />
       )}
       {offer && hydrated && (
         <>
@@ -795,7 +804,7 @@ export function AstroMapFunnel({
                     Planetary lines based on your birth details
                   </p>
                   <p>
-                    <Mail />A personal report delivered to your inbox
+                    <Mail />Personalized guidance delivered to your inbox
                   </p>
                 </div>
                 <a href="#checkout" className={styles.primary}>
@@ -838,7 +847,7 @@ export function AstroMapFunnel({
                     {
                       Icon: Mail,
                       title: "Delivered by email",
-                      text: "Receive your reports within 24 hours after payment and confirmation of your details. Download them and keep them.",
+                      text: "Receive your selected package within 24 hours of confirming your details after payment. Every PDF is yours to keep.",
                     },
                   ].map(({ Icon, title, text }) => (
                     <div className={styles.trustItem} key={title}>
@@ -853,13 +862,24 @@ export function AstroMapFunnel({
                   ))}
                 </section>
                 <section
+                  id="package-selection"
                   className={styles.paymentPanel}
                   aria-label="Astro Map checkout"
                 >
-                  <CheckoutSummary />
+                  <CheckoutSummary
+                    plan={plan}
+                    disabled={saving}
+                    onSelect={(next) => {
+                      setPayment(null);
+                      setConsent(false);
+                      setError("");
+                      setPlan(next);
+                    }}
+                  />
                   <button
                     type="button"
                     className={styles.cardPaymentButton}
+                    disabled={saving}
                     aria-expanded={cardPaymentOpen}
                     aria-controls="astro-map-card-payment"
                     onClick={() => setCardPaymentOpen((open) => !open)}
@@ -878,7 +898,7 @@ export function AstroMapFunnel({
                           Edit
                         </button>
                       </div>
-                      <StripeFields onChange={paymentChange} />
+                      {!preview && <StripeFields key={plan.id} plan={plan} onChange={paymentChange} />}
                       <label className={styles.consent}>
                         <input
                           type="checkbox"
@@ -913,7 +933,7 @@ export function AstroMapFunnel({
                       >
                         {saving
                           ? "Processing securely…"
-                          : `Get My Astro Map — ${money(ASTRO_MAP_PRICE)}`}
+                          : `Get My Astro Map — ${money(plan.price)}`}
                       </button>
                       {!live && (
                         <p className={styles.hint}>
@@ -957,7 +977,7 @@ export function AstroMapFunnel({
                 ],
                 [
                   "Is this a subscription?",
-                  `No. Your ${money(ASTRO_MAP_PRICE)} payment is a one-time purchase of your personalized Astro Map PDF report. There are no recurring charges, subscription fees, or renewals. Once your report arrives by email, you can download it and keep it to revisit whenever you like. You don't need to renew or cancel anything.`,
+                  `No. You pay once for your selected package. There are no recurring charges, subscription fees, or renewals. You can download and keep every PDF in your package. You don't need to renew or cancel anything.`,
                 ],
               ].map(([q, a], i) => (
                 <details key={q} open={i === 0}>

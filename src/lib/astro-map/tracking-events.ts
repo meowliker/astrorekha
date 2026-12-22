@@ -1,4 +1,4 @@
-import { ASTRO_MAP_PRICE, ASTRO_MAP_PROMO_CODE } from "./catalog";
+import { ASTRO_MAP_PRICE } from "./catalog";
 export const eventNames = ["page_view", "landing", "quiz_started", "quiz_step", "quiz_completed", "email_saved", "promo_view", "offer", "checkout_view", "payment_info", "checkout", "checkout_error", "purchase"] as const;
 export type MapEvent = typeof eventNames[number];
 export const eventMapping: Record<MapEvent, { ga: string; meta: string; custom?: boolean }> = {
@@ -22,7 +22,7 @@ export function eventCommerce(event: MapEvent, cents = ASTRO_MAP_PRICE) {
   const items = [{ item_id: "astro_map_report", item_name: "Personalized Astro Map Report", price: value, quantity: 1 }];
   const commerce = ["landing", "offer", "promo_view", "checkout_view", "payment_info", "checkout", "purchase"].includes(event);
   return {
-    ga: { funnel: "us_astro_map", ...(commerce ? { value, currency: "USD", items, ...(cents === ASTRO_MAP_PRICE ? { coupon: ASTRO_MAP_PROMO_CODE } : {}) } : {}) },
+    ga: { funnel: "us_astro_map", ...(commerce ? { value, currency: "USD", items } : {}) },
     meta: { funnel: "us_astro_map", ...(commerce ? { value, currency: "USD", content_ids: ["astro_map_report"], content_name: "Personalized Astro Map Report", content_type: "product", num_items: 1 } : {}) },
   };
 }

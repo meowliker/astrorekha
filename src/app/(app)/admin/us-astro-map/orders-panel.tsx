@@ -1,4 +1,5 @@
 "use client";
+import { reportsForPlan } from "@/lib/astro-map/catalog";
 import AdSourceBadge from "@/components/admin/AdSourceBadge";
 
 import Link from "next/link";
@@ -251,7 +252,7 @@ export function AstroMapOrders({ reports }: { reports: boolean }) {
                         </td>
                         <td className="max-w-[260px] px-4 py-3">
                           <p className="truncate text-white/75">Astro Map</p>
-                          <p className="mt-1 text-xs text-white/45">{files.length} of 4 reports ready</p>
+                          <p className="mt-1 text-xs text-white/45">{files.length} of {reportsForPlan(order.plan_id).length} PDFs ready</p>
                           {reports &&
                             files.map((file) => (
                               <p key={file.kind} className="text-xs capitalize text-white/55">

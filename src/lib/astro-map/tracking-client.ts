@@ -70,11 +70,11 @@ function alreadySent(id: string) {
   return false;
 }
 
-function emitBrowser(event: MapEvent, id: string, step: string, pagePath: string, environment: string) {
+function emitBrowser(event: MapEvent, id: string, step: string, pagePath: string, environment: string, amountCents?: number) {
   if (environment !== "production" || !trackingProduction(location.hostname) || event === "purchase") return;
   if (alreadySent(id)) return;
   const mapping = eventMapping[event];
-  const commerce = eventCommerce(event);
+  const commerce = eventCommerce(event, amountCents);
   const ga = astroMapGaId();
   if (/^G-[A-Z0-9]+$/.test(ga)) {
     configureMapGa();
@@ -94,10 +94,10 @@ function emitBrowser(event: MapEvent, id: string, step: string, pagePath: string
 
 export function emitMapTrackingResult(value: unknown, pagePath = location.pathname) {
   if (!value || typeof value !== "object") return;
-  const tracking = value as { event: MapEvent; eventId: string; step: string; environment: string };
+  const tracking = value as { event: MapEvent; eventId: string; step: string; environment: string; amountCents?: number };
   if (!eventMapping[tracking.event] || typeof tracking.eventId !== "string") return;
   const send = () => {
-    try { emitBrowser(tracking.event, tracking.eventId, tracking.step, pagePath, tracking.environment); }
+    try { emitBrowser(tracking.event, tracking.eventId, tracking.step, pagePath, tracking.environment, tracking.amountCents); }
     catch { /* Tracking cannot block payment. */ }
   };
   try {
@@ -134,6 +134,6 @@ export function saveMapProgress(body: Record<string, unknown>, identity?: Awaite
   saveQueue = next;
   return next;
 }
-export function trackMapEvent(event: Exclude<MapEvent, "purchase">, options: { step?: string; eventKey?: string } = {}) {
+export function trackMapEvent(event: Exclude<MapEvent, "purchase">, options: { step?: string; eventKey?: string; plan?: string } = {}) {
   void saveMapProgress({ event, ...options }).catch(() => {});
 }

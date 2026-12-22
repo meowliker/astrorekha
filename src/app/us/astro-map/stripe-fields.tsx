@@ -6,7 +6,7 @@ import {
   confirmInlinePayment,
   type PaymentElement,
 } from "../soulmate/stripe-inline-client";
-import { ASTRO_MAP_PRICE } from "@/lib/astro-map/catalog";
+import type { MapPlan } from "@/lib/astro-map/catalog";
 import { trackMapEvent, emitMapTrackingResult, readMapGaIdentity } from "@/lib/astro-map/tracking-client";
 import styles from "./astro-map.module.css";
 export type PayAction = {
@@ -15,7 +15,9 @@ export type PayAction = {
 };
 export function StripeFields({
   onChange,
+  plan,
 }: {
+  plan: MapPlan;
   onChange: (value: PayAction | null) => void;
 }) {
   const container = useRef<HTMLDivElement>(null),
@@ -48,7 +50,7 @@ export function StripeFields({
         const stripe = Stripe(key);
         const elements = stripe.elements({
           mode: "payment",
-          amount: ASTRO_MAP_PRICE,
+          amount: plan.price,
           currency: "usd",
           allowedPaymentMethodTypes: ["card"],
           paymentMethodCreation: "manual",
@@ -78,11 +80,11 @@ export function StripeFields({
                   elements,
                   email,
                 );
-                trackMapEvent("payment_info");
+                trackMapEvent("payment_info", { plan: plan.id });
                 const response = await fetch("/api/us/astro-map/checkout", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ checkoutKey, context: await identity }),
+                  body: JSON.stringify({ checkoutKey, plan: plan.id, context: await identity }),
                 });
                 const result = await response.json();
                 if (!response.ok)
@@ -97,7 +99,7 @@ export function StripeFields({
                   throw new Error("Invalid receipt.");
                 if (!result.checkStatus) {
                   if (
-                    result.amount !== ASTRO_MAP_PRICE ||
+                    result.amount !== plan.price ||
                     typeof result.clientSecret !== "string"
                   )
                     throw new Error("Payment total changed. Please reload.");
@@ -110,7 +112,7 @@ export function StripeFields({
                   const loaded = await checkout.loadActions();
                   if (loaded.type === "error")
                     throw new Error(loaded.error.message);
-                  await confirmInlinePayment(loaded.actions, ASTRO_MAP_PRICE, {
+                  await confirmInlinePayment(loaded.actions, plan.price, {
                     paymentMethod: method,
                   });
                 }
@@ -160,7 +162,7 @@ export function StripeFields({
       window.clearTimeout(timer);
       element?.destroy();
     };
-  }, [onChange, retry]);
+  }, [onChange, retry, plan]);
   return (
     <div>
       {loading && (

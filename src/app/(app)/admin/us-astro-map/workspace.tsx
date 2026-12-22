@@ -41,7 +41,7 @@ export type Dashboard = {
   generated: number;
   bundlesReady: number;
   delivered: number;
-  products: { kind: string; generated: number }[];
+  products: { kind: string; purchased: number; generated: number }[];
   tracking: {
     event: string;
     provider: string;
@@ -410,7 +410,7 @@ export default function AstroMapAdmin({ tab }: { tab: string }) {
                         {ASTRO_MAP_REPORT_ATTACHMENTS.map((a) => (
                           <tr key={a.kind} className="border-t border-white/10">
                             <td className="py-4">{a.title}</td>
-                            <td>{report.paidOrders}</td>
+                            <td>{report.products.find((p) => p.kind === a.kind)?.purchased || 0}</td>
                             <td>{report.products.find((p) => p.kind === a.kind)?.generated || 0}</td>
                           </tr>
                         ))}

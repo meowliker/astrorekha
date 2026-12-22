@@ -1,9 +1,25 @@
 /** This product never participates in the main or Soulmate product catalogues. */
 export const ASTRO_MAP_FUNNEL = "us_astro_map";
 export const ASTRO_MAP_PRICE = 2700;
-export const ASTRO_MAP_ORIGINAL_PRICE = 5200;
 export const ASTRO_MAP_DISCOUNT_PERCENT = 48;
-export const ASTRO_MAP_PROMO_CODE = "ASTRO48";
+export const REPORT_KINDS = ["astrocartography", "natal", "love", "numerology"] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+export const ASTRO_MAP_PLANS = [
+  { id: "map", name: "Astro Map", price: ASTRO_MAP_PRICE, originalPrice: 5200, reports: ["astrocartography"] },
+  { id: "love", name: "Astro Map + Love", price: 3700, originalPrice: 7100, reports: ["astrocartography", "love"] },
+  { id: "complete", name: "Complete collection", price: 4700, originalPrice: 9000, reports: REPORT_KINDS },
+] as const satisfies readonly { id: string; name: string; price: number; originalPrice: number; reports: readonly ReportKind[] }[];
+export type MapPlan = (typeof ASTRO_MAP_PLANS)[number];
+export type MapPlanId = MapPlan["id"];
+export const getMapPlan = (id: unknown) => ASTRO_MAP_PLANS.find((plan) => plan.id === id);
+
+// Pre-package purchases included the entire collection at both $27 and $37.
+export function reportsForPlan(id?: string | null): readonly ReportKind[] {
+  if (id == null) return REPORT_KINDS;
+  const plan = getMapPlan(id);
+  if (!plan) throw new Error("Unknown Astro Map package");
+  return plan.reports;
+}
 export const ASTRO_MAP_DELIVERY_HOURS = 24;
 export const ASTRO_MAP_PATH = "/us/astro-map";
 export const ASTRO_MAP_BUCKET = "us-astro-map-reports-private";

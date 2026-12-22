@@ -1,4 +1,4 @@
-import { ASTRO_MAP_REPORT_ATTACHMENTS, type AstroMapReportKind } from "./report-delivery-template";
+import { attachmentsForPlan, type AstroMapReportKind } from "./report-delivery-template";
 import { scheduledReportTime } from "./admin-metrics";
 
 export type Order = {
@@ -9,6 +9,7 @@ export type Order = {
   customer_name: string;
   customer_email: string;
   amount_cents: number;
+  plan_id?: string | null;
   payment_status: string;
   review_status: string;
   report_bundle_approved_at?: string | null;
@@ -124,7 +125,7 @@ export function mapOrderStage(order: Order, details?: Detail) {
     return stage("failed", "Failed", "Confirmation email needs attention");
   if (awaitingBirthDetails(order))
     return stage("ordered", "Ordered", "Awaiting birth details", order.paid_at);
-  const ready = ASTRO_MAP_REPORT_ATTACHMENTS.every((r) => files.some((f) => f.kind === r.kind));
+  const ready = attachmentsForPlan(order.plan_id).every((r) => files.some((f) => f.kind === r.kind));
   if (ready && order.report_bundle_approved_at && report?.status === "queued")
     return stage(
       "scheduled",

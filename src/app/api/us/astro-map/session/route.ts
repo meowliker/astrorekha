@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import {
   completeAnswers,
+  getMapPlan,
   quizSteps,
   sanitizeAnswers,
 } from "@/lib/astro-map/catalog";
@@ -80,7 +81,8 @@ export async function POST(request: NextRequest) {
       }
       const path = typeof body.pagePath === "string" && /^\/us\/astro-map(?:\/(?:welcome|review|quiz|email|promo-code|offer|checkout|payment))?$/.test(body.pagePath) ? body.pagePath : "/us/astro-map";
       const key = typeof body.eventKey === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(body.eventKey) ? body.eventKey : undefined;
-      tracking = await recordMapEvent(session, event, step, path, key);
+      const plan = ["checkout_view", "payment_info"].includes(event) ? getMapPlan(body.plan) : undefined;
+      tracking = await recordMapEvent(session, event, step, path, key, plan?.price);
       scheduleMapTracking();
     }
     const response = json({ ok: true, tracking });

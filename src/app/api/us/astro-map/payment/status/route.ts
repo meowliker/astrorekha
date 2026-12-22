@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
       orderId: id,
       status: order.payment_status,
       amount: order.amount_cents,
+      planId: order.plan_id ?? null,
       deliveryDueAt: order.birth_details_confirmed_at
         ? new Date(Date.parse(order.birth_details_confirmed_at) + 24 * 3600000).toISOString()
         : order.delivery_due_at,

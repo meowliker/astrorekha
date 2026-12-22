@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { ASTRO_MAP_BUCKET } from "./catalog";
+import { ASTRO_MAP_BUCKET, reportsForPlan } from "./catalog";
 import { database } from "./server";
 import { needsBirthDetails } from "./birth-details";
 import { receiptAccessUrl } from "./receipt-access";
@@ -27,11 +27,11 @@ async function confirmationInput(order: MapOrder): Promise<AstroMapConfirmationI
   const result = await database().from("us_astro_map_invoices").select("*").eq("order_id", order.id).single();
   if (result.error || !result.data) throw new Error("Invoice unavailable");
   const i = result.data, s = i.snapshot;
-  if (order.payment_status !== "paid" || s.amount_cents !== order.amount_cents || s.currency !== order.currency || s.email !== order.customer_email)
+  if (order.payment_status !== "paid" || (s.plan_id ?? null) !== (order.plan_id ?? null) || s.amount_cents !== order.amount_cents || s.currency !== order.currency || s.email !== order.customer_email)
     throw new Error("Invoice does not match the verified order");
   // Older issued invoices retain their number and original paid amount. Never invent a historic discount.
   return {
-    number: i.number, orderId: order.id, customerName: s.name, customerEmail: s.email,
+    planId: s.plan_id, number: i.number, orderId: order.id, customerName: s.name, customerEmail: s.email,
     paidAt: i.issued_at, detailsConfirmedAt: order.birth_details_confirmed_at || (order.birth_details_required ? null : order.paid_at),
     currency: s.currency, subtotalCents: s.subtotal_cents ?? s.amount_cents,
     discountCents: s.discount_cents ?? 0, taxCents: s.tax_cents ?? 0,
@@ -48,7 +48,8 @@ export async function invoicePdf(orderId: string) {
 export async function reportAttachments(order: MapOrder) {
   const db = database();
   const assets = await db.from("us_astro_map_report_files").select("*").eq("order_id", order.id);
-  if (assets.error || assets.data?.length !== 4) throw new Error("Complete report collection unavailable");
+  const kinds = reportsForPlan(order.plan_id);
+  if (assets.error || assets.data?.length !== kinds.length || !kinds.every(kind => assets.data.some(asset => asset.kind === kind))) throw new Error("Complete report collection unavailable");
   const confirmed = order.birth_details_confirmed_at || order.paid_at;
   if (!confirmed || assets.data.reduce((sum, a) => sum + a.size_bytes, 0) > 6 * 1024 * 1024)
     throw new Error("Invalid report collection");
@@ -176,6 +177,7 @@ export async function runDeliveries() {
       const report = job.kind === "report";
       const rendered = report
         ? buildAstroMapReportDelivery({
+            planId: order.plan_id,
             customerName: order.birth_details?.fullName || order.customer_name,
             customerEmail: order.customer_email, orderId: order.id,
           }, await reportAttachments(order))

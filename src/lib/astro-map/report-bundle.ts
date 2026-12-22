@@ -5,8 +5,8 @@ import {renderNatalReportDraft} from './natal-report-pdf-draft';
 import {renderLoveReportDraft} from './love-report-pdf-draft';
 import {renderNumerologyReportDraft} from './numerology-report-pdf-draft';
 import {validateChartContext,type PersonalizedMapReport} from './report-personalization';
-export const REPORT_KINDS=['astrocartography','natal','love','numerology'] as const;
-export type ReportKind=typeof REPORT_KINDS[number];
+import type { ReportKind } from "./catalog";
+export { REPORT_KINDS, type ReportKind } from "./catalog";
 export const REPORT_GENERATOR_VERSION='astro-map-bundle-v1';
 function canonical(value:unknown):unknown { if(Array.isArray(value))return value.map(canonical);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,canonical(item)]));return value; }
 export function reportInputHash(value:unknown){return crypto.createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');}

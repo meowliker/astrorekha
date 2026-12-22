@@ -1,8 +1,11 @@
+import { attachmentsForPlan } from "./report-delivery-template";
+import type { MapPlanId } from "./catalog";
 /** Side-effect-free email and invoice renderer. Used by the paid-order delivery worker. */
 import { jsPDF } from "jspdf";
 import { installUnicodeText, fittedPdfFontSize } from "./pdf-unicode";
 
 export interface AstroMapConfirmationInvoice {
+  planId?: MapPlanId | null;
   number: string;
   orderId: string;
   customerName: string;
@@ -22,12 +25,6 @@ export interface ConfirmationRenderOptions {
   preview?: boolean;
 }
 const SUPPORT = "team@astrorekha.com";
-const REPORTS = [
-  "Astrocartography Report",
-  "Natal Chart Report",
-  "Love Report",
-  "Numerology Report",
-];
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -137,13 +134,18 @@ export function astroMapConfirmationEmail(
     first = i.customerName.trim().split(/\s+/)[0];
   const subject = "Your Astro-map order is confirmed";
   const preheader = `Thank you, ${first}. ${money(i.totalCents)} paid. Your invoice ${i.number} is attached.`;
+  const reports = attachmentsForPlan(i.planId).map((report) => report.title);
+  const single = reports.length === 1;
+  const preparing = due
+    ? (single ? "your map is being prepared" : "your reports are being prepared")
+    : "we’re ready to begin once your details are confirmed";
   const arrivalTitle = due
-    ? "Your reports arrive within 24 hours"
+    ? (single ? "Your map arrives within 24 hours" : "Your reports arrive within 24 hours")
     : "One more step: confirm your details";
   const arrivalBody = due
-    ? `Your details are confirmed. We’ll email your four personalized reports within 24 hours.`
-    : "Confirm your full name and birth details so we can prepare your reports. Your 24-hour delivery window starts once those details are saved.";
-  const reportRows = REPORTS.map(
+    ? `Your details are confirmed. We’ll email your ${single ? "personalized map" : reports.length === 2 ? "map and Love Report" : "four personalized reports"} within 24 hours.`
+    : "Please confirm your full name and birth details. We’ll email your order within 24 hours after you confirm them.";
+  const reportRows = reports.map(
     (report, index) =>
       `<tr><td style="padding:10px 0;border-bottom:1px solid #e9e4ef;color:#40374b;font-size:14px;line-height:22px">${h(report)}</td><td align="right" style="padding:10px 0 10px 12px;border-bottom:1px solid #e9e4ef;color:${index ? "#7050ab" : "#251c31"};font-size:14px;white-space:nowrap">${index ? money(0) : money(i.subtotalCents)}</td></tr>`,
   ).join("");
@@ -157,7 +159,7 @@ export function astroMapConfirmationEmail(
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#15101e" style="width:100%;max-width:600px;border:1px solid #30243d;border-radius:18px;overflow:hidden">
 <tr><td height="4" bgcolor="#8b5cf6" style="height:4px;font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td class="pad" style="padding:34px 40px 0"><p style="margin:0;color:#fb718f;font-size:27px;font-weight:700;letter-spacing:-1px">astrorekha</p></td></tr>
-<tr><td class="pad" style="padding:32px 40px 25px"><p style="margin:0 0 15px;font-size:11px;font-weight:700;letter-spacing:2px;color:#bda1f4">ORDER CONFIRMED</p><h1 class="headline" style="margin:0;color:#f5f1ff;font-size:39px;line-height:46px;letter-spacing:-1px;font-weight:700">Your cosmic journey<br>starts here.</h1><p style="margin:22px 0 0;font-size:15px;line-height:25px;color:#c9c1d5">Hi ${h(first)},<br>Thank you for choosing AstroRekha. Your <strong style="color:#f5f1ff">${money(i.totalCents)} payment is confirmed</strong>, and ${due ? "your reports are being prepared" : "we’re ready to prepare your reports once your details are confirmed"}.</p></td></tr>
+<tr><td class="pad" style="padding:32px 40px 25px"><p style="margin:0 0 15px;font-size:11px;font-weight:700;letter-spacing:2px;color:#bda1f4">ORDER CONFIRMED</p><h1 class="headline" style="margin:0;color:#f5f1ff;font-size:39px;line-height:46px;letter-spacing:-1px;font-weight:700">Your cosmic journey<br>starts here.</h1><p style="margin:22px 0 0;font-size:15px;line-height:25px;color:#c9c1d5">Hi ${h(first)},<br>Thank you for choosing AstroRekha. Your <strong style="color:#f5f1ff">${money(i.totalCents)} payment is confirmed</strong>, and ${preparing}.</p></td></tr>
 <tr><td class="pad" style="padding:0 40px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#261b38" style="border-left:3px solid #a78bfa;border-radius:0 10px 10px 0"><tr><td style="padding:19px 20px"><p style="margin:0 0 8px;color:#f1eaff;font-size:16px;font-weight:700;line-height:23px">${arrivalTitle}</p><p style="margin:0;color:#cbbddd;font-size:13px;line-height:22px">${arrivalBody}</p></td></tr></table></td></tr>
 <tr><td class="pad" style="padding:0 40px 29px"><p style="margin:0 0 16px;color:#a99ab9;font-size:11px;letter-spacing:1.5px;font-weight:700">ORDER DETAILS</p><p style="margin:0;color:#e7dfee;font-size:13px;line-height:23px"><strong>${h(i.customerName)}</strong><br><a href="mailto:${h(i.customerEmail)}" style="color:#bfb1ce;text-decoration:none;overflow-wrap:anywhere">${h(i.customerEmail)}</a></p><p style="margin:13px 0 0;color:#aa9cb9;font-size:11px;line-height:20px;overflow-wrap:anywhere;word-break:break-word">Order ID: ${h(i.orderId)}<br>Placed ${h(dateTime(i.paidAt))}</p></td></tr>
 <tr><td class="pad" style="padding:0 40px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#faf8fd" style="border-radius:12px"><tr><td class="receipt-pad" style="padding:27px 26px">
@@ -169,7 +171,7 @@ ${!due ? `<tr><td class="pad" style="padding:0 40px 28px"><a href="${h(i.orderUr
 <tr><td class="pad" style="padding:25px 40px 30px;border-top:1px solid #30243d"><p style="margin:0 0 13px;color:#ddd2e8;font-size:14px;line-height:23px">With warmth,<br><strong>The AstroRekha team</strong></p><p style="margin:0;color:#9f90ad;font-size:12px;line-height:21px">Questions about your order? <a href="mailto:${SUPPORT}" style="color:#c2a0ff;text-decoration:underline">${SUPPORT}</a><br>Please include your order ID so we can help.</p></td></tr>
 </table><p style="margin:21px 0 0;color:#81738f;font-size:11px;line-height:19px;text-align:center">AstroRekha &nbsp; · &nbsp; Made for your journey.<br>You’re receiving this email because you placed an order.</p>
 </td></tr></table></body></html>`;
-  const text = `Hi ${i.customerName},\n\nYour AstroRekha order is confirmed. Your ${money(i.totalCents)} payment is confirmed, and ${due ? "your reports are being prepared" : "we’re ready to prepare your reports once your details are confirmed"}.\n\n${due ? "Your details are confirmed. We’ll email your four personalized reports within 24 hours." : "Please confirm your full name and birth details using the link below. Your reports will arrive within 24 hours after you confirm them."}\n\nORDER DETAILS\nName: ${i.customerName}\nEmail: ${i.customerEmail}\nOrder ID: ${i.orderId}\nPlaced: ${dateTime(i.paidAt)}\n\nYOUR ORDER SUMMARY\n${REPORTS.map((r, n) => `${r}: ${n ? money(0) : money(i.subtotalCents)}`).join("\n")}\n${i.discountCents ? `Discount${i.promotionCode ? ` (${i.promotionCode})` : ""}: -${money(i.discountCents)}\n` : ""}${i.taxCents ? `Tax: ${money(i.taxCents)}\n` : ""}Total paid: ${money(i.totalCents)}\n\nInvoice: ${i.number}\nYour PDF invoice is attached.${!due ? `\n\nConfirm your details: ${i.orderUrl}` : ""}\n\nWith warmth,\nThe AstroRekha team\n${SUPPORT}`;
+  const text = `Hi ${i.customerName},\n\nYour AstroRekha order is confirmed. Your ${money(i.totalCents)} payment is confirmed, and ${preparing}.\n\n${arrivalBody}\n\nORDER DETAILS\nName: ${i.customerName}\nEmail: ${i.customerEmail}\nOrder ID: ${i.orderId}\nPlaced: ${dateTime(i.paidAt)}\n\nYOUR ORDER SUMMARY\n${reports.map((r, n) => `${r}: ${n ? money(0) : money(i.subtotalCents)}`).join("\n")}\n${i.discountCents ? `Discount${i.promotionCode ? ` (${i.promotionCode})` : ""}: -${money(i.discountCents)}\n` : ""}${i.taxCents ? `Tax: ${money(i.taxCents)}\n` : ""}Total paid: ${money(i.totalCents)}\n\nInvoice: ${i.number}\nYour PDF invoice is attached.${!due ? `\n\nConfirm your details: ${i.orderUrl}` : ""}\n\nWith warmth,\nThe AstroRekha team\n${SUPPORT}`;
   return { subject, preheader, html, text };
 }
 
@@ -238,7 +240,7 @@ export function generateAstroMapConfirmationInvoice(
   t("DESCRIPTION", 23, start, 8, true, violet);
   right("AMOUNT (USD)", start, 8, true, violet);
   let y = start + 17;
-  REPORTS.forEach((report, index) => {
+  attachmentsForPlan(i.planId).forEach(({title: report}, index) => {
     t(report, index ? 29 : 23, y, 10, index === 0);
     right(
       index ? money(0) : money(i.subtotalCents),

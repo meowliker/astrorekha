@@ -2,9 +2,9 @@ import crypto from "node:crypto";
 import { database } from "./server";
 import { confirmedReportAnswers } from "./birth-details";
 import { getOrder } from "./payments";
-import { ASTRO_MAP_BUCKET, completeAnswers, reportBirthTime } from "./catalog";
+import { ASTRO_MAP_BUCKET, reportsForPlan, completeAnswers, reportBirthTime } from "./catalog";
 import { buildMapReport, type MapReport } from "./report";
-import { renderBundleFile, REPORT_KINDS, REPORT_GENERATOR_VERSION, reportInputHash, type ReportKind } from "./report-bundle";
+import { renderBundleFile, REPORT_GENERATOR_VERSION, reportInputHash, type ReportKind } from "./report-bundle";
 import {validateChartContext, type ChartContext, type PersonalizedMapReport} from "./report-personalization";
 import cities from "./report-cities.json";
 type StoredFile={kind:ReportKind;path:string;sha:string;size:number};
@@ -58,7 +58,8 @@ export async function runReportGeneration() {
       throw new Error("Birth information is incomplete");
     if(typeof answers.name!=="string"||answers.name.trim().length<2||answers.name.length>120)
       throw new Error("Birth details need a confirmed full name before report generation");
-    const input={version:REPORT_GENERATOR_VERSION,confirmedAt:order.birth_details_confirmed_at||null,details:order.birth_details||null,answers:order.answers};
+    const kinds = reportsForPlan(order.plan_id);
+    const input={...(order.plan_id ? {plan:order.plan_id} : {}),version:REPORT_GENERATOR_VERSION,confirmedAt:order.birth_details_confirmed_at||null,details:order.birth_details||null,answers:order.answers};
     const inputHash=reportInputHash(input);
     // A previous single-map checkpoint is deliberately recalculated once. Never mix generations.
     if(!job.checkpoint.input){job.checkpoint={};await checkpoint(job,"birth",{input,inputHash});}
@@ -190,7 +191,7 @@ export async function runReportGeneration() {
       const bytes=Buffer.from(await stored.data.arrayBuffer());
       if(bytes.length!==file.size||bytes.subarray(0,5).toString()!=='%PDF-'||crypto.createHash('sha256').update(bytes).digest('hex')!==file.sha)throw new Error("Stored report checksum mismatch");
     }
-    for(const kind of REPORT_KINDS){
+    for(const kind of kinds){
       const saved=job.checkpoint.files?.[kind];
       if(saved){if(saved.kind!==kind)throw new Error("Stored report kind mismatch");await verify(saved);continue;}
       const pdf=await renderBundleFile(kind,personalized);
@@ -204,7 +205,7 @@ export async function runReportGeneration() {
       await verify(file);
       await checkpoint(job,"pdf",{files:{...job.checkpoint.files,[kind]:file}});
     }
-    const files=REPORT_KINDS.map(kind=>job.checkpoint.files![kind]!);
+    const files=kinds.map(kind=>job.checkpoint.files![kind]!);
     if(files.reduce((sum,f)=>sum+f.size,0)>6*1024*1024)throw new Error("Report bundle exceeds the email attachment limit");
     const finish=await db.rpc("finish_us_astro_map_report_bundle",{
       p_order:job.order_id,p_lease:job.lease_id,p_input:job.checkpoint.input,p_files:files,

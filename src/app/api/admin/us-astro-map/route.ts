@@ -14,7 +14,7 @@ import { readAdminAccess, withAdminAccess } from "@/lib/admin-access";
 import { ASTRO_MAP_BUCKET, validOrderId } from "@/lib/astro-map/catalog";
 import { database, json, limitedJson } from "@/lib/astro-map/server";
 import { getOrder, reconcileOrder } from "@/lib/astro-map/payments";
-import { ASTRO_MAP_REPORT_ATTACHMENTS } from "@/lib/astro-map/report-delivery-template";
+import { ASTRO_MAP_REPORT_ATTACHMENTS, attachmentsForPlan } from "@/lib/astro-map/report-delivery-template";
 import { invoicePdf, reconcileDelivery } from "@/lib/astro-map/delivery";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -110,7 +110,7 @@ async function handleGET(request: NextRequest) {
     let query = db
       .from("us_astro_map_orders")
       .select(
-        "id,environment,payment_mode,attribution,report_bundle_approved_at,customer_name,customer_email,amount_cents,payment_status,review_status,paid_at,created_at,delivery_due_at,refunded_cents,birth_details_required,birth_details_confirmed_at,birth_details",
+        "id,plan_id,environment,payment_mode,attribution,report_bundle_approved_at,customer_name,customer_email,amount_cents,payment_status,review_status,paid_at,created_at,delivery_due_at,refunded_cents,birth_details_required,birth_details_confirmed_at,birth_details",
         { count: "exact" },
       )
       .eq("environment", "production")
@@ -207,6 +207,8 @@ async function handlePOST(request: NextRequest) {
       order.refunded_cents > 0
     )
       return json({ error: "Only paid orders awaiting review accept uploads." }, 409);
+    if (!attachmentsForPlan(order.plan_id).some(r => r.kind === kind))
+      return json({ error: "This report is outside the purchased package." }, 400);
     const path = `${id}/${crypto.randomUUID()}.pdf`,
       sha = crypto.createHash("sha256").update(buffer).digest("hex");
     const upload = await db.storage
@@ -282,7 +284,7 @@ async function handlePOST(request: NextRequest) {
       return json(
         {
           error:
-            "A paid, nonrefunded order with confirmed details and all four PDFs (6 MiB combined) is required.",
+            "A paid, nonrefunded order with confirmed details and all purchased PDFs (6 MiB combined) is required.",
         },
         409,
       );

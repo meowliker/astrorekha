@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, CheckCheck, Clock3, Copy, LoaderCircle, Mail, MapPin, ShieldCheck, X } from "lucide-react";
 import { ASTRO_MAP_SUPPORT_EMAIL } from "@/lib/astro-map/legal";
-import { ASTRO_MAP_PATH, money, validOrderId } from "@/lib/astro-map/catalog";
+import { ASTRO_MAP_PATH, getMapPlan, money, validOrderId } from "@/lib/astro-map/catalog";
 import { parseBirthDetails, parseTypedBirthTime, typedBirthTime, deliveryTimeLabel, type BirthDetails } from "@/lib/astro-map/birth-details";
 import { BirthDateInput } from "./birth-date-input";
 import { PlaceInput } from "./place-input";
@@ -13,6 +13,7 @@ import styles from "./order-receipt.module.css";
 
 type OrderStatus = {
   orderId: string;
+  planId: string | null;
   status: string;
   amount: number;
   deliveryDueAt: string | null;
@@ -90,6 +91,7 @@ export function OrderReceipt() {
   const paid = data?.status === "paid";
   const needsDetails = paid && data.needsBirthDetails && data.refundedCents === 0;
   const confirmed = paid && !needsDetails;
+  const plan = getMapPlan(data?.planId);
   const sent = data?.reportStatus === "accepted" || data?.reportStatus === "delivered";
   function saved(details: BirthDetails, confirmedAt: string) {
     setData(current => current ? { ...current, needsBirthDetails: false, birthDetails: details, detailsConfirmedAt: confirmedAt, deliveryDueAt: new Date(Date.parse(confirmedAt) + 24 * 3600000).toISOString() } : current);
@@ -102,7 +104,7 @@ export function OrderReceipt() {
       <p className={styles.eyebrow}>{confirmed ? "ORDER CONFIRMED" : paid ? "PAYMENT RECEIVED" : "YOUR ASTRO MAP ORDER"}</p>
       <h1>{confirmed ? "Thank you. Your journey starts here." : needsDetails ? "One last step for your Astro Map." : data?.status === "failed" ? "Your payment wasn’t completed." : "Confirming your payment…"}</h1>
       <p className={styles.lead}>
-        {paid ? data.refundedCents > 0 ? "A refund has been recorded for this order. Contact our team if you need help." : needsDetails ? "Your payment is confirmed. Confirm your birth details so we can prepare your personalized report." : sent ? "Your report has been sent. Check your inbox and spam folder." : "Your order is confirmed. You’ll receive your personalized order by email within 24 hours." : "We’re checking your payment securely with Stripe. You won’t be charged again by checking its status."}
+        {paid ? data.refundedCents > 0 ? "A refund has been recorded for this order. Contact our team if you need help." : needsDetails ? "Your payment is confirmed. Confirm your birth details so we can prepare your order." : sent ? "Your order has been sent. Check your inbox and spam folder." : "Your order is confirmed. You’ll receive it by email within 24 hours." : "We’re checking your payment securely with Stripe. You won’t be charged again by checking its status."}
       </p>
       {paid && <div className={styles.order}>
         <div className={styles.orderTop}>
@@ -111,6 +113,9 @@ export function OrderReceipt() {
           }}>{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><span className={styles.copyStatus} role="status">{copied ? "Copied" : ""}</span></div>
           <div className={styles.amount}><span className={styles.label}>Paid · USD</span><strong>{money(data.amount)}</strong></div>
         </div>
+        {plan && <div className={styles.delivery}>
+          <Check size={21} aria-hidden="true" /><div><span className={styles.label}>Your package</span><strong>{plan.name}</strong></div>
+        </div>}
         <div className={styles.delivery}>
           <Mail size={21} aria-hidden="true" /><div><span className={styles.label}>Delivery email</span><strong>{data.customerEmail}</strong></div>
         </div>

@@ -13,7 +13,7 @@ import {
 import { istDateTime as dateTime, scheduledReportTime } from "@/lib/astro-map/admin-metrics";
 import { api, action, auth } from "./admin-client";
 import {
-  ASTRO_MAP_REPORT_ATTACHMENTS,
+  attachmentsForPlan,
   type AstroMapReportKind,
 } from "@/lib/astro-map/report-delivery-template";
 import { money, quizSteps } from "@/lib/astro-map/catalog";
@@ -113,6 +113,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
     }
   }
   const order = data?.order;
+  const purchased = attachmentsForPlan(order?.plan_id);
   const stage = order && data ? mapOrderStage(order, data) : null;
   const invoice = data?.invoice?.snapshot;
   const report = data?.deliveries.find((d) => d.kind === "report");
@@ -260,7 +261,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
                   <div className="mt-5 border-t border-white/10 pt-4">
                     <h4 className="font-medium text-white/80">Price breakdown</h4>
                     <ul className="mt-2 divide-y divide-white/[0.07] text-white/65">
-                      {ASTRO_MAP_REPORT_ATTACHMENTS.map((item) => (
+                      {purchased.map((item) => (
                         <li key={item.kind} className="flex justify-between gap-3 py-3">
                           <span>{item.title}</span>
                           <span>
@@ -373,7 +374,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
                   <div className="mb-4 rounded-lg bg-white/5 p-4 text-sm">
                     <p className="font-medium">
                       {data.generation.status === "ready"
-                        ? "All four reports generated; collection status below"
+                        ? "All purchased reports generated"
                         : `${data.generation.status} / ${data.generation.stage}`}
                     </p>
                     <p className="mt-1 text-white/50">
@@ -401,7 +402,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
                 )}
 
                 <div className="divide-y divide-white/[0.07] border-y border-white/[0.07]">
-                  {ASTRO_MAP_REPORT_ATTACHMENTS.map((item) => {
+                  {purchased.map((item) => {
                     const file = data.files.find((f) => f.kind === item.kind);
                     return (
                       <div key={item.kind} className="flex flex-wrap items-center gap-3 py-4">
@@ -452,7 +453,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
                         checked={reviewed}
                         onChange={(e) => setReviewed(e.target.checked)}
                       />
-                      I reviewed all four reports and confirmed they belong to this customer.
+                      I reviewed all purchased reports and confirmed they belong to this customer.
                     </label>
                     <textarea
                       className={input + " mb-4 w-full"}
@@ -467,7 +468,7 @@ export function AstroMapOrderDetail({ id }: { id: string }) {
                       disabled={
                         busy ||
                         !reviewed ||
-                        data.files.length !== 4 ||
+                        data.files.length !== purchased.length ||
                         data.files.reduce((n, f) => n + f.size_bytes, 0) > 6 * 1024 * 1024
                       }
                       onClick={() => void mutate({ action: "approve", order: id, note })}

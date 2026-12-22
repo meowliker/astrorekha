@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ASTRO_MAP_PRICE, money } from "@/lib/astro-map/catalog";
+import { ASTRO_MAP_DISCOUNT_PERCENT } from "@/lib/astro-map/catalog";
 import {
   OFFER_COUNTDOWN_SECONDS,
   OFFER_COUNTDOWN_STORAGE,
@@ -59,7 +59,7 @@ export function OfferCountdown() {
 
   return (
     <div className={styles.countdown}>
-      <span>Your {money(ASTRO_MAP_PRICE)} offer</span>
+      <span>Your {ASTRO_MAP_DISCOUNT_PERCENT}% discount</span>
       <span className={styles.badge} role="timer" aria-label="Offer countdown" aria-live="off">
         {formatOfferCountdown(seconds)}
       </span>

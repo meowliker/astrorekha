@@ -7,15 +7,15 @@ import { ASTRO_MAP_PRICE } from "./catalog";
 import { astroMapPixelId, astroMapGaId } from "./tracking-config";
 import type { MapAttribution } from "./attribution";
 
-export async function recordMapEvent(session: MapSession, event: Exclude<MapEvent, "purchase">, step: string, path: string, key?: string) {
+export async function recordMapEvent(session: MapSession, event: Exclude<MapEvent, "purchase">, step: string, path: string, key?: string, amountCents: number = ASTRO_MAP_PRICE) {
   const repeatable = event === "page_view" || event === "checkout_error";
   const eventId = `am_${digest(`${session.id}:${event}:${step}:${repeatable ? key || crypto.randomUUID() : ""}`)}`;
   const result = await database().rpc("record_us_astro_map_tracking", {
     p_event_id: eventId, p_session: session.id, p_event: event, p_step: step,
-    p_path: path, p_amount: ["landing","offer","promo_view","checkout_view","payment_info","checkout"].includes(event) ? ASTRO_MAP_PRICE : null,
+    p_path: path, p_amount: ["landing","offer","promo_view","checkout_view","payment_info","checkout"].includes(event) ? amountCents : null,
   });
   if (result.error) throw new Error("Unable to record tracking event");
-  return result.data;
+  return result.data && { ...result.data, amountCents };
 }
 export type TrackingJob = {
   event_id: string; provider: "meta" | "ga"; lease_id: string; attempts: number; email?: string | null;

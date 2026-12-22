@@ -43,7 +43,7 @@
   outline: 3px solid #d4af37;
   outline-offset: 4px;
 }
-.app input:not([type="checkbox"]) {
+.app input:not([type="checkbox"]):not([type="radio"]) {
   display: block;
   width: 100%;
   min-height: 60px;
@@ -1087,6 +1087,9 @@
   margin: auto;
   padding: 20px 24px 80px;
 }
+.offer .globeHalo {
+  transform: scale(1.12);
+}
 .offer .hero {
   min-height: 560px;
   gap: 60px;
@@ -1946,6 +1949,9 @@
   .checkoutGrid {
     grid-template-columns: 1fr;
     gap: 20px;
+  }
+  .paymentPanel {
+    order: -1;
   }
   .trustPanel,
   .paymentPanel {
