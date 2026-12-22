@@ -9,6 +9,7 @@ require('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'C
 let providerCalls = [], response, palmFailure, sketchFailure, locked, sketch, writes;
 class Timeout extends Error { constructor() { super('pending'); this.jobId = 'fixture-job'; } }
 class Anthropic { constructor() { this.messages = { create: async value => { providerCalls.push(value); if (palmFailure) throw Error('fixture unavailable'); return { id: 'fixture', content: [{ type: 'text', text: response }], usage: {} }; } }; } }
+const { buildSoulmateSketchPrompt } = require('../src/lib/soulmate-sketch');
 const load = Module._load;
 Module._load = function(name, ...args) {
   if (name === '@anthropic-ai/sdk') return { __esModule: true, default: Anthropic };
@@ -17,24 +18,24 @@ Module._load = function(name, ...args) {
   if (name === '@/lib/soulmate-sketch-storage') return {persistSoulmateSketchImage: async () => 'https://example.invalid/private.jpg'};
   if (name === '@/lib/soulmate-sketch') return {
     KieTimeoutError: Timeout,
-    buildSoulmateSketchPrompt: answers => JSON.stringify(answers),
+    buildSoulmateSketchPrompt,
     generateSoulmateSketchFromKie: async value => { providerCalls.push(value); if (sketchFailure === 'pending') { await value.onJobCreated('fixture-job'); throw new Timeout(); } if (sketchFailure) throw Error('fixture failure'); return { imageUrl: 'https://example.com/fixture.jpg', providerJobId: 'fixture-job' }; },
     getSoulmateSketchJobStatusFromKie: async id => { providerCalls.push({ poll: id }); return { state: 'success', imageUrl: 'https://example.com/fixture.jpg' }; },
   };
   return load.call(this, name.startsWith('@/') ? path.join(__dirname, '../src', name.slice(2)) : name, ...args);
 };
 const db = { from(table) {
-  let patch = null;
+  let patch = null, selectedFields;
   const execute = async () => {
     if (table === 'payments' || table === 'us_main_orders') return { data: [], error: null };
     if (table === 'settings' || table === 'customer_markets') return { data: null };
-    if (table === 'users') return { data: { id: 'fixture-user', unlocked_features: { soulmateSketch: !locked, palmReading: !locked } } };
+    if (table === 'users') return { data: { id: 'fixture-user', gender: selectedFields?.split(/,\s*/).includes('gender') ? 'female' : undefined, unlocked_features: { soulmateSketch: !locked, palmReading: !locked } } };
     if (table === 'user_profiles' || table === 'palm_readings') return {data:null,error:null};
     assert.equal(table, 'soulmate_sketches');
     if (patch) { writes++; sketch = { ...sketch, ...patch }; patch = null; }
     return { data: sketch, error: null };
   };
-  const q = { not(){return q}, order(){return q}, limit(){return q}, select() { return q; }, eq() { return q; }, is() { return q; }, maybeSingle: execute, upsert(value) { patch = value; return q; }, update(value) { patch = value; return q; }, then(ok, fail) { return execute().then(ok, fail); } };
+  const q = { not(){return q}, order(){return q}, limit(){return q}, select(fields) { selectedFields = fields; return q; }, eq() { return q; }, is() { return q; }, maybeSingle: execute, upsert(value) { patch = value; return q; }, update(value) { patch = value; return q; }, then(ok, fail) { return execute().then(ok, fail); } };
   return q;
 } };
 const { NextRequest } = require('next/server');
@@ -65,6 +66,11 @@ test('unlocked sketch generation merges saved answers, persists the completed re
   assert.equal(body.success, true); assert.equal(sketch.status, 'complete'); assert.equal(sketch.generation_count, 1);
   assert.equal(sketch.question_answers.attracted_to, 'female'); assert.equal(sketch.question_answers.vibe, 'calm');
   assert.equal((await generate.POST(req('/api/soulmate-sketch/generate', { answers: {} }))).status, 409); assert.equal(providerCalls.length, 1);
+});
+test('no preference loads recipient gender for a signed-in generation request', async () => {
+  const result = await generate.POST(req('/api/soulmate-sketch/generate', { answers: { attracted_to: 'any' } }));
+  assert.equal(result.status, 200);
+  assert.match(providerCalls[0].prompt, /portrait of a young man,/);
 });
 test('slow generation retains its job ID and status polling completes that same job without resubmission', async () => {
   sketchFailure = 'pending'; const pending = await (await generate.POST(req('/api/soulmate-sketch/generate', { answers: {} }))).json();

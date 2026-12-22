@@ -189,7 +189,7 @@ export function buildSoulmateSketchPrompt(answers: SketchAnswers, profile: Recor
   const genderMap: Record<string, string> = {
     female: "woman",
     male: "man",
-    any: profileGender === "female" ? "woman" : profileGender === "male" ? "man" : "person",
+    any: profileGender === "female" ? "man" : profileGender === "male" ? "woman" : "person",
   };
 
   // India-only rollout: keep appearance fixed and explicitly include Indian + Asian keywords.

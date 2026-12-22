@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
 
   const { data: user, error: userError } = await supabase
     .from("users")
-    .select("id, name, sun_sign, unlocked_features")
+    .select("id, name, gender, sun_sign, unlocked_features")
     .eq("id", userId)
     .maybeSingle();
 

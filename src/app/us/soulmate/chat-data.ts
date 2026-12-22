@@ -1,3 +1,5 @@
+import { preferenceConfirmation, preferenceReply } from "@/lib/soulmate-preference";
+export { preferenceOptions } from "@/lib/soulmate-preference";
 import { usPrice } from "@/lib/us-soulmate-prices";
 import { COMPLETE_US_SOULMATE_NAME, COMPLETE_US_SOULMATE_TITLE } from "@/lib/us-soulmate-product-names";
 export const steps = ["name", "heart", "preferenceSelection", "preference", "feeling", "birthDate", "ethnicity"] as const;
@@ -12,18 +14,6 @@ export const choices = {
   feeling: ["Safe — someone who stays", "Passionate — someone who sees me", "Peaceful — no games or guessing"],
   ethnicity: ["White", "African American", "Hispanic / Latino", "Native American", "Other"],
 } satisfies Partial<Record<Step, string[]>>;
-
-export function preferenceOptions(selected: string | undefined) {
-  const man = { value: "I like men", label: selected === "I like men" ? "Yes, a man" : "No, I meant a man" };
-  const woman = { value: "I like women", label: selected === "I like women" ? "Yes, a woman" : "No, I meant a woman" };
-  if (selected === "I like men") return [man, woman];
-  if (selected === "I like women") return [woman, man];
-  return [
-    { value: "I’m open to both", label: "Yes, I’m open to either" },
-    { value: "I like men", label: "Actually, a man" },
-    { value: "I like women", label: "Actually, a woman" },
-  ];
-}
 
 export function messageDelay(message: Message) {
   if (message.role === "visitor") return 0;
@@ -128,10 +118,9 @@ export function conversation(answers: Answers, location: string | null): Message
   bot("preferenceSelection", "When you imagine your soulmate, who would you like your sketch to show?");
   if (!answers.preferenceSelection) return messages;
   reply("preferenceSelection");
-  const selectedFace = answers.preferenceSelection === "I like men" ? "a MAN" : answers.preferenceSelection === "I like women" ? "a WOMAN" : null;
-  bot("preference", selectedFace ? `Let me make sure I have that right: you’d like your sketch to show ${selectedFace}?` : "Just to confirm: you’re happy for your sketch to show either a man or a woman?");
+  bot("preference", preferenceConfirmation(answers.preferenceSelection));
   if (!answers.preference) return messages;
-  messages.push({ id: "answer-preference", role: "visitor", text: preferenceOptions(answers.preferenceSelection).find((option) => option.value === answers.preference)?.label || answers.preference });
+  messages.push({ id: "answer-preference", role: "visitor", text: preferenceReply(answers.preferenceSelection, answers.preference) });
   bot("preference-confirmed", answers.preference === "I like men" ? "Got it — a man. Thank you for confirming." : answers.preference === "I like women" ? "Got it — a woman. Thank you for confirming." : "Got it — you’re open to either. Thank you for confirming.");
   bot("feeling", `Take a breath, ${answers.name}. What would you most like that connection to feel like?`);
   if (!answers.feeling) return messages;
