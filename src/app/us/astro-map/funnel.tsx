@@ -57,6 +57,7 @@ import { ASTRO_MAP_SUPPORT_EMAIL, astroMapLegalUrl } from "@/lib/astro-map/legal
 
 import { saveMapProgress as saveProgress, trackMapEvent, newMapEventId } from "@/lib/astro-map/tracking-client";
 
+const DEFAULT_PLAN = getMapPlan("complete") ?? ASTRO_MAP_PLANS[0];
 const STORAGE = "ar_us_astro_map_draft_v1";
 const goalIcons = [
   { Icon: BriefcaseBusiness, color: "#d3a262" },
@@ -126,7 +127,7 @@ export function AstroMapFunnel({
   const router = useRouter(),
     params = useSearchParams(),
     preview = process.env.NODE_ENV === "development" && page === "offer" && params.get("preview") === "pricing",
-    [plan, setPlan] = useState<MapPlan>(ASTRO_MAP_PLANS[0]),
+    [plan, setPlan] = useState<MapPlan>(DEFAULT_PLAN),
     [answers, setAnswers] = useState<Answers>({}),
     [email, setEmail] = useState(""),
     [hydrated, setHydrated] = useState(false),
@@ -154,7 +155,7 @@ export function AstroMapFunnel({
     try {
       const saved = JSON.parse(sessionStorage.getItem(STORAGE) || "null");
       if (!preview && saved && saved.savedAt > Date.now() - 7 * 86400000) {
-        setPlan(getMapPlan(saved.plan) ?? ASTRO_MAP_PLANS[0]);
+        setPlan(getMapPlan(saved.plan) ?? DEFAULT_PLAN);
         setAnswers(sanitizeAnswers(saved.answers));
         setEmail(typeof saved.email === "string" ? saved.email : "");
       }
