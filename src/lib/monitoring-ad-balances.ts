@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { META_AD_ACCOUNTS_SETTINGS_KEY, normalizeMetaAdAccountsSettings, getMetaAccountCredentialsFromSettings } from "./meta-ad-accounts";
+import type { SlackBalanceAccount } from "./slack-balance-accounts";
 import type { MonitorCheck } from "./system-monitoring";
 
 export const LOW_AD_BALANCE_INR = 5000;
@@ -7,7 +8,7 @@ export const BALANCE_SLACK_MEMBER_ID = "U08C5ENV66Q";
 const DAILY_BALANCE_MAHESH_MEMBER_ID = "U08KKPKQKHD";
 const VEDIC_ACCOUNTS = ["2022187855078303", "2366717340763776"] as const;
 export type AdBalance = {
-  accountId: string; accountName: string; group: "AstroRekha" | "VedicRekha";
+  accountId: string; accountName: string; group: "AstroRekha" | "VedicRekha" | "External";
   currency?: string; remaining?: number; remainingINR?: number;
   state: "available" | "inactive" | "unavailable";
   detail: string;
@@ -53,8 +54,7 @@ export function balanceCheck(balance: AdBalance, now: number): MonitorCheck {
   };
 }
 
-export async function collectAdBalanceChecks(db: SupabaseClient, now = Date.now()): Promise<MonitorCheck[]> {
-  const started = Date.now();
+export async function loadBalanceAccounts(db: SupabaseClient, now = Date.now()) {
   const { data, error } = await db.from("settings").select("value").eq("key", META_AD_ACCOUNTS_SETTINGS_KEY)
     .abortSignal(AbortSignal.timeout(5000)).maybeSingle();
   if (error || !data) throw new Error("Unable to read ad balance account settings");
@@ -62,24 +62,55 @@ export async function collectAdBalanceChecks(db: SupabaseClient, now = Date.now(
     db.from(table).select("accounts").eq("id", true).abortSignal(AbortSignal.timeout(5000)).maybeSingle()));
   if (workspaceResults.some(r => r.error)) throw new Error("Unable to read workspace ad balance accounts");
   const workspaces = workspaceResults.map(r => normalizeMetaAdAccountsSettings({ accounts: r.data?.accounts || [] }));
-  const accounts = selectBalanceAccounts(normalizeMetaAdAccountsSettings(data.value), now, workspaces);
-  const balances = await Promise.all(accounts.map(async (account): Promise<AdBalance> => {
+  return selectBalanceAccounts(normalizeMetaAdAccountsSettings(data.value), now, workspaces);
+}
+
+type LinkedAccount = Awaited<ReturnType<typeof loadBalanceAccounts>>[number];
+export function reservedBalanceAccount(id: string, accounts: LinkedAccount[]) {
+  return VEDIC_ACCOUNTS.some(known => known === id) || accounts.some(a => a.accountId === id);
+}
+
+async function readLimit(account: Pick<AdBalance, "accountId" | "accountName" | "group">, token: string, signal: AbortSignal): Promise<AdBalance> {
+  const base: AdBalance = { accountId: account.accountId, accountName: account.accountName, group: account.group, state: "unavailable", detail: "Balance could not be checked. Check Meta access." };
+  try {
+    const response = await fetch(`https://graph.facebook.com/v21.0/act_${account.accountId}?fields=id,name,currency,spend_cap,amount_spent`, {
+      headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal,
+    });
+    const raw = await response.json();
+    if (!response.ok || raw.error || raw.id !== `act_${account.accountId}`) return base;
+    base.accountName = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : base.accountName;
+    base.currency = raw.currency;
+    const remaining = remainingSpendingLimit(raw);
+    if (remaining === null) return { ...base, detail: "Remaining balance unavailable: no valid account spending limit was returned." };
+    if (raw.currency !== "INR" && raw.currency !== "USD") return { ...base, detail: "Balance currency is not supported for the INR alert threshold." };
+    return { ...base, state: "available", remaining, remainingINR: raw.currency === "INR" ? remaining : undefined, detail: "Remaining account spending limit" };
+  } catch { return base; }
+}
+
+// Use active connections at read time so access changes and token rotations take effect.
+export async function readSlackBalance(account: SlackBalanceAccount, accounts: LinkedAccount[]): Promise<AdBalance> {
+  const base: AdBalance = { group: "External", accountId: account.accountId, accountName: account.accountName,
+    state: "unavailable", detail: "Check the account ID and grant a connected Meta user access to this account." };
+  const tokens = new Set(accounts.flatMap(a => !a.inactive && a.accessToken ? [a.accessToken] : []));
+  const signal = AbortSignal.timeout(10000);
+  for (const token of tokens) {
+    const result = await readLimit(base, token, signal);
+    if (result.currency || result.state === "available") return result;
+    if (signal.aborted) break;
+  }
+  return base;
+}
+
+export async function collectAdBalanceChecks(db: SupabaseClient, now = Date.now(), extras: SlackBalanceAccount[] = []): Promise<MonitorCheck[]> {
+  const started = Date.now();
+  const accounts = await loadBalanceAccounts(db, now);
+  const external = extras.filter(a => a.enabled && !reservedBalanceAccount(a.accountId, accounts));
+  const balances = await Promise.all([...accounts, ...external].map(async (account): Promise<AdBalance> => {
+    if ("enabled" in account) return readSlackBalance(account, accounts);
     const base: AdBalance = { accountId: account.accountId, accountName: account.accountName, group: account.group, state: "unavailable", detail: "Balance could not be checked. Check Meta access." };
     if (account.inactive) return { ...base, state: "inactive", detail: "Inactive in the app — balance monitoring paused." };
     if (!account.accessToken) return { ...base, detail: "Meta access token is missing." };
-    try {
-      const response = await fetch(`https://graph.facebook.com/v21.0/act_${account.accountId}?fields=id,name,currency,spend_cap,amount_spent`, {
-        headers: { Authorization: `Bearer ${account.accessToken}` }, cache: "no-store", signal: AbortSignal.timeout(8000),
-      });
-      const raw = await response.json();
-      if (!response.ok || raw.error || raw.id !== `act_${account.accountId}`) return base;
-      base.accountName = typeof raw.name === "string" ? raw.name.trim() : base.accountName;
-      base.currency = raw.currency;
-      const remaining = remainingSpendingLimit(raw);
-      if (remaining === null) return { ...base, detail: "Remaining balance unavailable: no valid account spending limit was returned." };
-      if (raw.currency !== "INR" && raw.currency !== "USD") return { ...base, detail: "Balance currency is not supported for the INR alert threshold." };
-      return { ...base, state: "available", remaining, remainingINR: raw.currency === "INR" ? remaining : undefined, detail: "Remaining account spending limit" };
-    } catch { return base; }
+    return readLimit(account, account.accessToken, AbortSignal.timeout(8000));
   }));
   if (balances.some(b => b.state === "available" && b.currency === "USD")) {
     // Never guess an exchange rate for an alert threshold.
@@ -90,6 +121,7 @@ export async function collectAdBalanceChecks(db: SupabaseClient, now = Date.now(
       if (r.ok && Number.isFinite(raw.rates?.INR) && raw.rates.INR > 0) rate = raw.rates.INR;
     } catch { /* Mark unavailable below without raising a false low-balance alert. */ }
     for (const b of balances.filter(b => b.state === "available" && b.currency === "USD")) {
+      if (rate === null && b.group === "External") continue; // Native amount is sufficient for the summary.
       if (rate !== null) b.remainingINR = b.remaining! * rate;
       else { b.state = "unavailable"; b.detail = "USD balance read, but INR conversion is unavailable. Low-balance check deferred."; }
     }
@@ -127,14 +159,22 @@ export function balanceAlertSections(checks: MonitorCheck[]) {
   };
 }
 
-export function buildDailyBalanceAlert(checks: MonitorCheck[], now: Date) {
+export function buildDailyBalanceAlert(checks: MonitorCheck[], now: Date, extrasUnavailable = false) {
   const activeChecks = checks.filter(check => check.adBalance && check.adBalance.state !== "inactive");
   const sections = balanceAlertSections(activeChecks);
+  const extraLines = activeChecks.flatMap(({ adBalance: b }) => {
+    if (!b || b.group !== "External") return [];
+    const name = slackEscape(b.accountName).replace(/@/g, "＠");
+    const value = b.state === "available" ? formatBalance(b) : "Unavailable · check Meta access or spending limit";
+    return [`• ${name} (${b.accountId}): ${value}`];
+  });
+  if (extrasUnavailable) extraLines.push("Additional balances could not be loaded.");
+  const summary = [sections.slack, extraLines.length ? "*Additional Meta accounts*\n" + extraLines.join("\n") : ""].filter(Boolean).join("\n\n");
   const time = now.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
   const note = "Amounts show spending limit remaining, not a prepaid wallet balance.";
   return {
     subject: "AstroRekha · Daily ad account balances",
-    slackText: `*AstroRekha*\n<@${BALANCE_SLACK_MEMBER_ID}> <@${DAILY_BALANCE_MAHESH_MEMBER_ID}> *Daily ad account balances*\n\n${sections.slack || "No active ad accounts configured."}\n\n${note}\nChecked ${time} IST`,
+    slackText: `*AstroRekha*\n<@${BALANCE_SLACK_MEMBER_ID}> <@${DAILY_BALANCE_MAHESH_MEMBER_ID}> *Daily ad account balances*\n\n${summary || "No active ad accounts configured."}\n\n${note}\nChecked ${time} IST`,
     emailHtml: `<h2>AstroRekha · Daily ad account balances</h2>${sections.html || "<p>No active ad accounts configured.</p>"}<p>${note}</p><p>Checked ${time} IST</p>`,
   };
 }

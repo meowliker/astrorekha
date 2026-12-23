@@ -22,7 +22,7 @@ const soulmate = (us: boolean): DashboardCard[] => {
 };
 export const DASHBOARD_GROUPS: DashboardGroup[] = [
   {id:'overview',title:'Overview',cards:[
-    card('account-balances','Account Balances','Active ad accounts, balance snapshots and automatic balance history','/admin/account-balances','wallet','green','administrator','wide'),
+    card('account-balances','Account Balances','Meta balances, history and scheduled Slack alerts','/admin/account-balances','wallet','green','administrator','wide'),
     card('consolidated-profit','Consolidated Profit Sheet','India and US totals across funnels and sources','/admin/consolidated-profit','revenue','cyan','administrator','wide'),
   ]},
   {id:'astrorekha',title:'AstroRekha workspace',cards:main},

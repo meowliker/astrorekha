@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    return NextResponse.json(await runDailyBalanceDigest(getSupabaseAdmin()), { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(await runDailyBalanceDigest(getSupabaseAdmin({ fresh: true })), { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Daily balance summary failed" }, { status: 500 });
   }

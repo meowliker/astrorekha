@@ -1,3 +1,4 @@
+import { listSlackAccounts } from "./slack-balance-accounts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { collectAdBalanceChecks, buildDailyBalanceAlert, dailyBalanceSlot } from "./monitoring-ad-balances";
 import { readMonitoringAlertsPaused } from "./monitoring-delivery";
@@ -13,9 +14,11 @@ export async function runDailyBalanceDigest(db: SupabaseClient, now = new Date()
   if (error?.code === "23505") return { skipped: true, reason: "This balance summary slot was already started" };
   if (error) throw new Error("Unable to reserve the daily balance summary");
   try {
-    const checks = await collectAdBalanceChecks(db, now.getTime());
+    // Keep linked accounts flowing if the optional list is temporarily unavailable.
+    const extras = await listSlackAccounts(db).catch(() => null);
+    const checks = await collectAdBalanceChecks(db, now.getTime(), extras ?? []);
     const delivered = await deliverMonitoringMessage(db, null, [{ key: "meta_balance_daily", event: "summary" }],
-      buildDailyBalanceAlert(checks, now), false, true);
+      buildDailyBalanceAlert(checks, now, extras === null), false, true);
     const { error: saveError } = await db.from("monitoring_balance_digests").update({
       status: delivered > 0 ? "sent" : "not_delivered", checks, delivered, finished_at: new Date().toISOString(),
     }).eq("date", date).eq("delivery_slot", deliverySlot);

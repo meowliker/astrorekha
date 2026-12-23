@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import SlackBalanceAccounts from './SlackBalanceAccounts';
 import Link from 'next/link';
 import { ArrowLeft, RefreshCw, Wallet, Clock3 } from 'lucide-react';
 import { BALANCE_FUNNELS, type BalancesView, type BalanceReading } from '@/lib/account-balances-types';
@@ -12,6 +13,7 @@ const headers = () => ({ 'Content-Type': 'application/json', 'x-admin-session': 
 
 export default function AccountBalancesPage() {
   const [data, setData] = useState<BalancesView | null>(null);
+  const [slackRefresh, setSlackRefresh] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,6 +31,7 @@ export default function AccountBalancesPage() {
     return () => { clearInterval(timer); window.removeEventListener('focus', update); };
   }, [load]);
   async function refresh() {
+    setSlackRefresh(v => v + 1);
     setBusy(true); setError(''); setNotice('');
     try {
       const r = await fetch('/api/admin/account-balances', { method: 'POST', headers: headers(), body: JSON.stringify({ action: 'refresh' }) });
@@ -51,6 +54,7 @@ export default function AccountBalancesPage() {
         <button onClick={refresh} disabled={busy} title="Fetch current balances from Meta" aria-label="Refresh all account balances" className="rounded-xl border border-white/15 bg-white/5 p-3 hover:bg-white/10 disabled:opacity-50"><RefreshCw className={busy ? 'animate-spin' : ''} size={22} /></button>
       </header>
       <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-[#151C2D] px-4 py-3 text-sm text-white/65"><Clock3 size={17} /><span>Automatic updates · IST</span><span className="text-white">12:00 AM</span><span>·</span><span className="text-white">11:30 AM</span><span>·</span><span className="text-white">6:00 PM</span>{data?.localPreview && <span className="ml-auto text-cyan-300">Local preview · production unchanged</span>}</div>
+      <SlackBalanceAccounts refresh={slackRefresh} />
       {error && <p role="alert" className="mb-5 rounded-xl border border-red-400/30 bg-red-400/5 p-4 text-red-200">{error}</p>}
       {failedAccounts.length > 0 && <p role="status" className="mb-4 text-xs text-amber-200">Refresh unavailable: {failedAccounts.map(c => `${c.last_attempt.accountName} (last verified ${time(c.last_verified?.at)})`).join('; ')}. Saved balances retained.</p>}
       {notice && <p role="status" className="mb-5 text-sm text-emerald-300">{notice}</p>}
