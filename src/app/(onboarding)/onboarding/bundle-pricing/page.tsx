@@ -31,7 +31,6 @@ import { useOnboardingStore } from "@/lib/onboarding-store";
 import { ASTROREKHA_ASSETS } from "@/lib/assets";
 import { useGoogleAdsExperience } from "@/components/onboarding/OnboardingExperience";
 import { DiscoverBundlePaywall } from "@/components/onboarding/DiscoverBundlePaywall";
-import { GOOGLE_ADS_PAYWALL } from "@/lib/google-ads-funnel";
 import { rememberDiscoverBundleCheckout } from "@/lib/discover-bundle-checkout";
 type LayoutVariant = "A" | "B";
 
@@ -76,7 +75,7 @@ function savePendingPayUPayment(payment: {
     PENDING_PAYMENT_KEY,
     JSON.stringify({
       ...payment,
-      ...(window.location.pathname === GOOGLE_ADS_PAYWALL ? { checkoutPath: GOOGLE_ADS_PAYWALL } : {}),
+      checkoutPath: window.location.pathname,
       createdAt: new Date().toISOString(),
     })
   );

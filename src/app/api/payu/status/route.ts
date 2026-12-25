@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyPayUTransaction } from "@/lib/payu-api";
 import { fulfillPayUPayment } from "@/lib/payu-fulfillment";
+import { taboolaPurchaseForOrder } from "@/lib/taboola-purchase";
 
 export const dynamic = "force-dynamic";
 
@@ -70,12 +71,12 @@ export async function GET(request: NextRequest) {
         ...(checkoutUrl ? { checkoutUrl } : {}),
         ...priceExperimentTags(order), purchaseEventId: order.payu_txn_id || order.id, paidAt: order.paid_at || order.fulfilled_at,
         amount: order.amount / 100, userId: order.user_id, type: order.type, bundleId: order.bundle_id, feature: order.feature,
-        gatewayTransactionId: order.gateway_transaction_id }, { headers: { "Cache-Control": "no-store" } });
+        gatewayTransactionId: order.gateway_transaction_id, taboolaPurchase: taboolaPurchaseForOrder(order) }, { headers: { "Cache-Control": "no-store" } });
     }
     const supabase = getSupabaseAdmin();
     const { data: payment, error: lookupError } = await supabase
       .from("payments")
-      .select("paywall_test_id, paywall_variant, id, payu_txn_id, payu_payment_id, fulfilled_at, paid_at, user_id, type, bundle_id, feature, coins, customer_email, payment_status, amount")
+      .select("paywall_test_id, paywall_variant, id, payu_txn_id, payu_payment_id, fulfilled_at, paid_at, user_id, type, bundle_id, feature, coins, customer_email, payment_status, amount, currency, payment_mode, app_id, funnel_id, is_internal_order, is_test")
       .eq("payu_txn_id", txnid)
       .not("id", "like", "pay_refund_%")
       .maybeSingle();
@@ -104,6 +105,7 @@ export async function GET(request: NextRequest) {
         bundleId: payment?.bundle_id || null,
         feature: payment?.feature || null,
         payuPaymentId: payment?.payu_payment_id || null,
+        taboolaPurchase: taboolaPurchaseForOrder(payment, process.env.PAYU_MODE === "live"),
       });
     }
 
@@ -170,6 +172,9 @@ export async function GET(request: NextRequest) {
       bundleId: payment.bundle_id || null,
       feature: payment.feature || null,
       payuPaymentId: payuTxn.mihpayid || null,
+      taboolaPurchase: result.success && completed?.fulfilled_at
+        ? taboolaPurchaseForOrder({ ...payment, ...completed, payment_status: "paid" }, process.env.PAYU_MODE === "live")
+        : undefined,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to check PayU status";

@@ -7,6 +7,7 @@ import { Clock3, Loader2, XCircle } from "lucide-react";
 import { watchPayUPayment, type PayUStatus } from "@/lib/payu-checkout-recovery";
 import { useUserStore } from "@/lib/user-store";
 import { trackVerifiedPaymentPurchase } from "@/lib/verified-payment-pixel";
+import { reportTaboolaPurchase } from "@/lib/taboola-purchase";
 import { Button } from "@/components/ui/button";
 import { discoverBundleRetryPath } from "@/lib/discover-bundle-checkout";
 import { validShiprocketCheckoutPath } from "@/lib/shiprocket-checkout-recovery";
@@ -130,6 +131,7 @@ function PaymentProcessingContent() {
           if (paymentType !== "chat_pass") localStorage.setItem("astrorekha_purchase_type", "one-time");
           clearPendingPayment(txnid);
           clearCompletedPaymentAttempts(txnid);
+          void reportTaboolaPurchase(data.taboolaPurchase, pending);
           // Analytics must not prevent the customer from reaching their purchase.
           try {
             trackVerifiedPaymentPurchase(data, bundleId || paymentType);

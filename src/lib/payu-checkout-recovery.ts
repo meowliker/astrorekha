@@ -11,6 +11,7 @@ export type PayUStatus = {
   purchaseEventId?: string;
   paidAt?: string | null;
   checkoutUrl?: string;
+  taboolaPurchase?: import("./taboola-purchase").TaboolaPurchase;
 };
 
 export const PENDING_PAYU_KEY = "astrorekha_pending_payu_payment";
