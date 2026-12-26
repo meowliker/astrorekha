@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Merriweather } from "next/font/google";
 import Image from "next/image";
 import { ATTRIBUTION_QUERY_KEYS, cleanCampaignTag } from "@/lib/attribution";
+import { StoryDate } from "./story-date";
 import styles from "./story.module.css";
 
 const title = "I Scanned My Palm for a Reading and a Soulmate Sketch Made Me Look Twice";
@@ -84,7 +85,11 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
             <p className={styles.kicker}>Self &amp; Stars</p>
             <h1>{title}</h1>
             <p className={styles.dek}>{description}</p>
-            <div className={styles.byline}><strong>By AstroRekha</strong><span>Fictional walkthrough</span><span>5 min read</span></div>
+            <div className={styles.byline}>
+              <strong>By Ananya Rao</strong>
+              <StoryDate />
+              <span>5 min read</span>
+            </div>
           </header>
 
           <figure className={styles.lead}>
