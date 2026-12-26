@@ -7,7 +7,7 @@ import styles from "./story.module.css";
 const title = "I Scanned My Palm for a Reading and a Soulmate Sketch Made Me Look Twice";
 const description = "I came to AstroRekha to see what it would make of my palm lines. The reading led me to a birth chart, a future partner report, and a portrait with an expression I couldn’t quite place.";
 const storyPath = "/soulmate-reading";
-const heroImage = "/discover-assets/india/soulmate-story.webp";
+const heroImage = "/discover-assets/india/soulmate-story-india.webp";
 const merriweather = Merriweather({
   subsets: ["latin"],
   weight: ["700", "900"],
@@ -104,7 +104,7 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
             <p>The palm photo came after a series of questions. Before my hand ever went in front of the camera, I’d entered my birth date, birth time and birthplace. Those details go into the birth chart. The palm reading has its own starting point, which is the photo of the lines and shape of your hand.</p>
             <p>I chose the bundle that also includes the Future Partner Report and Soulmate Sketch. They appear as separate items in Reports. The written report gives you relationship themes to think about, while the portrait takes shape from the preferences you share. I opened them in that order and was glad I’d read the words before seeing the face.</p>
             <figure className={styles.processImage}>
-              <Image src="/discover-assets/india/palm-reading-story-scan.webp" alt="A woman holding an open palm beside her phone in daylight" width={1440} height={960} sizes="(max-width: 760px) calc(100vw - 36px), 704px" />
+              <Image src="/discover-assets/india/palm-reading-story-scan-india.webp" alt="A woman holding an open palm beside her phone in daylight" width={1440} height={960} sizes="(max-width: 760px) calc(100vw - 36px), 704px" />
               <figcaption>I used the light from the kitchen window to get a clear palm photo. Illustrated scene.</figcaption>
             </figure>
             <div className={styles.processBox}>
