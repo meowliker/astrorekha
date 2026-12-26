@@ -168,13 +168,11 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
             <h2 id="offer-heading">Start with your palm. See where the reading takes you.</h2>
             <p>I came for the palm lines. The tiny smile in the sketch was the bit I kept thinking about afterward.</p>
             <p>Begin with your own palm photo and birth details. If you’re curious about the portrait, look for the bundle with Soulmate Sketch and Future Partner Report.</p>
-            <ReadingLink href={readingPath} note="Readings and sketches for personal reflection · Ages 18+" />
           </section>
         </article>
       </main>
 
       <footer className={styles.footer}>
-        <p>This sponsored feature uses a fictional story to illustrate the AstroRekha experience. Sketches and readings are for personal reflection and entertainment.</p>
         <div>
           <span>© AstroRekha</span>
           <a href="/Terms/privacy-policy.html">Privacy Policy</a>
