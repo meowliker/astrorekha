@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Merriweather } from "next/font/google";
 import Image from "next/image";
 import { ATTRIBUTION_QUERY_KEYS, cleanCampaignTag } from "@/lib/attribution";
+import { ReadingLink } from "./reading-link";
 import { StoryDate } from "./story-date";
 import styles from "./story.module.css";
 
@@ -52,17 +53,6 @@ export function prelanderMetadata(story: PrelanderStory): Metadata {
       images: [{ url: `https://astrorekha.com${story.hero.src}`, width: 1440, height: 960 }],
     },
   };
-}
-
-function ReadingLink({ href, note }: { href: string; note: string }) {
-  return (
-    <div className={styles.action}>
-      <a className={styles.button} href={href}>
-        Start my palm reading <span aria-hidden="true">→</span>
-      </a>
-      <p>{note}</p>
-    </div>
-  );
 }
 
 export async function Prelander({
@@ -176,6 +166,7 @@ export async function Prelander({
             <p className={styles.kicker}>Your AstroRekha reading</p>
             <h2 id="offer-heading">Start with your palm. See where the reading takes you.</h2>
             {story.closingCopy.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+            <ReadingLink href={readingPath} />
           </section>
         </article>
       </main>

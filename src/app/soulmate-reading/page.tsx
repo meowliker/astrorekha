@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Merriweather } from "next/font/google";
 import Image from "next/image";
 import { ATTRIBUTION_QUERY_KEYS, cleanCampaignTag } from "@/lib/attribution";
+import { ReadingLink } from "./reading-link";
 import { StoryDate } from "./story-date";
 import styles from "./story.module.css";
 
@@ -28,17 +29,6 @@ export const metadata: Metadata = {
     images: [{ url: `https://astrorekha.com${heroImage}`, width: 1440, height: 960 }],
   },
 };
-
-function ReadingLink({ href, note }: { href: string; note: string }) {
-  return (
-    <div className={styles.action}>
-      <a className={styles.button} href={href}>
-        Start my palm reading <span aria-hidden="true">→</span>
-      </a>
-      <p>{note}</p>
-    </div>
-  );
-}
 
 const steps = [
   "Answer the onboarding questions and enter your birth date, time and birthplace.",
@@ -168,6 +158,7 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
             <h2 id="offer-heading">Start with your palm. See where the reading takes you.</h2>
             <p>I came for the palm lines. The tiny smile in the sketch was the bit I kept thinking about afterward.</p>
             <p>Begin with your own palm photo and birth details. If you’re curious about the portrait, look for the bundle with Soulmate Sketch and Future Partner Report.</p>
+            <ReadingLink href={readingPath} />
           </section>
         </article>
       </main>
