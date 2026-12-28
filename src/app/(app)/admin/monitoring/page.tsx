@@ -97,13 +97,13 @@ export default function MonitoringPage() {
             <button disabled={working || typeof dashboard?.alertsPaused !== "boolean"} onClick={() => mutate({
               method: "PATCH", body: JSON.stringify({ action: "set-alert-pause", paused: !dashboard?.alertsPaused }),
             })} className="flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-sm text-amber-200 hover:bg-amber-400/20 disabled:opacity-50">
-              <Bell size={16}/>{dashboard?.alertsPaused ? "Resume all alerts" : "Pause all alerts"}
+              <Bell size={16}/>{dashboard?.alertsPaused ? "Resume monitoring alerts" : "Pause monitoring alerts"}
             </button>
           </div>
           {dashboard && <p role="status" className="text-sm text-slate-400">
             {dashboard.alertsPaused === null ? "Alert delivery status unavailable."
-              : dashboard.alertsPaused ? "Slack and email alerts are paused. Health checks continue."
-                : "Slack and email alerts are enabled."}
+              : dashboard.alertsPaused ? "Monitoring alerts are paused. Health checks continue."
+                : "Monitoring alerts are enabled."}
           </p>}
         </div>
       </header>
@@ -136,8 +136,8 @@ export default function MonitoringPage() {
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-xl border border-white/10 bg-[#111a2a] p-5">
             <h2 className="flex items-center gap-2 text-lg font-semibold"><Bell size={18} className="text-teal-300"/> Alert destinations</h2>
-            <p className="mt-1 text-sm text-slate-400">Issue and recovery alerts go to every enabled destination. Funnel balances are checked every 30 minutes and alert Nischay below ₹5,000. Slack summaries at 6 PM and midnight IST include additional accounts set by administrators in Account Balances. All follow the pause switch. Existing issues do not repeat every run.</p>
-            <p className="mt-2 text-xs text-slate-500">Pause all alerts also covers destinations configured in Vercel.</p>
+            <p className="mt-1 text-sm text-slate-400">Issue and recovery alerts go to every enabled destination. Funnel balances are checked every 30 minutes and alert Nischay below ₹5,000. Existing issues do not repeat every run.</p>
+            <p className="mt-2 text-xs text-slate-500">The Monitoring pause also covers Vercel destinations and scheduled funnel balances. Additional accounts follow their individual switches in <a className="underline" href="/admin/account-balances#slack-alerts">Account Balances</a> and post at 6 PM and midnight IST.</p>
             {!dashboard?.deliveryConfig.emailReady && <p className="mt-3 text-xs text-amber-300">Email sending needs BREVO_API_KEY in the server environment.</p>}
             {kind === "slack_chat" && !dashboard?.deliveryConfig.slackBotReady && <p className="mt-3 text-xs text-amber-300">Posting to Slack IDs needs SLACK_BOT_TOKEN in the server environment.</p>}
             <div className="mt-4 space-y-2">{dashboard?.destinations.map((item) => <div key={item.id} className="flex items-center gap-3 rounded-lg border border-white/10 p-3">

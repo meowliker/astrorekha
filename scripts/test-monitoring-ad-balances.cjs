@@ -92,7 +92,8 @@ async function main() {
   const stub = (file, exports) => { const id = require.resolve(file); require.cache[id] = { id, filename: id, loaded: true, exports }; };
   let paused = false, pauseError = false, sends = 0, collectFailure = false;
   stub('../src/lib/monitoring-delivery', { readMonitoringAlertsPaused: async () => { if (pauseError) throw Error('read failed'); return paused; } });
-  stub('../src/lib/system-monitoring', { deliverMonitoringMessage: async (...args) => { assert.equal(args[5], true); assert.equal(args[2][0].event, 'summary'); sends++; return 1; } });
+  stub('../src/lib/system-monitoring', { deliverMonitoringMessage: async (...args) => { assert.equal(args[5], 'slack'); assert.equal(args[2][0].event, 'summary'); sends++; return 1; } });
+  stub('../src/lib/slack-balance-accounts', { listSlackAccounts: async () => [] });
   stub('../src/lib/monitoring-ad-balances', { ...balances, collectAdBalanceChecks: async () => { if (collectFailure) throw Error('read failed'); return checks; } });
   const { runDailyBalanceDigest } = require('../src/lib/monitoring-balance-digest');
   const claims = new Set(); const updates = [];

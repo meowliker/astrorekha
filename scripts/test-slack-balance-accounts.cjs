@@ -53,8 +53,8 @@ test('admin-only Slack accounts verify Meta access and stay isolated from regula
     } },
   });
   stub('../src/lib/supabase-admin', { getSupabaseAdmin: () => db });
-  stub('../src/lib/system-monitoring', { deliverMonitoringMessage: async (_db, run, events, message, envOnly, slackOnly) => {
-    assert.equal(slackOnly, true); assert.equal(events[0].event, 'summary');
+  stub('../src/lib/system-monitoring', { deliverMonitoringMessage: async (_db, run, events, message, envOnly, channel) => {
+    assert.equal(channel, pauseAll ? 'additional-balance-summary' : 'slack'); assert.equal(events[0].event, 'summary');
     sent.push(message.slackText); return 1;
   }});
   const { runDailyBalanceDigest } = require('../src/lib/monitoring-balance-digest');
@@ -88,12 +88,19 @@ test('admin-only Slack accounts verify Meta access and stay isolated from regula
   reads.length=0;
   const paused=await balances.collectAdBalanceChecks(db,Date.now(),await listSlackAccounts(db));
   assert(!reads.includes(extra));assert(!paused.some(c=>c.adBalance.group==='External'));
-  assert.equal((await request('PATCH',extra,true)).status,200);
   const evening=new Date('2026-12-23T12:30:00Z'), midnight=new Date('2026-12-23T18:30:00Z');
-  pauseAll=true;await runDailyBalanceDigest(db,evening);assert.equal(sent.length,0);pauseAll=false;
+  pauseAll=true;
+  assert.equal((await runDailyBalanceDigest(db,evening)).skipped,true);
+  assert.equal(sent.length,0);assert.equal(slots.size,0);
+  assert.equal((await request('PATCH',extra,true)).status,200);
+  reads.length=0;
   await Promise.all([runDailyBalanceDigest(db,evening),runDailyBalanceDigest(db,evening)]);
+  assert.deepEqual(new Set(reads),new Set([extra]));
+  assert.doesNotMatch(sent[0],/\(123456\)|\(234567\)/);
+  pauseAll=false;
   spent=90000;await runDailyBalanceDigest(db,midnight);
   assert.equal(sent.length,2);assert.match(sent[0],/₹987.66/);assert.match(sent[1],/₹100.00/);
+  assert.match(sent[1],/\(123456\)/);
   for(const message of sent) {assert.equal(message.split(extra).length,2);assert.doesNotMatch(message.split('Additional Meta accounts')[1],/<!here>|@channel|first|second|Low balance/);}
   denied=true;const extras=await listSlackAccounts(db);
   const check=await balances.collectAdBalanceChecks(db,Date.now(),extras);

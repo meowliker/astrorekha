@@ -399,10 +399,12 @@ async function sendAlert(db: SupabaseClient, runId: string | null, changed: Arra
 
 export async function deliverMonitoringMessage(
   db: SupabaseClient, runId: string | null, events: Array<{ key: string; event: "issue" | "recovery" | "summary" }>,
-  message: { subject: string; slackText: string; emailHtml: string }, environmentOnly = false, slackOnly = false,
+  message: { subject: string; slackText: string; emailHtml: string }, environmentOnly = false,
+  channel: "all" | "slack" | "additional-balance-summary" = "all",
 ): Promise<number> {
-  const destinations = (await monitoringAlertRecipients(db, destinationsFromEnv(), environmentOnly))
-    .filter(d => !slackOnly || d.kind !== "email");
+  const scope = channel === "additional-balance-summary" ? channel : "monitoring";
+  const destinations = (await monitoringAlertRecipients(db, destinationsFromEnv(), environmentOnly, scope))
+    .filter(d => channel === "all" || d.kind !== "email");
   if (!destinations.length) return 0;
   const { subject, slackText, emailHtml } = message;
   const deliveries = await Promise.all(destinations.map(async (destination) => {

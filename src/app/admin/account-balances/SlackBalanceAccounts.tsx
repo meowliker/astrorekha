@@ -63,7 +63,7 @@ export default function SlackBalanceAccounts({ refresh }: { refresh: number }) {
         </button>
       </form>
     </div>
-    {view?.paused && <p role="status" className="pb-3 text-sm text-amber-200">All alerts are paused in Monitoring.</p>}
+    {view?.paused && <p role="status" className="pb-3 text-sm text-amber-200">Monitoring is paused. Enabled accounts below still receive scheduled Slack balance updates.</p>}
     {error && <p role="alert" className="pb-3 text-sm text-red-200">{error} <button className="underline" onClick={() => setRevision(v => v + 1)}>Reload list</button></p>}
     {loading && <p role="status" className="pb-3 text-sm text-white/60">Checking additional accounts…</p>}
     {view?.accounts.map(a => <div key={a.accountId} className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 py-4">

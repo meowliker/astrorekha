@@ -101,11 +101,11 @@ export async function readSlackBalance(account: SlackBalanceAccount, accounts: L
   return base;
 }
 
-export async function collectAdBalanceChecks(db: SupabaseClient, now = Date.now(), extras: SlackBalanceAccount[] = []): Promise<MonitorCheck[]> {
+export async function collectAdBalanceChecks(db: SupabaseClient, now = Date.now(), extras: SlackBalanceAccount[] = [], { includeLinked = true } = {}): Promise<MonitorCheck[]> {
   const started = Date.now();
   const accounts = await loadBalanceAccounts(db, now);
   const external = extras.filter(a => a.enabled && !reservedBalanceAccount(a.accountId, accounts));
-  const balances = await Promise.all([...accounts, ...external].map(async (account): Promise<AdBalance> => {
+  const balances = await Promise.all([...(includeLinked ? accounts : []), ...external].map(async (account): Promise<AdBalance> => {
     if ("enabled" in account) return readSlackBalance(account, accounts);
     const base: AdBalance = { accountId: account.accountId, accountName: account.accountName, group: account.group, state: "unavailable", detail: "Balance could not be checked. Check Meta access." };
     if (account.inactive) return { ...base, state: "inactive", detail: "Inactive in the app — balance monitoring paused." };

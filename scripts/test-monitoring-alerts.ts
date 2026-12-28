@@ -80,6 +80,10 @@ async function verifyAlertPause() {
   await setMonitoringAlertsPaused(db, true);
   assert.deepEqual(await recipients(), []);
   assert.deepEqual(await recipients(true), []);
+  assert.deepEqual(await monitoringAlertRecipients(db, [slack], false, "additional-balance-summary"), []);
+  saved = [savedSlack];
+  assert.deepEqual(await monitoringAlertRecipients(db, [slack], false, "additional-balance-summary"), [savedSlack]);
+  saved = [{ ...savedSlack, enabled: false }];
 
   await setMonitoringAlertsPaused(db, false);
   assert.deepEqual(await recipients(), [email]);

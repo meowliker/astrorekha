@@ -27,14 +27,17 @@ export async function setMonitoringAlertsPaused(db: SupabaseClient, paused: bool
 
 export async function monitoringAlertRecipients(
   db: SupabaseClient, environment: MonitoringDestination[], environmentOnly: boolean,
+  scope: "monitoring" | "additional-balance-summary" = "monitoring",
 ): Promise<MonitoringDestination[]> {
   const { data } = await db.from("monitoring_destinations").select("kind,label,address,enabled")
     .abortSignal(AbortSignal.timeout(5000));
-  const paused = await readMonitoringAlertsPaused(db).catch(() => {
-    console.warn("Monitoring alert delivery skipped because the pause setting could not be read.");
-    return true;
-  });
-  if (paused) return [];
+  if (scope === "monitoring") {
+    const paused = await readMonitoringAlertsPaused(db).catch(() => {
+      console.warn("Monitoring alert delivery skipped because the pause setting could not be read.");
+      return true;
+    });
+    if (paused) return [];
+  }
 
   const saved = (data ?? []) as MonitoringDestination[];
   const key = (item: MonitoringDestination) => `${item.kind}:${item.kind === "email" ? item.address.toLowerCase() : item.address}`;
