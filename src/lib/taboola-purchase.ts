@@ -1,6 +1,5 @@
-const TABOOLA_ACCOUNT_ID = 2162615;
-const TABOOLA_EVENT = "astrorekha_purchase";
-const NORMAL_INDIA_PAYWALL = "/onboarding/bundle-pricing";
+import { canTrackTaboola, NORMAL_INDIA_PAYWALL, queueTaboolaEvent } from "./taboola-browser";
+
 const MAX_PURCHASE_AGE = 48 * 60 * 60 * 1000;
 
 export type TaboolaPurchase = {
@@ -38,31 +37,19 @@ export function taboolaPurchaseForOrder(order: BundleOrder, legacyPayULive = fal
   return { orderId: order.id, amountPaise: order.amount, paidAt };
 }
 
-type TaboolaPixelEvent = {
-  notify: "event";
-  name: typeof TABOOLA_EVENT;
-  id: number;
-  orderid: string;
-  revenue: number;
-  currency: "INR";
-};
-
 /** Queue an event for the base pixel installed in GTM. Checkout remains independent of tracking. */
 export async function reportTaboolaPurchase(
   purchase: TaboolaPurchase | undefined,
   checkout: { txnid: string; checkoutPath?: string } | null,
   now = Date.now(),
 ) {
-  if (typeof window === "undefined" || process.env.NODE_ENV !== "production" ||
-      !["astrorekha.com", "www.astrorekha.com"].includes(window.location.hostname) ||
-      window.location.pathname !== "/payment/processing" ||
+  if (!canTrackTaboola() || window.location.pathname !== "/payment/processing" ||
       !purchase || checkout?.checkoutPath !== NORMAL_INDIA_PAYWALL ||
       checkout.txnid !== purchase.orderId || !/^[A-Za-z0-9_-]{5,100}$/.test(purchase.orderId) ||
       !Number.isSafeInteger(purchase.amountPaise) || purchase.amountPaise <= 0) return;
   const paidAt = Date.parse(purchase.paidAt);
   if (!Number.isFinite(paidAt) || paidAt > now || now - paidAt >= MAX_PURCHASE_AGE) return;
 
-  const target = window as Window & { _tfa?: TaboolaPixelEvent[] };
   const key = `ar_taboola_purchase_v1:${purchase.orderId}`;
   const queue = () => {
     // Reserve the ID before queueing. A browser without storage skips the conversion
@@ -70,10 +57,8 @@ export async function reportTaboolaPurchase(
     if (window.localStorage.getItem(key)) return;
     window.localStorage.setItem(key, "1");
     try {
-      (target._tfa ??= []).push({
-        notify: "event",
-        name: TABOOLA_EVENT,
-        id: TABOOLA_ACCOUNT_ID,
+      queueTaboolaEvent({
+        name: "astrorekha_purchase",
         orderid: purchase.orderId,
         revenue: purchase.amountPaise / 100,
         currency: "INR",

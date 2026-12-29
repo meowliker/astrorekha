@@ -755,6 +755,7 @@ export default function BundlePricingPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 + index * 0.1 }}
+              data-taboola-control="bundle"
               onClick={() => {
                 hasUserTouchedPlanSelectionRef.current = true;
                 setSelectedPlan(plan.id);
@@ -860,6 +861,7 @@ export default function BundlePricingPage() {
         >
           <Button
             onClick={handlePurchase}
+            data-taboola-control={pendingTxnId ? "status" : "cta"}
             disabled={!isPlanSelectionReady || !agreedToTerms || isCheckingCheckout || isProcessing || isRedeemingCoupon}
             className="w-full h-14 text-lg font-semibold"
             size="lg"
@@ -1435,6 +1437,7 @@ export default function BundlePricingPage() {
           <div className="max-w-sm mx-auto">
             <Button
               onClick={handlePurchase}
+              data-taboola-control={pendingTxnId ? "status" : "cta"}
               disabled={!isPlanSelectionReady || !agreedToTerms || isCheckingCheckout || isProcessing || isRedeemingCoupon}
               className="w-full h-14 text-lg font-semibold"
               size="lg"

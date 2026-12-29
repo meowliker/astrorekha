@@ -101,6 +101,7 @@ export function WheelPicker({ items, value, onChange, className, infinite = fals
           return (
             <div
               key={`${item}-${index}`}
+              data-taboola-control="wheel"
               className={cn(
                 "h-11 flex items-center justify-center snap-center transition-all duration-150 cursor-pointer",
                 isSelected
