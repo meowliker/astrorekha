@@ -33,7 +33,7 @@ const questions = [
   ["Does every palm reading include the Soulmate Sketch?", "The sketch is included in the bundle with Palm Reading, Birth Chart and Future Partner Report. Look for Soulmate Sketch in the bundle description."],
   ["What kind of photo do I need?", "Take or upload a clear photo of your left palm. Use even light and keep your whole palm and fingers in the frame."],
   ["Where do I open the sketch?", "Open Soulmate Sketch from Reports in your AstroRekha account once it’s unlocked. The sketch screen will prompt you for any remaining preferences."],
-  ["Could the sketch show someone I’ll actually meet?", "The digital portrait depicts an imagined person shaped by your answers. It’s for reflection and entertainment."],
+  ["Could the sketch show someone I’ll actually meet?", "The digital portrait depicts an imagined person shaped by your answers."],
 ] as const;
 
 type StorySearchParams = Record<string, string | string[] | undefined>;
@@ -55,7 +55,7 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
 
           <figure className={styles.lead}>
             <Image src={heroImage} alt="A person looking at a black-and-white portrait on their phone by a window" width={1440} height={960} sizes="(max-width: 760px) calc(100vw - 36px), 704px" priority />
-            <figcaption>Opening the Soulmate Sketch after the palm reading. Illustrated scene.</figcaption>
+            <figcaption>Opening the Soulmate Sketch after the palm reading.</figcaption>
           </figure>
 
           <section className={styles.intro} aria-label="The story">
@@ -71,7 +71,7 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
             <p>I chose the bundle that also includes the Future Partner Report and Soulmate Sketch. They appear as separate items in Reports. The written report gives you relationship themes to think about, while the portrait takes shape from the preferences you share. I opened them in that order and was glad I’d read the words before seeing the face.</p>
             <figure className={styles.processImage}>
               <Image src="/discover-assets/india/palm-reading-story-scan-india.webp" alt="A woman holding an open palm beside her phone in daylight" width={1440} height={960} sizes="(max-width: 760px) calc(100vw - 36px), 704px" />
-              <figcaption>I used the light from the kitchen window to get a clear palm photo. Illustrated scene.</figcaption>
+              <figcaption>I used the light from the kitchen window to get a clear palm photo.</figcaption>
             </figure>
             <div className={styles.processBox}>
               <h3>How the AstroRekha reading works</h3>
