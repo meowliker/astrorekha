@@ -1,21 +1,14 @@
 import type { Metadata } from "next";
-import { Merriweather } from "next/font/google";
 import Image from "next/image";
 import { ATTRIBUTION_QUERY_KEYS, cleanCampaignTag } from "@/lib/attribution";
 import { ReadingLink } from "./reading-link";
-import { StoryDate } from "./story-date";
+import { StoryHeader } from "./story-header";
 import styles from "./story.module.css";
 
 const title = "I Scanned My Palm for a Reading and a Soulmate Sketch Made Me Look Twice";
 const description = "I came to AstroRekha to see what it would make of my palm lines. The reading led me to a birth chart, a future partner report, and a portrait with an expression I couldn’t quite place.";
 const storyPath = "/soulmate-reading";
 const heroImage = "/discover-assets/india/soulmate-story-india.webp";
-const merriweather = Merriweather({
-  subsets: ["latin"],
-  weight: ["700", "900"],
-  variable: "--font-story-heading",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: `${title} | AstroRekha`,
@@ -55,32 +48,10 @@ export default async function PalmAndSoulmateStory({ searchParams }: { searchPar
   const readingPath = campaign.size ? `/?${campaign.toString()}` : "/";
 
   return (
-    <div className={`${styles.page} ${merriweather.variable}`}>
-      <header className={styles.masthead}>
-        <div className={styles.edition}>
-          <strong>Advertisement</strong>
-          <span>Presented by AstroRekha</span>
-        </div>
-        <div className={styles.wordmark}>The Daily Orbit</div>
-      </header>
-      <nav className={styles.navigation} aria-label="In this article">
-        <a href="#process">The reading</a>
-        <a href="#portrait">The sketch</a>
-        <a href="#questions">FAQ</a>
-      </nav>
-
+    <div className={styles.page}>
       <main className={styles.article}>
         <article>
-          <header className={styles.headline}>
-            <p className={styles.kicker}>Self &amp; Stars</p>
-            <h1>{title}</h1>
-            <p className={styles.dek}>{description}</p>
-            <div className={styles.byline}>
-              <strong>By Ananya Rao</strong>
-              <StoryDate />
-              <span>5 min read</span>
-            </div>
-          </header>
+          <StoryHeader title={title} description={description} author="Ananya Rao" minutes={5} />
 
           <figure className={styles.lead}>
             <Image src={heroImage} alt="A person looking at a black-and-white portrait on their phone by a window" width={1440} height={960} sizes="(max-width: 760px) calc(100vw - 36px), 704px" priority />

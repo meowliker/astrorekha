@@ -1,17 +1,9 @@
 import type { Metadata } from "next";
-import { Merriweather } from "next/font/google";
 import Image from "next/image";
 import { ATTRIBUTION_QUERY_KEYS, cleanCampaignTag } from "@/lib/attribution";
 import { ReadingLink } from "./reading-link";
-import { StoryDate } from "./story-date";
+import { StoryHeader } from "./story-header";
 import styles from "./story.module.css";
-
-const merriweather = Merriweather({
-  subsets: ["latin"],
-  weight: ["700", "900"],
-  variable: "--font-story-heading",
-  display: "swap",
-});
 
 const articleImageSizes = "(max-width: 760px) calc(100vw - 36px), 704px";
 
@@ -71,32 +63,10 @@ export async function Prelander({
   const readingPath = campaign.size ? `/?${campaign.toString()}` : "/";
 
   return (
-    <div className={`${styles.page} ${merriweather.variable}`}>
-      <header className={styles.masthead}>
-        <div className={styles.edition}>
-          <strong>Advertisement</strong>
-          <span>Presented by AstroRekha</span>
-        </div>
-        <div className={styles.wordmark}>The Daily Orbit</div>
-      </header>
-      <nav className={styles.navigation} aria-label="In this article">
-        <a href="#process">The reading</a>
-        <a href="#takeaways">The takeaways</a>
-        <a href="#questions">FAQ</a>
-      </nav>
-
+    <div className={styles.page}>
       <main className={styles.article}>
         <article>
-          <header className={styles.headline}>
-            <p className={styles.kicker}>Self &amp; Stars</p>
-            <h1>{story.title}</h1>
-            <p className={styles.dek}>{story.description}</p>
-            <div className={styles.byline}>
-              <strong>By {story.author}</strong>
-              <StoryDate />
-              <span>4 min read</span>
-            </div>
-          </header>
+          <StoryHeader title={story.title} description={story.description} author={story.author} minutes={4} />
 
           <figure className={styles.lead}>
             <Image src={story.hero.src} alt={story.hero.alt} width={1440} height={960} sizes={articleImageSizes} priority />
