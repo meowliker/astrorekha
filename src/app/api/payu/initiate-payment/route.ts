@@ -474,11 +474,14 @@ export async function POST(request: NextRequest) {
       }),
     ]);
 
+    const paymentMode = backup?.mode ?? provider.mode();
+    const checkoutTracking = type === "bundle" && paymentMode === "live" ? { taboolaCheckout: true } : {};
+
     if (backup) {
       try {
         const checkout = await createGatewayCheckout(gateway, { kind: "reports", order: { id: txnId, gateway, currency: "INR", amount: toPaise(amount), customer_email: normalizedEmail,
-          customer_name: firstName, customer_phone: payuPhone, payment_mode: backup.mode, product_name: productInfo } });
-        return withCheckoutAttribution(NextResponse.json({ ...checkout, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
+          customer_name: firstName, customer_phone: payuPhone, payment_mode: paymentMode, product_name: productInfo } });
+        return withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
       } catch {
         // A timeout does not mean a charge failed. Keep the saved order for reconciliation.
         return NextResponse.json({ error: "Payment checkout could not be opened. Please try again.", orderId: txnId }, { status: 503 });
@@ -486,9 +489,9 @@ export async function POST(request: NextRequest) {
     }
     const checkout = await createGatewayCheckout(gateway, { kind: "reports", order: {
       id: txnId, gateway, amount: toPaise(amount), currency: "INR", customer_email: normalizedEmail,
-      payment_mode: provider.mode(),
+      payment_mode: paymentMode,
     }, payu: payuParams });
-    return withCheckoutAttribution(NextResponse.json(checkout), txnId);
+    return withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking }), txnId);
   } catch (error: unknown) {
     console.error("PayU initiate payment error:", error);
     const errorMessage = error instanceof Error ? error.message : "Failed to initiate payment";

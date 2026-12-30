@@ -1,4 +1,4 @@
-import { canTrackTaboola, NORMAL_INDIA_PAYWALL, queueTaboolaEvent } from "./taboola-browser";
+import { canTrackTaboola, NORMAL_INDIA_PAYWALL, queueTaboolaOrderEvent } from "./taboola-browser";
 
 const MAX_PURCHASE_AGE = 48 * 60 * 60 * 1000;
 
@@ -45,30 +45,15 @@ export async function reportTaboolaPurchase(
 ) {
   if (!canTrackTaboola() || window.location.pathname !== "/payment/processing" ||
       !purchase || checkout?.checkoutPath !== NORMAL_INDIA_PAYWALL ||
-      checkout.txnid !== purchase.orderId || !/^[A-Za-z0-9_-]{5,100}$/.test(purchase.orderId) ||
+      checkout.txnid !== purchase.orderId ||
       !Number.isSafeInteger(purchase.amountPaise) || purchase.amountPaise <= 0) return;
   const paidAt = Date.parse(purchase.paidAt);
   if (!Number.isFinite(paidAt) || paidAt > now || now - paidAt >= MAX_PURCHASE_AGE) return;
 
-  const key = `ar_taboola_purchase_v1:${purchase.orderId}`;
-  const queue = () => {
-    // Reserve the ID before queueing. A browser without storage skips the conversion
-    // because it cannot safely deduplicate a refresh.
-    if (window.localStorage.getItem(key)) return;
-    window.localStorage.setItem(key, "1");
-    try {
-      queueTaboolaEvent({
-        name: "astrorekha_purchase",
-        orderid: purchase.orderId,
-        revenue: purchase.amountPaise / 100,
-        currency: "INR",
-      });
-    } catch {
-      window.localStorage.removeItem(key);
-    }
-  };
-  try {
-    if (window.navigator.locks) await window.navigator.locks.request(key, queue);
-    else queue();
-  } catch { /* An unavailable ad pixel or storage must not affect the receipt. */ }
+  await queueTaboolaOrderEvent({
+    name: "astrorekha_purchase",
+    orderid: purchase.orderId,
+    revenue: purchase.amountPaise / 100,
+    currency: "INR",
+  });
 }

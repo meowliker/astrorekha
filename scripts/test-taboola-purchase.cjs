@@ -30,13 +30,14 @@ beforeEach(() => {
 test('verified paid normal India checkout queues one event with the real total and exact order ID', async () => {
   const purchase = taboolaPurchaseForOrder(order);
   await Promise.all([reportTaboolaPurchase(purchase, checkout, now), reportTaboolaPurchase(purchase, checkout, now)]);
-  assert.deepEqual(window._tfa, [{
-    notify: 'event', name: 'astrorekha_purchase', id: 2162615,
-    orderid: order.id, revenue: 659.62, currency: 'INR',
+  assert.deepEqual(window.dataLayer, [{
+    event: 'astrorekha_purchase',
+    arTaboola: { name: 'astrorekha_purchase', orderid: order.id, revenue: 659.62, currency: 'INR' },
   }]);
-  window._tfa = [];
+  assert.equal(window._tfa, undefined);
+  window.dataLayer = [];
   await reportTaboolaPurchase(purchase, checkout, now + 100);
-  assert.deepEqual(window._tfa, []);
+  assert.deepEqual(window.dataLayer, []);
 });
 
 test('pending, failed, unfulfilled, refunded, test, internal, other funnel, and other currency orders have no payload', () => {
@@ -67,7 +68,7 @@ test('wrong browser, mismatched order, Google Discover, and stale receipt cannot
     window.location = { hostname, pathname };
     await reportTaboolaPurchase(purchase, checkout, now);
   }
-  assert.equal(window._tfa, undefined);
+  assert.equal(window.dataLayer, undefined);
 });
 
 test('blocked storage and a broken Taboola tag do not affect payment or mark an unqueued purchase', async () => {
@@ -76,10 +77,16 @@ test('blocked storage and a broken Taboola tag do not affect payment or mark an 
   await reportTaboolaPurchase(purchase, checkout, now);
   assert.equal(window._tfa, undefined);
   window.localStorage = original;
-  window._tfa = { push: () => { throw Error('tag blocked'); } };
+  window.dataLayer = { push: () => { throw Error('tag blocked'); } };
   await reportTaboolaPurchase(purchase, checkout, now);
   assert.equal(storage.size, 0);
-  window._tfa = [];
+  window.dataLayer = [];
   await reportTaboolaPurchase(purchase, checkout, now);
-  assert.equal(window._tfa.length, 1);
+  assert.equal(window.dataLayer.length, 1);
+});
+
+test('a purchase already sent before moving to GTM is not replayed', async () => {
+  storage.set(`ar_taboola_purchase_v1:${order.id}`, '1');
+  await reportTaboolaPurchase(taboolaPurchaseForOrder(order), checkout, now);
+  assert.equal(window.dataLayer, undefined);
 });

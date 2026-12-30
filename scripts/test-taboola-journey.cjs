@@ -2,14 +2,16 @@ const assert = require("node:assert/strict");
 const { test, beforeEach } = require("node:test");
 require("ts-node").register({ transpileOnly: true, compilerOptions: { module: "CommonJS", moduleResolution: "node" } });
 
-const { createTaboolaPageTracker, trackTaboolaClick } = require("../src/lib/taboola-browser");
+const { createTaboolaPageTracker, reportTaboolaCheckout, trackTaboolaClick } = require("../src/lib/taboola-browser");
 const origin = "https://astrorekha.com";
 
 beforeEach(() => {
+  process.env.NODE_ENV = "production";
   global.window = {
     location: new URL(origin),
     localStorage: { getItem: () => null },
     _tfa: [],
+    navigator: {},
   };
   global.document = { querySelector: () => ({}) };
   global.Element = class {
@@ -99,4 +101,36 @@ test("CTA, Next and other controls queue one event per click without labels or q
   window.location = new URL("/us/onboarding", origin);
   click({ label: "Next" });
   assert.equal(window._tfa.length, 3);
+});
+
+test("the three pre-landers send their CTA clicks through GTM only", () => {
+  for (const page of ["/career-reading", "/marriage-reading", "/soulmate-reading"]) {
+    window.location = new URL(page + "?utm_campaign=private&tblci=private", origin);
+    for (let click = 0; click < 3; click++) {
+      trackTaboolaClick({ isTrusted: true, button: 0, target: new Element({ purpose: "cta" }) });
+    }
+    trackTaboolaClick({ isTrusted: true, button: 0, target: new Element({ label: "Privacy Policy" }) });
+  }
+  assert.equal(window.dataLayer.length, 9);
+  assert.equal(window._tfa.length, 3);
+  assert.ok(window._tfa.every(event => event.name === "astrorekha_button_click"));
+  assert.ok(window.dataLayer.every(event => event.event === "astrorekha_prelander_cta_click"));
+  assert.ok(window.dataLayer.every(event => !event.arTaboola["item-url"].includes("?")));
+});
+
+test("checkout start is scoped and counted once per created order", async () => {
+  const seen = new Map();
+  window.localStorage.setItem = (key, value) => seen.set(key, value);
+  window.localStorage.getItem = key => seen.get(key);
+  const orderId = "pnl0123456789abcdef01234567";
+  window.location = new URL("/discover/onboarding/bundle-pricing", origin);
+  await reportTaboolaCheckout(orderId);
+  assert.equal(window.dataLayer, undefined);
+  window.location = new URL("/onboarding/bundle-pricing", origin);
+  await reportTaboolaCheckout(orderId);
+  await reportTaboolaCheckout(orderId);
+  await reportTaboolaCheckout("!");
+  assert.deepEqual(window.dataLayer, [{
+    event: "astrorekha_begin_checkout", arTaboola: { name: "astrorekha_begin_checkout", orderid: orderId },
+  }]);
 });

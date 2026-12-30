@@ -25,6 +25,7 @@ import Script from "next/script";
 import { usePricing } from "@/hooks/usePricing";
 import { getPaymentAttributionPayload } from "@/lib/attribution-client";
 import { trackCheckout } from "@/lib/analytics";
+import { reportTaboolaCheckout } from "@/lib/taboola-browser";
 import { normalizeIndianWhatsappNumber, toPayUPhoneNumber } from "@/lib/whatsapp";
 import { preparePayUCheckoutEmail, readPendingPayU, watchPayUPayment } from "@/lib/payu-checkout-recovery";
 import { useOnboardingStore } from "@/lib/onboarding-store";
@@ -530,6 +531,9 @@ export default function BundlePricingPage() {
           pixelEvents.initiateCheckout(chargedAmountInr, [plan.name], data.txnId, checkoutTags);
           pixelEvents.addPaymentInfo(chargedAmountInr, plan.name, data.txnId, checkoutTags);
         } catch { /* Optional analytics must never block payment. */ }
+        if (response.ok && !googleAds && data.taboolaCheckout === true) {
+          await reportTaboolaCheckout(data.txnId);
+        }
         // Open PayU Bolt checkout
         if (await openPaytmCheckout(data)) return;
         const bolt = (window as Window & { bolt?: PayUBolt }).bolt;

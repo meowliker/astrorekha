@@ -4,15 +4,19 @@ export const NORMAL_INDIA_PAYWALL = "/onboarding/bundle-pricing";
 
 const pixelLibrary = `https://cdn.taboola.com/libtrc/unip/${TABOOLA_ACCOUNT_ID}/tfa.js`;
 const normalIndiaPaths = /^\/(?:onboarding(?:\/[a-z0-9-]+)?|welcome(?:-b)?|soulmate-reading|career-reading|marriage-reading)?$/;
+const prelanderPaths = new Set(["/soulmate-reading", "/career-reading", "/marriage-reading"]);
 const paymentPath = "/payment/processing";
 const CLICK_CONTROLS = 'a[href], button, input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], summary, [role="button"], [role="radio"], [role="checkbox"], [role="tab"], [role="switch"], [role="option"], [role="menuitem"], [data-taboola-control]';
 
 type ClickEvent = "astrorekha_cta_click" | "astrorekha_next_click" | "astrorekha_button_click";
-type PixelEvent =
-  | { name: "page_view" | ClickEvent; "item-url": string }
+type PixelEvent = { name: "page_view" | ClickEvent; "item-url": string };
+type TaboolaGtmEvent =
+  | { name: "astrorekha_prelander_cta_click"; "item-url": string }
+  | { name: "astrorekha_begin_checkout"; orderid: string }
   | { name: "astrorekha_purchase"; orderid: string; revenue: number; currency: "INR" };
 
 type PixelWindow = Window & {
+  dataLayer?: unknown[];
   _tfa?: Array<PixelEvent & { notify: "event"; id: number }>;
   astrorekhaGtmPage?: string;
 };
@@ -25,6 +29,37 @@ export function canTrackTaboola() {
 export function queueTaboolaEvent(event: PixelEvent) {
   const target = window as PixelWindow;
   (target._tfa ??= []).push({ notify: "event", id: TABOOLA_ACCOUNT_ID, ...event });
+}
+
+function queueTaboolaGtmEvent(event: TaboolaGtmEvent) {
+  const target = window as PixelWindow;
+  (target.dataLayer ??= []).push({ event: event.name, arTaboola: event });
+}
+
+export async function queueTaboolaOrderEvent(event: Exclude<TaboolaGtmEvent, { name: "astrorekha_prelander_cta_click" }>) {
+  if (!/^[A-Za-z0-9_-]{5,100}$/.test(event.orderid)) return;
+  // Retain the existing purchase key so receipts tracked before this release
+  // cannot send a second conversion when opened again.
+  const prefix = event.name === "astrorekha_purchase" ? "ar_taboola_purchase_v1" : "ar_taboola_checkout_v1";
+  const key = `${prefix}:${event.orderid}`;
+  const queue = () => {
+    if (window.localStorage.getItem(key)) return;
+    window.localStorage.setItem(key, "1");
+    try {
+      queueTaboolaGtmEvent(event);
+    } catch {
+      window.localStorage.removeItem(key);
+    }
+  };
+  try {
+    if (window.navigator.locks) await window.navigator.locks.request(key, queue);
+    else queue();
+  } catch { /* Measurement must never interrupt checkout. */ }
+}
+
+export function reportTaboolaCheckout(orderId: string) {
+  if (!canTrackTaboola() || cleanPath(window.location.pathname) !== NORMAL_INDIA_PAYWALL) return;
+  return queueTaboolaOrderEvent({ name: "astrorekha_begin_checkout", orderid: orderId });
 }
 
 export function taboolaGtmPage() {
@@ -106,6 +141,12 @@ export function trackTaboolaClick(event: MouseEvent) {
   // chosen answers, destination URLs, or query strings to the pixel.
   const label = (control.getAttribute("aria-label") || control.textContent || "").trim();
   const purpose = control.getAttribute("data-taboola-control");
+  if (purpose === "cta" && prelanderPaths.has(path)) {
+    try {
+      queueTaboolaGtmEvent({ name: "astrorekha_prelander_cta_click", "item-url": window.location.origin + path });
+    } catch { /* The link should still navigate if tracking is unavailable. */ }
+    return;
+  }
   const name = purpose === "cta" || /^begin your journey\b/i.test(label) ? "astrorekha_cta_click"
     : /^(?:next|continue)\b/i.test(label) ? "astrorekha_next_click" : "astrorekha_button_click";
   trackPageEvent(name, path);
