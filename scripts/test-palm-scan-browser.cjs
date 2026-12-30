@@ -10,6 +10,7 @@ const us = require('../src/lib/us-main/inr-catalog-snapshot.json');
 for (const plan of us.bundles) plan.price = plan.displayPrice = Math.round(plan.price*118/93.75)/100;
 const photo = 'data:image/jpeg;base64,' + fs.readFileSync(hand).toString('base64');
 async function run(browser, prefix, mode) {
+  const hosted = process.env.QA_COSMOFEED === '1' && prefix === '/onboarding';
   const market = prefix.startsWith('/us/') ? 'US' : 'IN';
   const key = market === 'US' ? 'astrorekha_us_main_palm_image' : 'astrorekha_palm_image';
   const context = await browser.newContext({ viewport: {width:375,height:812}, serviceWorkers:'block',isMobile:true });
@@ -19,6 +20,7 @@ async function run(browser, prefix, mode) {
     const req=route.request(), url=new URL(req.url()), path=url.pathname;
     if (url.origin !== base) return route.abort();
     if (path.startsWith('/api/')) {
+      if(path==='/api/superprofile/onboarding')return route.fulfill({json:{hosted}});
       const payload = req.postData() || '';
       if (['/api/us/main/checkout','/api/payments/initiate'].includes(path)) {
         checkouts.push(req.postDataJSON());
@@ -58,6 +60,11 @@ async function run(browser, prefix, mode) {
   page.setDefaultTimeout(12000);
   page.on('pageerror', e=>errors.push(e.message));
   try {
+    if (hosted && mode==='skip') {
+      await page.goto(base+prefix+'/step-15');
+      await page.locator('button:enabled').filter({hasText:'Continue'}).waitFor();
+      assert.equal(await page.getByText('Inside your report').count(),0);
+    }
     await page.goto(base+prefix+'/step-13',{waitUntil:'domcontentloaded'});
     const button=name=>page.getByRole('button',{name,exact:true});
     const upload=()=>page.locator('input[type=file]').setInputFiles(hand);
@@ -66,15 +73,31 @@ async function run(browser, prefix, mode) {
     await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('h1')).opacity) > 0.95);
     const checkBundleCheckout = async saved => {
       await page.locator('a[href$="/step-15"]').first().click();
-      await page.locator('input[type=email]').waitFor();
-      if (mode === 'skip') {
-        assert.equal(await page.getByText(/Your palm reading report is ready|You can add your left palm photo|^Overview$/i).count(), 0);
-      } else if (prefix === '/onboarding') {
-        await page.getByText('Your palm reading report is ready').waitFor();
+      const showPreview = hosted && mode === 'skip';
+      if(hosted){
+        await button(showPreview ? 'Get My Report' : 'Continue').waitFor();
+        if(showPreview){
+          await page.getByRole('heading',{name:'Inside your report'}).waitFor();
+          await page.reload();
+          await button('Get My Report').waitFor();
+        }else{
+          await page.getByText('Your palm reading report is ready').waitFor();
+        }
+        assert.equal(await page.locator('input[type=email], input[type=tel]').count(),0);
+        assert.equal(await page.getByText('Inside your report').count(), Number(showPreview));
+        await button(showPreview ? 'Get My Report' : 'Continue').click();
+      } else {
+        await page.locator('input[type=email]').waitFor();
+        if (mode === 'skip') {
+          assert.equal(await page.getByText(/Your palm reading report is ready|You can add your left palm photo|^Overview$/i).count(), 0);
+        } else if (prefix === '/onboarding') {
+          await page.getByText('Your palm reading report is ready').waitFor();
+        }
+        await page.locator('input[type=email]').fill('palm-qa@example.invalid');
+        if(market==='IN')await page.getByPlaceholder('Enter WhatsApp number').fill('9999999999');
+        assert.equal(await page.getByText('Inside your report').count(),0);
+        await button('Continue').click();
       }
-      await page.locator('input[type=email]').fill('palm-qa@example.invalid');
-      if(market==='IN')await page.getByPlaceholder('Enter WhatsApp number').fill('9999999999');
-      await button('Continue').click();
       await page.waitForURL(base+prefix+'/bundle-pricing');
       await page.getByRole('button',{name:/Get My Reading/}).first().click();
       await page.getByText('QA stopped before gateway',{exact:false}).first().waitFor();
@@ -163,7 +186,7 @@ async function run(browser, prefix, mode) {
  try {
    for (const mode of (process.env.QA_MODES||'skip,upload,camera,invalid,slow,quota').split(',')){
      const paths=['skip','upload'].includes(mode)?['/onboarding','/us/onboarding','/discover/onboarding','/us/discover/onboarding']:['/onboarding','/us/onboarding'];
-     const results=await Promise.allSettled(paths.map(p=>run(browser,p,mode)));
+     const results=await Promise.allSettled((process.env.QA_COSMOFEED==='1'?['/onboarding']:paths).map(p=>run(browser,p,mode)));
      for(const item of results) if(item.status==='rejected')throw item.reason;
    }
  } finally {await browser.close();}

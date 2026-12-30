@@ -1,13 +1,14 @@
 "use client";
 
-import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
+import { useOnboardingPalm, wasPalmSkipped } from "@/hooks/useOnboardingPalm";
 
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
 import { fadeUp } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { useOnboardingRouter as useRouter } from "@/components/onboarding/OnboardingExperience";
-import { Shield } from "lucide-react";
+import { PalmReportPreview } from "./PalmReportPreview";
+import { ArrowRight, Shield } from "lucide-react";
 import { useHaptic } from "@/hooks/useHaptic";
 import { pixelEvents } from "@/lib/pixel-events";
 import { track } from "@/lib/analytics";
@@ -38,12 +39,14 @@ export default function Step15Page() {
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
   const palmImage = useOnboardingPalm();
 
+  const [skipped, setSkipped] = useState(false);
   const [hosted, setHosted] = useState<boolean | null>(googleAds ? false : null);
   useEffect(() => {
     if (googleAds || new URLSearchParams(location.search).get("contact") === "required") {
       setHosted(false);
       return;
     }
+    setSkipped(wasPalmSkipped());
     let active = true;
     fetch("/api/superprofile/onboarding", {cache:"no-store",signal:AbortSignal.timeout(5000)})
       .then(async r => r.ok && (await r.json()).hosted === true)
@@ -239,6 +242,8 @@ export default function Step15Page() {
     })();
   };
 
+  const previewReport = signupOnly && skipped && hosted;
+
   return (
     <motion.div
       initial="hidden"
@@ -246,6 +251,7 @@ export default function Step15Page() {
       variants={fadeUp}
       className="flex-1 flex flex-col min-h-screen bg-background"
     >
+      {previewReport ? <PalmReportPreview /> : (
       <div className="flex-1 flex flex-col items-center px-5 pt-5 pb-3 overflow-y-auto">
         {!signupOnly && <>
         <motion.h1
@@ -321,11 +327,8 @@ export default function Step15Page() {
         </motion.div>
         </>}
 
-        {signupOnly && hosted && (
-          <motion.h1 variants={fadeUp} className="my-auto text-center text-2xl font-semibold text-foreground"
-            style={{ fontFamily: "var(--font-philosopher, serif)" }}>
-            Your reading is ready
-          </motion.h1>
+        {signupOnly && hosted && !skipped && (
+          <h1 className="my-auto text-center text-2xl font-semibold">Your reading is ready</h1>
         )}
         {hosted === false && (
         <motion.div
@@ -382,15 +385,20 @@ export default function Step15Page() {
           </div>
         </motion.div>)}
       </div>
+      )}
 
-      <div className="onboarding-cta">
+      <div className="onboarding-cta"
+        style={previewReport ? {
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + clamp(1rem, 50dvh - 280px, 3.5rem))",
+        } : undefined}
+      >
         <Button
           onClick={handleContinue}
           disabled={isSubmitting || hosted === null}
           className="w-full h-14 text-lg font-semibold"
           size="lg"
         >
-          Continue
+          {previewReport ? <>Get My Report <ArrowRight className="size-5" aria-hidden="true" /></> : "Continue"}
         </Button>
       </div>
     </motion.div>

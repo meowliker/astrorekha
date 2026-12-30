@@ -7,7 +7,7 @@ import { OnboardingHeader, ProgressBar } from "@/components/onboarding/Onboardin
 import { Button } from "@/components/ui/button";
 import { PalmAnalysis } from "@/components/onboarding/PalmAnalysis";
 import { useGoogleAdsExperience, useOnboardingAssets } from "@/components/onboarding/OnboardingExperience";
-import { PALM_PHOTO_KEY } from "@/hooks/useOnboardingPalm";
+import { PALM_PHOTO_KEY, setPalmSkipped } from "@/hooks/useOnboardingPalm";
 import { removeSessionHint } from "@/lib/session-storage";
 import { usePalmScan } from "@/hooks/usePalmScan";
 import { useOnboardingRouter as useRouter } from "@/components/onboarding/OnboardingExperience";
@@ -29,6 +29,7 @@ export default function Step13Page() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
   useEffect(() => { router.prefetch("/onboarding/step-14"); }, [router]);
+  useEffect(() => { if (!googleAds) setPalmSkipped(false); }, [googleAds]);
   const assets = useOnboardingAssets();
   const [pageState, setPageState] = useState<PageState>("intro");
   const {source: capturedImage, scan, error: scanError, retry, retryCheck, select} = usePalmScan(PALM_PHOTO_KEY);
@@ -171,6 +172,7 @@ export default function Step13Page() {
   const handleSkip = () => {
     // A previous attempt on this browser must not become this order's photo.
     removeSessionHint(PALM_PHOTO_KEY);
+    setPalmSkipped(true);
     router.push("/onboarding/step-14");
   };
 
