@@ -1,5 +1,7 @@
 "use client";
 
+import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
+
 import { motion } from "framer-motion";
 import { fadeUp } from "@/lib/motion";
 import { OnboardingHeader, ProgressBar } from "@/components/onboarding/OnboardingHeader";
@@ -13,6 +15,8 @@ import { onboardingDestination } from "@/lib/google-ads-funnel";
 export default function Step14Page() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
+
+  const addPhotoLater = !useOnboardingPalm() && !googleAds;
 
   const handleBack = () => {
     router.push("/onboarding/step-13");
@@ -34,7 +38,7 @@ export default function Step14Page() {
           animate={{ opacity: 1, y: 0 }}
           className="text-xl md:text-2xl font-bold text-center mb-6"
         >
-          {googleAds ? "Your progress" : "Forecast accuracy"}
+          {googleAds || addPhotoLater ? "Your progress" : "Forecast accuracy"}
         </motion.h1>
 
         <motion.div
@@ -54,7 +58,7 @@ export default function Step14Page() {
           className="relative bg-card border border-border rounded-2xl px-6 py-4 max-w-sm mb-2"
         >
           <p className="text-center text-sm">
-            {googleAds ? "Your details and palm photo are ready. Continue to view the available reading bundles." : "Maximum accuracy reached! Let's reveal your powerful prediction!"}
+            {googleAds ? "Your details and palm photo are ready. Continue to view the available reading bundles." : addPhotoLater ? "After purchase, open Reports and choose Palm Reading Report to add your photo." : "Maximum accuracy reached! Let's reveal your powerful prediction!"}
           </p>
           {/* Speech bubble pointer */}
           <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-4 h-4 bg-card border-r border-b border-border rotate-45" />
@@ -74,7 +78,7 @@ export default function Step14Page() {
       <div className="onboarding-cta">
         <Link href={onboardingDestination("/onboarding/step-15", googleAds)}>
           <Button className="w-full h-14 text-lg font-semibold" size="lg">
-            {googleAds ? "Continue to Your Reading" : "Get the Results!"}
+            {googleAds ? "Continue to Your Reading" : addPhotoLater ? "Continue" : "Get the Results!"}
           </Button>
         </Link>
       </div>

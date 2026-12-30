@@ -1,5 +1,7 @@
 "use client";
 
+import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
+
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
 import { fadeUp } from "@/lib/motion";
@@ -34,7 +36,10 @@ export default function Step15Page() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
-  const [palmImage, setPalmImage] = useState<string | null>(null);
+  const palmImage = useOnboardingPalm();
+
+  const signupOnly = !googleAds && !palmImage;
+  const SignupHeading = signupOnly ? "h1" : "h2";
 
   // Get user data from onboarding store
   const {
@@ -52,15 +57,11 @@ export default function Step15Page() {
   // Use fixed stats to avoid hydration mismatch
   const readingStats = READING_STATS;
 
-  // Load captured palm image from localStorage and track ViewContent
+  // Restore contact details and track ViewContent
   useEffect(() => {
     setEmail(localStorage.getItem("astrorekha_checkout_email") || localStorage.getItem("astrorekha_email") || "");
     const savedPhone = (localStorage.getItem("astrorekha_whatsapp_number") || "").replace(/\D/g, "");
     setWhatsappNumber(savedPhone.length === 12 && savedPhone.startsWith("91") ? savedPhone.slice(2) : savedPhone);
-    const savedImage = localStorage.getItem("astrorekha_palm_image");
-    if (savedImage) {
-      setPalmImage(savedImage);
-    }
     // Track ViewContent when user sees their palm reading report
     pixelEvents.viewContent("Palm Reading Report", "report");
   }, []);
@@ -219,6 +220,7 @@ export default function Step15Page() {
       className="flex-1 flex flex-col min-h-screen bg-background"
     >
       <div className="flex-1 flex flex-col items-center px-5 pt-5 pb-3 overflow-y-auto">
+        {!signupOnly && <>
         <motion.h1
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -290,17 +292,18 @@ export default function Step15Page() {
             </p>
           </div>
         </motion.div>
+        </>}
 
         {/* Email signup section */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-          className="w-full max-w-sm"
+          transition={{ delay: signupOnly ? 0 : 0.4 }}
+          className={signupOnly ? "w-full max-w-sm my-auto" : "w-full max-w-sm"}
         >
-          <h2 className="text-base font-semibold text-center mb-3 leading-snug">
+          <SignupHeading className={signupOnly ? "text-xl font-semibold text-center mb-6 leading-snug" : "text-base font-semibold text-center mb-3 leading-snug"}>
             {googleAds ? "Add your contact details to view reading bundles" : "Sign up to understand yourself better with AstroRekha"}
-          </h2>
+          </SignupHeading>
 
           <input
             type="email"

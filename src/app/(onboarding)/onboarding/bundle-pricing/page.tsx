@@ -1,4 +1,6 @@
 "use client";
+
+import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
 import { useGatewayTest, recordGatewayExposure } from "@/hooks/useGatewayTest";
 import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
 import { useBundlePriceTest, recordPriceExposure } from "@/hooks/useBundlePriceTest";
@@ -163,7 +165,7 @@ export default function BundlePricingPage() {
   const [showCouponInput, setShowCouponInput] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [isRedeemingCoupon, setIsRedeemingCoupon] = useState(false);
-  const [palmImage, setPalmImage] = useState<string | null>(null);
+  const palmImage = useOnboardingPalm();
   const [croppedPalmImage, setCroppedPalmImage] = useState<string | null>(null);
   const [readingStats, setReadingStats] = useState<{ label: string; color: string; value: number }[]>([]);
   const [compatibilityStats, setCompatibilityStats] = useState<{ label: string; color: string; value: number }[]>([]);
@@ -244,12 +246,8 @@ export default function BundlePricingPage() {
     setPaywallAssignmentReady(true);
   }, []);
 
-  // Load saved palm image and generate stats
+  // Generate stats
   useEffect(() => {
-    const savedImage = localStorage.getItem("astrorekha_palm_image");
-    if (savedImage) {
-      setPalmImage(savedImage);
-    }
     if (!googleAds) {
       setReadingStats(generateRandomStats());
       setCompatibilityStats(generateCompatibilityStats());
@@ -655,7 +653,7 @@ export default function BundlePricingPage() {
           transition={{ delay: 0.1 }}
           className="text-2xl md:text-3xl font-bold text-center mb-1"
         >
-          Your Palm Reading
+          {palmImage ? "Your Palm Reading" : "Choose Your"}
         </motion.h1>
 
         <motion.p
@@ -664,7 +662,7 @@ export default function BundlePricingPage() {
           transition={{ delay: 0.2 }}
           className="text-xl md:text-2xl font-bold text-primary mb-8"
         >
-          Is Ready!
+          {palmImage ? "Is Ready!" : "Palm Reading Bundle"}
         </motion.p>
 
         {/* Palm with prediction labels */}
@@ -691,7 +689,7 @@ export default function BundlePricingPage() {
           </div>
 
           {/* Prediction labels */}
-          {heroPredictionLabels.map((label, index) => (
+          {palmImage && heroPredictionLabels.map((label, index) => (
             <motion.div
               key={label.text}
               initial={{ opacity: 0, scale: 0, y: 20 }}
@@ -968,7 +966,7 @@ export default function BundlePricingPage() {
         </motion.div>
 
         {/* Palm Reading Stats Card */}
-        <motion.div
+        {palmImage && <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.8 }}
@@ -1039,7 +1037,7 @@ export default function BundlePricingPage() {
           >
             Get Full Report
           </Button>
-        </motion.div>
+        </motion.div>}
 
         {/* Elysia Advisor Section */}
         <motion.div

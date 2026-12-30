@@ -7,6 +7,8 @@ import { OnboardingHeader, ProgressBar } from "@/components/onboarding/Onboardin
 import { Button } from "@/components/ui/button";
 import { PalmAnalysis } from "@/components/onboarding/PalmAnalysis";
 import { useGoogleAdsExperience, useOnboardingAssets } from "@/components/onboarding/OnboardingExperience";
+import { PALM_PHOTO_KEY } from "@/hooks/useOnboardingPalm";
+import { removeSessionHint } from "@/lib/session-storage";
 import { usePalmScan } from "@/hooks/usePalmScan";
 import { useOnboardingRouter as useRouter } from "@/components/onboarding/OnboardingExperience";
 import Image from "next/image";
@@ -29,7 +31,7 @@ export default function Step13Page() {
   useEffect(() => { router.prefetch("/onboarding/step-14"); }, [router]);
   const assets = useOnboardingAssets();
   const [pageState, setPageState] = useState<PageState>("intro");
-  const {source: capturedImage, scan, error: scanError, retry, retryCheck, select} = usePalmScan("astrorekha_palm_image");
+  const {source: capturedImage, scan, error: scanError, retry, retryCheck, select} = usePalmScan(PALM_PHOTO_KEY);
   const [currentEmailIndex, setCurrentEmailIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -166,6 +168,12 @@ export default function Step13Page() {
     }
   };
 
+  const handleSkip = () => {
+    // A previous attempt on this browser must not become this order's photo.
+    removeSessionHint(PALM_PHOTO_KEY);
+    router.push("/onboarding/step-14");
+  };
+
   const handleAnalysisComplete = () => {
     router.push("/onboarding/step-14");
   };
@@ -269,12 +277,24 @@ export default function Step13Page() {
             >
               Take a photo
             </Button>
-            <button
-              onClick={handleUploadClick}
-              className="w-full text-primary text-sm font-medium hover:underline"
-            >
-              Upload palm photo
-            </button>
+            <div className={googleAds ? undefined : "flex flex-col items-center"}>
+              <button
+                type="button"
+                onClick={handleUploadClick}
+                className={`w-full ${googleAds ? "" : "min-h-11"} text-primary text-sm font-medium hover:underline`}
+              >
+                Upload palm photo
+              </button>
+              {!googleAds && (
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  className="w-full min-h-11 text-primary text-sm font-medium hover:underline"
+                >
+                  Skip
+                </button>
+              )}
+            </div>
           </div>
 
         </>

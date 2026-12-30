@@ -62,7 +62,44 @@ async function run(browser, prefix, mode) {
     const button=name=>page.getByRole('button',{name,exact:true});
     const upload=()=>page.locator('input[type=file]').setInputFiles(hand);
     await button('Upload palm photo').waitFor();
-    await page.waitForTimeout(450);
+    // Wait for client hydration before sending the file input change.
+    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('h1')).opacity) > 0.95);
+    const checkBundleCheckout = async saved => {
+      await page.locator('a[href$="/step-15"]').first().click();
+      await page.locator('input[type=email]').waitFor();
+      if (mode === 'skip') {
+        assert.equal(await page.getByText(/Your palm reading report is ready|You can add your left palm photo|^Overview$/i).count(), 0);
+      } else if (prefix === '/onboarding') {
+        await page.getByText('Your palm reading report is ready').waitFor();
+      }
+      await page.locator('input[type=email]').fill('palm-qa@example.invalid');
+      if(market==='IN')await page.getByPlaceholder('Enter WhatsApp number').fill('9999999999');
+      await button('Continue').click();
+      await page.waitForURL(base+prefix+'/bundle-pricing');
+      await page.getByRole('button',{name:/Get My Reading/}).first().click();
+      await page.getByText('QA stopped before gateway',{exact:false}).first().waitFor();
+      assert.equal(checkouts.length,1);
+      assert.ok(checkouts[0].palmImage===saved,'checkout image mismatch');
+      assert.ok(!JSON.stringify(checkouts[0].attribution).includes('data:image'));
+    };
+    assert.equal(await button('Skip').count(), prefix === '/onboarding' ? 1 : 0);
+    if (mode === 'skip') {
+      if (prefix !== '/onboarding') return;
+      const geometry = el => ({top:el.offsetTop,bottom:el.offsetTop + el.offsetHeight,color:getComputedStyle(el).color});
+      const uploadStyle = await button('Upload palm photo').evaluate(geometry);
+      const skipStyle = await button('Skip').evaluate(geometry);
+      assert.ok(skipStyle.top >= uploadStyle.bottom);
+      assert.equal(skipStyle.color, uploadStyle.color);
+      await page.evaluate(([key, photo]) => localStorage.setItem(key, photo), [key, photo]);
+      await button('Skip').click();
+      await page.waitForURL(base+prefix+'/step-14');
+      assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null);
+      await page.getByText(/After purchase, open Reports/).waitFor();
+      await checkBundleCheckout(undefined);
+      assert.deepEqual(errors, []);
+      console.log('PASS', browserName, prefix, 'skip to checkout without photo');
+      return;
+    }
     if(mode==='invalid') {
       await page.locator('input[type=file]').setInputFiles({name:'blank.png',mimeType:'image/png',buffer:Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]),'base64')});
       await page.getByText(/No palm detected/).waitFor();
@@ -111,16 +148,7 @@ async function run(browser, prefix, mode) {
     console.log('Animation',prefix,'markers',revealed,'scan',scanned,'next',elapsed);
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key)===saved,true);
     if(mode==='upload'||mode==='camera'){
-      await page.locator('a[href$="/step-15"]').first().click();
-      await page.locator('input[type=email]').fill('palm-qa@example.invalid');
-      if(market==='IN')await page.getByPlaceholder('Enter WhatsApp number').fill('9999999999');
-      await button('Continue').click();
-      await page.waitForURL(base+prefix+'/bundle-pricing');
-      await page.getByRole('button',{name:/Get My Reading/}).first().click();
-      await page.getByText('QA stopped before gateway',{exact:false}).first().waitFor();
-      assert.equal(checkouts.length,1);
-      assert.ok(checkouts[0].palmImage===saved,'checkout image mismatch');
-      assert.ok(!JSON.stringify(checkouts[0].attribution).includes('data:image'));
+      await checkBundleCheckout(saved);
       assert.equal(detectorCalls,1);
     }
     assert.deepEqual(errors,[]);
@@ -133,8 +161,8 @@ async function run(browser, prefix, mode) {
 (async()=>{
  const browser=await pw[browserName].launch(process.env.QA_EXECUTABLE ? {executablePath:process.env.QA_EXECUTABLE}:{});
  try {
-   for (const mode of (process.env.QA_MODES||'upload,camera,invalid,slow,quota').split(',')){
-     const paths=mode==='upload'?['/onboarding','/us/onboarding','/discover/onboarding','/us/discover/onboarding']:['/onboarding','/us/onboarding'];
+   for (const mode of (process.env.QA_MODES||'skip,upload,camera,invalid,slow,quota').split(',')){
+     const paths=['skip','upload'].includes(mode)?['/onboarding','/us/onboarding','/discover/onboarding','/us/discover/onboarding']:['/onboarding','/us/onboarding'];
      const results=await Promise.allSettled(paths.map(p=>run(browser,p,mode)));
      for(const item of results) if(item.status==='rejected')throw item.reason;
    }

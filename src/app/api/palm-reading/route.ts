@@ -144,8 +144,14 @@ export async function GET(request: NextRequest) {
     if(saved.error || profile.error) throw saved.error || profile.error;
     const western = await customerMarket(userId) === "US";
     const westernResult = western ? await loadWesternAccountChart(userId) : null;
+    const image = profile.data?.palm_image || saved.data?.palm_image_url || null;
+    // A deferred first photo can be supplied from a different browser. Keep
+    // the paid account's birth details on the server, including on that upload.
+    const awaitingPalmPhoto = !western && !image && !!getBirthDateIso({
+      birthYear: profile.data.birth_year, birthMonth: profile.data.birth_month, birthDay: profile.data.birth_day,
+    });
     return NextResponse.json({success:true,reading:!saved.data?.deleted_at && saved.data?.reading?.tabs && (!western || (saved.data.reading._zodiac_system === WESTERN_CHART_VERSION && saved.data.reading._birth_chart_id === westernResult?.id)) ? saved.data.reading : null,
-      image:profile.data?.palm_image || saved.data?.palm_image_url || null}, {headers:{"Cache-Control":"private, no-store"}});
+      image, awaitingPalmPhoto}, {headers:{"Cache-Control":"private, no-store"}});
   } catch { return NextResponse.json({success:false,error:"Unable to load your saved palm. Please try again."},{status:503}); }
 }
 

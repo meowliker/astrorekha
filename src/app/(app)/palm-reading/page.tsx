@@ -38,6 +38,7 @@ export default function PalmReadingPage() {
   const [showCamera, setShowCamera] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchEnabled, setTorchEnabled] = useState(false);
+  const awaitingPalmPhoto = useRef(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -52,8 +53,10 @@ export default function PalmReadingPage() {
   const zodiacSign = birthSnapshot?.completeForPalm ? calculateZodiacSign(birthMonth, birthDay) : "";
 
   useEffect(() => {
-    loadExistingReading();
+    const controller = new AbortController();
+    loadExistingReading(controller.signal);
     return () => {
+      controller.abort();
       // Cleanup camera stream
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
@@ -80,16 +83,21 @@ export default function PalmReadingPage() {
     return () => clearInterval(timer);
   }, [analyzing]);
 
-  const loadExistingReading = async () => {
+  const loadExistingReading = async (signal: AbortSignal) => {
     try {
-      const response = await fetch("/api/palm-reading", {cache:"no-store"});
+      const response = await fetch("/api/palm-reading", {cache:"no-store", signal});
       const result = await response.json();
+      // A page that has already unmounted must never start a second report.
+      if (signal.aborted) return;
       if(!response.ok || !result.success) throw new Error(result.error || "Unable to load your saved reading.");
       if(result.reading) {
         setReading(result.reading);
         setCapturedImage(result.image);
         return;
       }
+      // A local draft can belong to a different visitor on a shared device.
+      awaitingPalmPhoto.current = result.awaitingPalmPhoto === true;
+      if (awaitingPalmPhoto.current) return;
       // Recover the account's stored photo on any device, for both onboarding flows.
       const savedPalmImage = result.image || sessionHints.getItem("astrorekha_palm_image");
       if(savedPalmImage) {
@@ -98,8 +106,8 @@ export default function PalmReadingPage() {
         await analyzePalm(savedPalmImage, true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load your saved reading. Please retry.");
-    } finally { setLoading(false); }
+      if (!signal.aborted) setError(err instanceof Error ? err.message : "Unable to load your saved reading. Please retry.");
+    } finally { if (!signal.aborted) setLoading(false); }
   };
 
   const startCamera = async () => {
@@ -150,7 +158,7 @@ export default function PalmReadingPage() {
     }
   };
 
-  const analyzePalm = async (imageData: string, useSavedDetails = false) => {
+  const analyzePalm = async (imageData: string, useSavedDetails = awaitingPalmPhoto.current) => {
     if (!useSavedDetails && (!birthSnapshot?.completeForPalm || !birthDate || !zodiacSign)) {
       setError("Please complete your birth details before generating an accurate palm reading.");
       return;

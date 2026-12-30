@@ -164,7 +164,8 @@ export async function saveUserProfile(onboardingData: {
     sun_sign: profile.sunSign || null,
     moon_sign: profile.moonSign || null,
     ascendant_sign: profile.ascendantSign || null,
-    palm_image: profile.palmImage || null,
+    // Skipping a new photo must not clear a returning buyer's saved palm.
+    ...(profile.palmImage ? { palm_image: profile.palmImage } : {}),
     created_at: profile.createdAt,
     updated_at: profile.updatedAt,
   }, { onConflict: "id" });
