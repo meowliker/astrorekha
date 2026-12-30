@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
       const email=request.nextUrl.searchParams.get("checkoutEmail")?.trim().toLowerCase();
       if(email)return NextResponse.json({success:true,matchesCheckout:found.data.customer_email===email},{headers});
       const order=await reconcileSuperProfileOrder(txnid, false, found.data.user_id);
+      if (!canReadSuperProfileOrder(request,order)) return NextResponse.json({error:"Sign in to access this checkout"},{status:401,headers});
       const paid = !!order.fulfilled_at && order.payment_status === "paid";
       const customer = paid && order.is_internal_order === false && order.is_test === false && !isSuperProfileSetupPurchase(order);
       if (customer) {
@@ -51,7 +52,35 @@ export async function GET(request: NextRequest) {
         if (proof.error || !proof.data || !superProfileFinanceTime({ ...order, ...proof.data }))
           return NextResponse.json({error:"Could not confirm purchase evidence"},{status:503,headers});
       }
-      return NextResponse.json({success:true,gateway:"superprofile",status:paid?"paid":"pending",purchaseEventId:order.id,paidAt:null,
+      const db = getSupabaseAdmin({fresh:true});
+      if (!paid && order.consent_snapshot?.hostedContact) {
+        const held = await db.from("superprofile_contacts").select("verified_at,email")
+          .eq("order_id",txnid).not("verified_at","is",null).maybeSingle();
+        if (held.error) throw new Error("Contact unavailable");
+        if (held.data) {
+          const missing = !held.data.email;
+          // A delayed notification can arrive during the reconciliation cooldown.
+          // Only challenge an existing account, never a new buyer waiting for the grant.
+          const existing = missing ? null : await db.from("users").select("id")
+            .eq("email",held.data.email).maybeSingle();
+          if (existing?.error) throw new Error("Contact unavailable");
+          const canRecover = missing ? Date.now() - Date.parse(held.data.verified_at) >= 30000
+            : !!existing?.data && existing.data.id !== order.user_id;
+          return NextResponse.json({success:true,status:"pending",contactPending:true,
+            ...(canRecover ? {verifyContact:{email:held.data.email || "",missing}} : {})},{headers});
+        }
+      }
+      let checkoutContact;
+      if (customer && (order.consent_snapshot?.hostedContact || order.type==="upsell" && order.receipt_parent_order_id)) {
+        const parent = order.type==="upsell" ? await db.from("payments").select("id,customer_email,customer_phone,consent_snapshot")
+          .eq("gateway","superprofile").eq("id",order.receipt_parent_order_id).eq("user_id",order.user_id)
+          .eq("customer_email",order.customer_email).eq("payment_status","paid").not("fulfilled_at","is",null).maybeSingle() : null;
+        if (parent?.error) throw new Error("Checkout contact unavailable");
+        const root = parent?.data || order;
+        if (root.consent_snapshot?.hostedContact && root.customer_email && root.customer_phone)
+          checkoutContact={email:root.customer_email,phone:root.customer_phone,whatsapp:root.consent_snapshot.whatsapp===true,mainId:root.id};
+      }
+      return NextResponse.json({success:true,gateway:"superprofile",checkoutContact,status:paid?"paid":"pending",purchaseEventId:order.id,paidAt:null,
         taboolaPurchase:customer && order.consent_snapshot?.analytics === true ? taboolaPurchaseForOrder(order) : undefined,
         amount:order.amount/100,userId:order.user_id,type:order.type,bundleId:order.bundle_id,feature:order.feature,
         checkoutUrl:`/payment/superprofile?txnid=${order.id}`},{headers});

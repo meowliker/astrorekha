@@ -256,3 +256,24 @@ test('a missing UTM can retain a hashed, independent checkout hint without stori
  const standard=parseSuperProfileNotification(envelope(event),receiptConfig());
  assert.equal(standard.version,3);assert.ok(standard.checkout_reference_hash);assert.equal(standard.recovery_reference_hash,undefined);
 });
+
+test('checkout contact comes only from provider fields on the three linked main bundle pages',()=>{
+ const bundles=require('../artifacts/superprofile/offers-2026-12-08.json').filter(o=>o.type==='bundle'&&!o.coupon);
+ assert.equal(bundles.length,3);
+ const event=native();delete event['astrorekha test reference'];
+ const ref='arsp_'+'A'.repeat(43);
+ for(const {pageId} of bundles){
+  const base='https://superprofile.bio/vp/'+pageId;
+  event.queryParams.referrer=base;
+  assert.equal(envelope(event).buyer,undefined);
+  for(const param of ['utm_content','ar_checkout']){
+   event.queryParams.referrer=base+'?'+param+'='+ref+'&email=fake@example.invalid&phone=123';
+   const {buyer,...proof}=envelope(event);
+   assert.deepEqual(buyer,{email:event.PrimaryEmail,phone:event.PrimaryPhone});
+   assert.doesNotMatch(JSON.stringify(proof),/fake@example|phone=|9999999999/);
+   assert.equal(envelope({...event,PrimaryEmail:null,primaryEmail:null,email:null}).buyer,undefined);
+  }
+  event.queryParams.referrer='https://example.invalid/vp/'+pageId+'?utm_content='+ref;
+  assert.equal(envelope(event).buyer,undefined);
+ }
+});

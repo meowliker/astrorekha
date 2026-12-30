@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (migratedData.whatsapp_number) {
+    if (migratedData.whatsapp_number && migratedData.whatsapp_opt_in_source !== "cosmofeed_checkout") {
       upsertWhatsappSubscriber({
         supabase,
         userId: uid,

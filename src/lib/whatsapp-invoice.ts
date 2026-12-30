@@ -80,6 +80,24 @@ async function findWhatsappSubscriber(invoice: OrderInvoice): Promise<WhatsappSu
   const userId = cleanText(invoice.customer.userId);
   const email = cleanEmail(invoice.customer.email);
 
+  // A hosted checkout may have a different phone from an older subscriber.
+  // Its explicit choice belongs only to this invoice, never to another order.
+  if (invoice.payment.gateway === "Cosmofeed (SuperProfile)") {
+    const {data: order, error} = await supabase.from("payments")
+      .select("customer_phone,consent_snapshot").eq("gateway","superprofile")
+      .eq("id",invoice.payment.txnId).eq("user_id",userId).eq("customer_email",email)
+      .eq("payment_status","paid").maybeSingle();
+    if (error || !order) return null;
+    if (order.consent_snapshot?.hostedContact === true) {
+      const phone = normalizeIndianWhatsappNumber(order.customer_phone);
+      if (!phone || order.consent_snapshot.whatsapp !== true) return null;
+      const subscriber = await supabase.from("whatsapp_subscribers")
+        .select("id,user_id,email,whatsapp_e164,whatsapp_number").eq("whatsapp_e164",phone)
+        .eq("user_id",userId).eq("status","active").eq("whatsapp_opt_in",true).maybeSingle();
+      return subscriber.data || null;
+    }
+  }
+
   if (userId && userId !== "-") {
     const { data } = await supabase
       .from("whatsapp_subscribers")

@@ -23,3 +23,39 @@ test('repeat initiation reuses one server-priced order and retains original ad a
 test('missing attempt and unrelated receipt parents fail without creating a payment',async()=>{assert.equal((await initiateSuperProfile(req('',''),body,normalizePricing(),{attribution:{},firstTouch:null,lastTouch:null})).status,400);assert.equal((await initiateSuperProfile(req(),{...body,receiptParentOrderId:'other'},normalizePricing(),{attribution:{},firstTouch:null,lastTouch:null})).status,400);assert.equal(db.tables.payments.length,0)});
 test('GA4 sends exact gross amount once with labelled verification time; app Meta sends nothing',async()=>{const now=Date.now(),order={id:'ARSP'+'1'.repeat(32),gateway:'superprofile',app_id:'astrorekha',funnel_id:'main',payment_mode:'live',payment_status:'paid',amount:99002,created_at:new Date(now-2000).toISOString(),payment_verified_at:new Date(now-1000).toISOString(),fulfilled_at:new Date(now-1000).toISOString(),paid_at:null,gateway_transaction_id:'provider-order',ga_client_id:'123.456',ga_session_id:'123',consent_snapshot:{analytics:true}};db.tables.payments=[{...order}];await Promise.all([sendGa4Purchase(order),sendGa4Purchase(order)]);await sendGa4Purchase(order);await sendMetaPurchase(order);assert.equal(requests.length,1);const event=requests[0].body.events[0];assert.equal(event.params.value,990.02);assert.equal(event.params.transaction_id,order.id);assert.equal(event.params.purchase_time_source,'payment_verification');assert.equal(requests[0].body.timestamp_micros,(now-1000)*1000);assert.equal(db.tables.payments[0].paid_at,null)});
 test('missing consent, old orders or unverified purchases produce no Google or app Meta purchase',async()=>{for(const patch of [{consent_snapshot:{analytics:false}},{created_at:'2020-01-01'},{payment_status:'pending'},{ga_client_id:null}]){const now=new Date().toISOString(),order={id:'ARSP'+'2'.repeat(32),gateway:'superprofile',app_id:'astrorekha',funnel_id:'main',payment_mode:'live',payment_status:'paid',amount:100,created_at:now,payment_verified_at:now,fulfilled_at:now,gateway_transaction_id:'p',ga_client_id:'1.2',consent_snapshot:{analytics:true},...patch};await sendGa4Purchase(order);await sendMetaPurchase(order);}assert.equal(requests.length,0)});
+
+test('guest India bundle uses signed browser owner and ignores stale local contact and user IDs', async()=>{
+ const pricing=normalizePricing(), tracking={attribution:{utm_source:'taboola'},firstTouch:null,lastTouch:null};
+ const input={...body,hostedContact:true,userId:'existing',whatsappNumber:'9876543210'};
+ const cookie='ar_sp_guest='+createCheckoutSession('guest_'+require('node:crypto').randomUUID());
+ assert.equal((await initiateSuperProfile(req(),input,pricing,tracking)).status,409);
+ const res=await initiateSuperProfile(req(cookie),input,pricing,tracking);
+ assert.equal(res.status,200);
+ const first=await res.json(), second=await (await initiateSuperProfile(req(cookie),input,pricing,tracking)).json();
+ assert.equal(first.txnId,second.txnId);
+ assert.equal(db.tables.payments.length,1);
+ const row=db.tables.payments[0];
+ assert.equal(row.customer_email,null);assert.match(row.user_id,/^anon_sp_/);
+ assert.equal(row.consent_snapshot.hostedContact,true);assert.equal(row.utm_source,'taboola');
+ assert.equal(canReadSuperProfileOrder(req('ar_superprofile_owner='+res.cookies.get('ar_superprofile_owner').value),row),true);
+ assert.equal(canReadSuperProfileOrder(req(cookie),row),false);
+ assert.equal((await initiateSuperProfile(req(cookie),{...input,type:'upsell',email:''},pricing,tracking)).status,400);
+});
+test('WhatsApp sends one signed invoice to the verified opted-in phone, never follows an older subscriber',async()=>{
+ Object.assign(process.env,{AISENSY_ENABLED:'true',AISENSY_API_KEY:'fixture',SUPABASE_SERVICE_ROLE_KEY:'fixture-only',NEXT_PUBLIC_APP_URL:'https://astrorekha.com'});
+ const {sendInvoiceDeliveryWhatsapp}=require('../src/lib/whatsapp-invoice');
+ const id='ARSP'+'a'.repeat(32), user_id='anon_sp_'+'0'.repeat(32), customer_phone='+919876543210';
+ const invoice={payment:{gateway:'Cosmofeed (SuperProfile)',txnId:id},customer:{userId:user_id,email:body.email},total:659.62,invoiceNumber:'AR-TEST'};
+ const consent_snapshot={hostedContact:true,whatsapp:false};
+ db.tables.payments=[{id,customer_email:body.email,user_id,customer_phone,consent_snapshot,gateway:'superprofile',payment_status:'paid'}];
+ db.tables.whatsapp_subscribers=[{user_id,whatsapp_e164:'+919999999999',status:'active',whatsapp_opt_in:true}];
+ assert.equal((await sendInvoiceDeliveryWhatsapp(invoice,[id])).status,'skipped');
+ consent_snapshot.whatsapp=true;
+ assert.equal((await sendInvoiceDeliveryWhatsapp(invoice,[id])).status,'skipped');
+ db.tables.whatsapp_subscribers.push({user_id,whatsapp_e164:customer_phone,status:'active',whatsapp_opt_in:true});
+ global.fetch=async(url,init)=>{requests.push(JSON.parse(init.body));return Response.json({success:true})};
+ assert.equal((await sendInvoiceDeliveryWhatsapp(invoice,[id])).status,'sent');
+ assert.equal((await sendInvoiceDeliveryWhatsapp(invoice,[id])).status,'skipped');
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].destination,'919876543210');assert.match(requests[0].media.url,/^https:\/\/astrorekha.com\/api\/invoice\/document\?token=/);
+});

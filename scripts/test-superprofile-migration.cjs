@@ -161,3 +161,30 @@ test('extended catalog recovery requires a unique signed hint even with a genuin
   assert.equal((await pg.query("select count(*)::int n from superprofile_outbox where kind='report:birthChart'")).rows[0].n,1);
  }finally{await pg.close()}
 });
+
+test('late contact delivery, snapshot integrity, opt-out, retries and returning buyer verification',async()=>{
+ const pg=await setup(true);try{
+ await pg.exec(`
+ alter table payments add column customer_phone text, add column birth_details_snapshot jsonb;
+ alter table users add column email text unique, add column password_hash text,add column whatsapp_number text,
+ add column whatsapp_opt_in boolean,add column whatsapp_opt_in_source text,add column whatsapp_opt_in_at timestamptz,
+ add column gender text,add column relationship_status text,add column birth_day text,add column birth_month text,add column birth_year text,
+ add column sun_sign text,add column moon_sign text,add column ascendant_sign text,add column timezone text,add column onboarding_flow text,add column ab_variant text;
+ create table leads(id text primary key,email text,gender text,birth_month text,birth_day text,birth_year text,zodiac_sign text,subscription_status text,
+ onboarding_flow text,ab_variant text,whatsapp_number text,whatsapp_opt_in boolean,whatsapp_opt_in_at timestamptz,whatsapp_opt_in_source text);
+ create table whatsapp_subscribers(user_id text,email text,whatsapp_e164 text unique,whatsapp_number text,whatsapp_opt_in boolean,
+ whatsapp_opt_in_source text,whatsapp_opt_in_at timestamptz,unlocked_features jsonb,status text,updated_at timestamptz,sun_sign text,birth_day text,birth_month text,birth_year text,timezone text);`);
+ await pg.exec(fs.readFileSync(path.join(dir,'20261230180000_superprofile_checkout_contact.sql'),'utf8'));
+ const sql=fs.readFileSync(path.join(__dirname,'test-superprofile-checkout-contact.sql'),'utf8');
+ await pg.exec(sql);
+ await assert.rejects(pg.exec("update payments set customer_email='wrong@example.invalid' where customer_email is not null"),/identity/);
+ await pg.exec(sql.replace('"whatsapp":true','"whatsapp":false').replace('and whatsapp_opt_in and coins','and not whatsapp_opt_in and coins').replace('not exists(select from public.whatsapp_subscribers','exists(select from public.whatsapp_subscribers'));
+ await pg.exec(sql.split(' if not public.fulfill')[0]+`
+ insert into users(id,email,password_hash,coins) values('returning',email1,'existing',0);
+ if public.fulfill_superprofile_payment(rid,ev) or public.confirm_superprofile_contact(oid,'other@example.invalid') then raise exception 'Account linked without proof'; end if;
+ if not public.confirm_superprofile_contact(oid,email1) then raise exception 'Verified email link failed'; end if;
+ if not exists(select from users where id='returning' and coins=1 and password_hash='existing' and whatsapp_number is null) then raise exception 'Account changed'; end if;
+ end $test$;`);
+ await pg.exec("set role anon");await assert.rejects(pg.query("select * from superprofile_contacts"),/permission denied/);
+ }finally{await pg.close()}
+});

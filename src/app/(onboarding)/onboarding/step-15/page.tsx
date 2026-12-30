@@ -38,6 +38,20 @@ export default function Step15Page() {
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
   const palmImage = useOnboardingPalm();
 
+  const [hosted, setHosted] = useState<boolean | null>(googleAds ? false : null);
+  useEffect(() => {
+    if (googleAds || new URLSearchParams(location.search).get("contact") === "required") {
+      setHosted(false);
+      return;
+    }
+    let active = true;
+    fetch("/api/superprofile/onboarding", {cache:"no-store",signal:AbortSignal.timeout(5000)})
+      .then(async r => r.ok && (await r.json()).hosted === true)
+      .then(value => { if (active) setHosted(value); })
+      .catch(() => { if (active) setHosted(false); });
+    return () => { active = false; };
+  }, [googleAds]);
+
   const signupOnly = !googleAds && !palmImage;
   const SignupHeading = signupOnly ? "h1" : "h2";
 
@@ -111,6 +125,19 @@ export default function Step15Page() {
 
   const handleContinue = async () => {
     triggerLight();
+    if (hosted === null || submittingRef.current) return;
+    if (hosted) {
+      submittingRef.current = true;
+      setIsSubmitting(true);
+      sessionStorage.setItem("ar_sp_hosted_bundle","1");
+      localStorage.setItem("astrorekha_onboarding_flow","flow-a");
+      localStorage.setItem("astrorekha_layout_variant","A");
+      try { pixelEvents.addToWishlist("Personalized Palm Reading Report"); } catch { /* optional */ }
+      try { track("quiz_complete", {quiz_id:"onboarding"}); } catch { /* optional */ }
+      router.push("/onboarding/bundle-pricing");
+      return;
+    }
+    sessionStorage.removeItem("ar_sp_hosted_bundle");
     const trimmed = email.trim().toLowerCase();
     const trimmedWhatsapp = whatsappNumber.trim();
     const normalizedWhatsapp = trimmedWhatsapp ? normalizeIndianWhatsappNumber(trimmedWhatsapp) : "";
@@ -294,7 +321,13 @@ export default function Step15Page() {
         </motion.div>
         </>}
 
-        {/* Email signup section */}
+        {signupOnly && hosted && (
+          <motion.h1 variants={fadeUp} className="my-auto text-center text-2xl font-semibold text-foreground"
+            style={{ fontFamily: "var(--font-philosopher, serif)" }}>
+            Your reading is ready
+          </motion.h1>
+        )}
+        {hosted === false && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -347,13 +380,13 @@ export default function Step15Page() {
               Your personal data is safe with us. We&apos;ll use your email and WhatsApp number for order confirmation, invoices, and report updates.
             </p>
           </div>
-        </motion.div>
+        </motion.div>)}
       </div>
 
       <div className="onboarding-cta">
         <Button
           onClick={handleContinue}
-          disabled={isSubmitting}
+          disabled={isSubmitting || hosted === null}
           className="w-full h-14 text-lg font-semibold"
           size="lg"
         >

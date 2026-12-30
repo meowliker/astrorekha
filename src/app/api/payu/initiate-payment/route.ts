@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       priceAssignmentId?: string | null;
+      hostedContact?: boolean;
       gatewayAssignmentId?: string;
       gatewayPaywall?: string;
       type?: string;
@@ -163,6 +164,9 @@ export async function POST(request: NextRequest) {
       normalizedPaywallVariant = experiment.assignment.variant;
     }
     const pricing = priceAssignment ? applyBundlePrices(basePricing,priceAssignment.prices) : basePricing;
+    if (body.hostedContact && (gateway !== "superprofile" || type !== "bundle" || priceAssignment)) {
+      return NextResponse.json({contactRequired:true},{status:409});
+    }
     if (gateway === "superprofile") return initiateSuperProfile(request, body, pricing, {attribution:finalAttribution,firstTouch,lastTouch:savedLastTouch,gaClientId,gaSessionId});
     const provider = paymentProvider(gateway);
     const backup = gateway !== "payu" ? { mode: provider.mode() } : null;

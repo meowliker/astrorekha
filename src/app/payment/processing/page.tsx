@@ -95,6 +95,7 @@ function PaymentProcessingContent() {
     return session || pointer;
   }, [providerReturn, searchParams, storedPending]);
   const cosmofeed = isSuperProfileOrderId(txnid);
+  const [verifyContact,setVerifyContact] = useState<PayUStatus["verifyContact"]>();
   const [needOwner, setNeedOwner] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   useEffect(() => {
@@ -131,6 +132,20 @@ function PaymentProcessingContent() {
       onPaid: (data) => {
         setResumeAllowed(false);
         try {
+          if (cosmofeed && data.checkoutContact) {
+            const {email,phone,whatsapp,mainId} = data.checkoutContact;
+            if (localStorage.getItem("astrorekha_main_txn_id") !== mainId) {
+              localStorage.removeItem("astrorekha_upsell_txn_ids");
+              localStorage.removeItem("astrorekha_registration_completed");
+            }
+            localStorage.setItem("astrorekha_main_txn_id",mainId);
+            localStorage.setItem("astrorekha_checkout_email",email);
+            localStorage.setItem("astrorekha_email",email);
+            localStorage.setItem("astrorekha_whatsapp_number",phone);
+            localStorage.setItem("astrorekha_whatsapp_opt_in",String(whatsapp));
+            localStorage.removeItem("astrorekha_whatsapp_opt_in_at");
+            sessionStorage.removeItem("ar_sp_hosted_bundle");
+          }
           if (cosmofeed) clearSuperProfileReturnOrder(txnid);
           const candidate = getStoredPendingPayment() || storedPending;
           const pending = candidate?.txnid === txnid ? candidate : null;
@@ -176,6 +191,11 @@ function PaymentProcessingContent() {
         setCanRetry(true);
       },
       onWaiting: (data) => {
+        if (cosmofeed && data?.contactPending) {
+          if (data.verifyContact) setVerifyContact(data.verifyContact);
+          setStatusText("Payment confirmed. Waiting for your checkout details. Please do not pay again.");
+          return;
+        }
         if (isFastrr) {
           setCanRetry(true);
           const path = data?.checkoutUrl ? validShiprocketCheckoutPath(data.checkoutUrl, txnid) : null;
@@ -205,6 +225,19 @@ function PaymentProcessingContent() {
       document.removeEventListener("visibilitychange", resume);
     };
   }, [router, storedPending, txnid, retryKey, isFastrr, cosmofeed]);
+
+  if (cosmofeed && verifyContact) {
+    return <main className="min-h-screen bg-background flex items-center justify-center px-6">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6">
+        <h1 className="text-xl font-semibold">Payment confirmed</h1>
+        <p className="mt-3 text-sm">{verifyContact.missing
+          ? "We haven’t received your contact details yet. Confirm them to continue without paying again."
+          : "Verify your email to link this purchase to your existing account."}</p>
+        <SuperProfileOrderRecovery contact={{...verifyContact,txnId:txnid}}
+          onRecovered={() => window.location.replace("/payment/processing?txnid=" + encodeURIComponent(txnid))} />
+      </div>
+    </main>;
+  }
 
   if ((providerReturn && !txnid) || (cosmofeed && needOwner)) {
     return <main className="min-h-screen bg-background flex items-center justify-center px-6">

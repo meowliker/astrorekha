@@ -89,5 +89,10 @@ export async function verifyUnlinkedPayment(db: SupabaseClient, order: OwnerOrde
     if (["P0001", "23505"].includes(result.error.code)) return false;
     throw new Error("Could not verify payment");
   }
-  return typeof result.data === "boolean"; // false is an identical, already applied grant
+  if (result.data === false) {
+    const grant = await db.from("superprofile_grants").select("order_id")
+      .eq("creator_id", evidence.creatorId).eq("provider_order_id",paymentId).maybeSingle();
+    return grant.data?.order_id === order.id;
+  }
+  return result.data === true;
 }

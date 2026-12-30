@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
     if (!["manual", "utm_content"].includes(transport)) throw new ReceiptError("Unsupported checkout reference", 409);
     return NextResponse.json({ ready: true, txnId: order.id, reference, automaticReference: transport === "utm_content", title: order.product_name,
       directReturn: transport === "utm_content" && r.data.return_verified === true,
+      hostedContact: order.consent_snapshot?.hostedContact === true,
       consentFinalized: order.superprofile_consent_finalized === true, analyticsConsent: order.consent_snapshot?.analytics === true,
       amount: order.amount / 100, checkoutUrl: superProfileCheckoutUrl(r.data.page_id, reference, transport) }, { headers });
   } catch (error) { return failure(error); }
@@ -50,7 +51,8 @@ export async function POST(request: NextRequest) {
       if (typeof body.analytics !== "boolean") throw new ReceiptError("Choose your analytics preference", 400);
       if (order.payment_status !== "pending" || order.fulfilled_at) throw new ReceiptError("Checkout is already completed", 409);
       if (!order.superprofile_consent_finalized) {
-        const saved = await db.from("payments").update({ consent_snapshot: { analytics: body.analytics, marketing: false }, superprofile_consent_finalized: true })
+        const saved = await db.from("payments").update({ consent_snapshot: { analytics: body.analytics, marketing: false,
+          ...(order.consent_snapshot?.hostedContact === true ? {hostedContact:true, whatsapp:body.whatsapp === true} : {}) }, superprofile_consent_finalized: true })
           .eq("id", order.id).eq("payment_status", "pending").eq("superprofile_consent_finalized", false);
         if (saved.error) throw new ReceiptError("Unable to save your preference. Please retry.", 503);
       }

@@ -6,8 +6,9 @@ import { isSuperProfileOrderId } from "@/lib/superprofile-return";
 
 type RecoveryOrder = { id: string; title: string; amount: number; paid: boolean; createdAt: string };
 
-export function SuperProfileOrderRecovery({ onRecovered }: { onRecovered: (id: string, hasPassword: boolean) => void }) {
-  const [email, setEmail] = useState("");
+export function SuperProfileOrderRecovery({ onRecovered, contact }: { contact?: {txnId:string;email:string;missing:boolean}; onRecovered: (id: string, hasPassword: boolean) => void }) {
+  const [email, setEmail] = useState(contact?.email || "");
+  const [phone,setPhone] = useState("");
   const [code, setCode] = useState("");
   const [orders, setOrders] = useState<RecoveryOrder[]>([]);
   const [hasPassword, setHasPassword] = useState(false);
@@ -22,7 +23,7 @@ export function SuperProfileOrderRecovery({ onRecovered }: { onRecovered: (id: s
     setError("");
     try {
       const response = await fetch("/api/superprofile/recover", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, email, code }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, email, code, ...(contact ? {contactOrder:contact.txnId,phone} : {}) }),
         signal: AbortSignal.timeout(15_000),
       });
       const data = await response.json();
@@ -62,9 +63,13 @@ export function SuperProfileOrderRecovery({ onRecovered }: { onRecovered: (id: s
   return <form onSubmit={event => void submit(verification ? "verify" : "send", event)} className="mt-5 space-y-4 text-left">
     <label className="block text-sm font-medium">Checkout email
       <input type="email" autoComplete="email" required maxLength={254} value={email}
-        onChange={event => setEmail(event.target.value)} disabled={verification || busy}
+        onChange={event => setEmail(event.target.value)} disabled={verification || busy || !!contact?.email}
         className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2" />
     </label>
+    {contact?.missing && <label className="block text-sm font-medium">Checkout mobile number
+      <input type="tel" autoComplete="tel" required maxLength={18} value={phone} disabled={verification || busy}
+        onChange={event => setPhone(event.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2" />
+    </label>}
     {verification && <>
       <p className="text-sm text-muted-foreground" role="status">If this email matches your checkout, a code is on its way. Check your inbox and spam folder.</p>
       <label className="block text-sm font-medium">Email code
@@ -78,7 +83,7 @@ export function SuperProfileOrderRecovery({ onRecovered }: { onRecovered: (id: s
       {busy ? "Please wait…" : verification ? "Verify and continue" : "Email me a code"}
     </Button>
     {verification && <div className="flex justify-between gap-2 text-sm">
-      <button type="button" disabled={busy} onClick={() => { setVerification(false); setError(""); setCode(""); }} className="text-primary underline">Use a different email</button>
+      {!contact?.email && <button type="button" disabled={busy} onClick={() => { setVerification(false); setError(""); setCode(""); }} className="text-primary underline">Use a different email</button>}
       <button type="button" disabled={busy} onClick={() => void submit("send")} className="text-primary underline">Resend code</button>
     </div>}
   </form>;

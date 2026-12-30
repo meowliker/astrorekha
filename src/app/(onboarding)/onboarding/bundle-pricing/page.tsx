@@ -13,7 +13,7 @@ import { openPaytmCheckout } from "@/lib/payment-checkout-browser";
 import ProductOfferTracker from "@/components/ProductOfferTracker";
 
 import { motion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fadeUp } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
@@ -152,6 +152,7 @@ export default function BundlePricingPage() {
   const googleAds = useGoogleAdsExperience();
   const { pricing, isLoading: pricingLoading } = usePricing();
   const priceTest = useBundlePriceTest();
+  const hostedBundle = useCallback(() => !googleAds && sessionStorage.getItem("ar_sp_hosted_bundle") === "1", [googleAds]);
   const gatewayTest = useGatewayTest(!googleAds && !priceTest.assignment);
   const allBundlePlans = useMemo(() => priceTest.assignment ? applyBundlePrices(pricing, priceTest.assignment.prices).bundles : pricing.bundles, [pricing, priceTest.assignment]);
   
@@ -207,7 +208,7 @@ export default function BundlePricingPage() {
       checking = true;
       setIsCheckingCheckout(true);
       try {
-        if (await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
+        if (!hostedBundle() && await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
           useUserStore.getState().resetUserState();
           useUserStore.getState().setUserId(generateUserId());
         }
@@ -236,7 +237,7 @@ export default function BundlePricingPage() {
     window.addEventListener("pageshow", handlePageShow);
     void handlePageShow();
     return () => { cancelled = true; window.removeEventListener("pageshow", handlePageShow); };
-  }, [router]);
+  }, [router, hostedBundle]);
 
   useEffect(() => {
     localStorage.setItem("astrorekha_layout_variant", "A");
@@ -449,7 +450,7 @@ export default function BundlePricingPage() {
     if (checkoutStartingRef.current || isCheckingCheckout) return;
     checkoutStartingRef.current = true;
     try {
-      if (await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
+      if (!hostedBundle() && await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
         useUserStore.getState().resetUserState();
         useUserStore.getState().setUserId(generateUserId());
       }
@@ -481,8 +482,13 @@ export default function BundlePricingPage() {
       // Track AddToCart
       try { pixelEvents.addToCart(Math.round((plan.displayPrice || plan.price) * 118) / 100, plan.name, undefined, gatewayTest ? gatewayTags(gatewayTest) : priceTags); } catch { /* Optional analytics. */ }
 
-      const checkoutEmail = (localStorage.getItem("astrorekha_email") || "").trim().toLowerCase();
-      const checkoutWhatsappNumber = normalizeIndianWhatsappNumber(
+      const hosted = hostedBundle();
+      if (hosted && priceTest.assignment) {
+        router.replace("/onboarding/step-15?contact=required");
+        return;
+      }
+      const checkoutEmail = hosted ? "" : (localStorage.getItem("astrorekha_email") || "").trim().toLowerCase();
+      const checkoutWhatsappNumber = hosted ? "" : normalizeIndianWhatsappNumber(
         localStorage.getItem("astrorekha_whatsapp_number")
       );
       if (checkoutEmail) {
@@ -502,7 +508,8 @@ export default function BundlePricingPage() {
           priceAssignmentId: priceTest.assignment?.id || null,
           ...(gatewayTest && !googleAds ? {gatewayAssignmentId:gatewayTest.id,gatewayPaywall:window.location.pathname} : {}),
           userId: useUserStore.getState().userId || generateUserId(),
-          email: localStorage.getItem("astrorekha_email") || "",
+          email: checkoutEmail,
+          ...(hosted ? { hostedContact: true } : {}),
           firstName: localStorage.getItem("astrorekha_name") || "Customer",
           whatsappNumber: checkoutWhatsappNumber,
           birthDetails: useOnboardingStore.getState(),
@@ -513,6 +520,10 @@ export default function BundlePricingPage() {
 
       const data = await response.json();
 
+      if (data.contactRequired) {
+        router.replace("/onboarding/step-15?contact=required");
+        return;
+      }
       if (data.txnId) {
         const chargedAmountInr = Number(data.amount || plan.price);
         const checkoutTags = gatewayTest && data.experiment_id === GATEWAY_TEST_ID && data.experiment_variant === gatewayTest.variant

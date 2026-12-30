@@ -1,3 +1,5 @@
+import { normalizeIndianWhatsappNumber } from "@/lib/whatsapp";
+import { recoveryEmail } from "@/lib/superprofile-recovery";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { authorizeReceipt, captureReceipt, readReceiptBody, receiptConfig, ReceiptError } from "@/lib/superprofile-receipts";
@@ -14,10 +16,24 @@ export async function POST(request: Request) {
   try {
     const config = receiptConfig();
     authorizeReceipt(request.headers.get("authorization"), config.secret);
-    const receipt = parseSuperProfileNotification(await readReceiptBody(request), config);
+    const payload = await readReceiptBody(request);
+    const { buyer, ...fields } = (payload || {}) as {buyer?: {email?:unknown;phone?:unknown}};
+    const receipt = parseSuperProfileNotification(fields, config);
     const db = getSupabaseAdmin({ fresh: true });
     // Save first: even unmatched/mismatched payments are retained for reconciliation.
     const captured = await captureReceipt(db, receipt);
+    const ref = receipt.checkout_reference_hash || receipt.recovery_reference_hash;
+    const email = recoveryEmail(buyer?.email);
+    const phone = typeof buyer?.phone === "string" && /^[+() 0-9-]+$/.test(buyer.phone)
+      ? normalizeIndianWhatsappNumber(buyer.phone) : "";
+    if (ref && config.mode === "live" && email && /^\+91[6-9]\d{9}$/.test(phone)) {
+      // No PII in receipt hashes, URLs, logs, or the response. Old relays and
+      // API-only recovery still capture exactly the same payment evidence.
+      const staged = await db.rpc("stage_superprofile_contact", {
+        p_account:config.accountId,p_payment:receipt.payment_id,p_hash:ref,p_email:email,p_phone:phone
+      });
+      if (staged.error) throw new ReceiptError("Checkout contact could not be saved",503);
+    }
     const match = await matchSuperProfileNotification(db, receipt);
     if (process.env.SUPERPROFILE_FULFILLMENT_ENABLED === "true" && await fulfillSuperProfileNotification(receipt, !captured.duplicate)) {
       return NextResponse.json({ received: true, ...captured, state: "fulfilled", payment_verified: true, fulfilled: true }, { status: 202, headers });

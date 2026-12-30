@@ -14,11 +14,17 @@ function normalizeSuperProfileRelay(raw) {
   const page = new URL(event.queryParams?.referrer);
   const utmRefs = [event.queryParams?.utm_content, event.querystring?.utm_content, ...page.searchParams.getAll('utm_content')]
     .filter(value => value !== undefined && value !== null);
-  // Only the opaque reference is retained. Never forward arbitrary URL data,
-  // contact information or the customer's ad-attribution fields to the receiver.
+  // Never derive buyer details from a URL or pass arbitrary URL data.
   const automatic = utmRefs.some(value => typeof value === 'string' && value.startsWith('arsp_'));
   if (automatic && (utmRefs.some(value => typeof value !== 'string' || !/^arsp_[A-Za-z0-9_-]{43}$/.test(value))
     || new Set(utmRefs).size !== 1 || refs.some(ref => ref !== utmRefs[0]))) throw new Error('Ambiguous automatic checkout reference');
+  const linked = automatic || /^arsp_[A-Za-z0-9_-]{43}$/.test(page.searchParams.get('ar_checkout') || '');
+  const email = event.PrimaryEmail || event.primaryEmail || event['Primary Email'] || event.email;
+  const phone = event.PrimaryPhone || event.primaryPhone || event['Primary Phone'] || event.phone;
+  // Keep the transport envelope separate from the immutable payment receipt.
+  const bundlePages = ['6b17dbc409e2bb0007857e10','6b17dbaa09e2bb000785787e','6b17db15b12f1e000903ce27'];
+  const buyer = linked && page.origin === 'https://superprofile.bio' && bundlePages.some(id => page.pathname === '/vp/' + id) && typeof email === 'string' && ['string','number'].includes(typeof phone)
+    ? { email: email.trim(), phone: String(phone).trim() } : undefined;
   if (automatic) { page.search = ''; page.hash = ''; }
   // Even an unlinked receipt must never forward checkout contact parameters.
   if (!automatic && (page.searchParams.has('email') || page.searchParams.has('phone'))) {
@@ -33,7 +39,7 @@ function normalizeSuperProfileRelay(raw) {
   }
   if (!['string', 'number'].includes(typeof event.amount)) throw new Error('Invalid amount');
   return { payload_json: JSON.stringify({
-    version: automatic ? 3 : 2, status: event.status, payment_id: event.payment_Id, amount_rupees: String(event.amount),
+    buyer, version: automatic ? 3 : 2, status: event.status, payment_id: event.payment_Id, amount_rupees: String(event.amount),
     provider_date: event.date ?? null, page_url_hint: page.toString(),
     product_title: event.productTitle, selected_product_titles: event.selectedProducts.map(item => item.title),
     checkout_reference: automatic ? utmRefs[0] : refs[0] ?? null,

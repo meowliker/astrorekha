@@ -1,5 +1,8 @@
 /** Browser recovery only accepts payment status verified by our server. */
 export type PayUStatus = {
+  checkoutContact?: {email:string;phone:string;whatsapp:boolean;mainId:string};
+  contactPending?: boolean;
+  verifyContact?: {email:string;missing:boolean};
   experiment_id?: string;
   experiment_variant?: string;
   success?: boolean;
