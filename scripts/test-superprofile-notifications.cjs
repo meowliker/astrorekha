@@ -218,3 +218,41 @@ test('multi-product notification retains every selected title, one total and one
  assert.equal(tables.superprofile_receipts.length,1);assert.equal(tables.superprofile_receipts[0].receipt.amount_minor,99800);
  assert.deepEqual(tables.superprofile_receipts[0].receipt.selected_product_titles,['Birth Chart Report','Numerology Report']);assert.deepEqual(tables.payments,[]);
 });
+
+test('missing UTM never leaks contact fields or converts a receipt into an automatic match',async()=>{
+ const event=native();delete event['astrorekha test reference'];
+ const page=event.queryParams.referrer;
+ const prefilled=page+'?utm_medium=checkout&utm_source=astrorekha&utm_campaign=main_bundle&email=private%40example.invalid&phone=9999999999';
+ event.queryParams.referrer=prefilled;
+ const raw=envelope(event);
+ assert.equal(raw.page_url_hint,page);assert.equal(raw.checkout_reference,null);
+ assert.doesNotMatch(JSON.stringify(raw),/private|9999999999/);
+ // Older deployed relays may include the full referrer for v2.
+ const legacy={...raw,page_url_hint:prefilled};
+ const result=await POST(request(legacy));assert.equal(result.status,202);
+ assert.equal((await result.json()).match,'unmatched');
+ assert.doesNotMatch(JSON.stringify(tables.superprofile_receipts),/private|9999999999/);
+ assert.equal(tables.superprofile_receipts[0].receipt.checkout_reference_hash,null);
+ assert.equal((await (await POST(request(raw))).json()).duplicate,true);
+ for(const extra of ['&utm_content=unknown','&redirect=foo','&utm_source=other','#x']){
+  assert.throws(()=>parseSuperProfileNotification({...legacy,page_url_hint:prefilled+extra},receiptConfig()));
+ }
+});
+
+test('a missing UTM can retain a hashed, independent checkout hint without storing personal information',()=>{
+ const event=native();delete event['astrorekha test reference'];
+ const ref='arsp_'+'A'.repeat(43);
+ event.queryParams.referrer+='?checkout=true&ar_checkout='+ref+'&email=private%40example.invalid&phone=9999999999';
+ const raw=envelope(event);
+ for(const hint of [raw.page_url_hint,event.queryParams.referrer]){
+  const receipt=parseSuperProfileNotification({...raw,page_url_hint:hint},receiptConfig());
+  assert.equal(receipt.version,2);assert.equal(receipt.checkout_reference_hash,null);
+  assert.equal(receipt.recovery_reference_hash,require('node:crypto').createHash('sha256').update(ref).digest('hex'));
+  assert.doesNotMatch(JSON.stringify(receipt),/private|9999999999|arsp_/);
+  for(const suffix of ['&ar_checkout='+ref,'&utm_content=wrong','#x','&unexpected=1'])
+   assert.throws(()=>parseSuperProfileNotification({...raw,page_url_hint:hint+suffix},receiptConfig()));
+ }
+ event.queryParams.referrer+='&utm_content='+ref;
+ const standard=parseSuperProfileNotification(envelope(event),receiptConfig());
+ assert.equal(standard.version,3);assert.ok(standard.checkout_reference_hash);assert.equal(standard.recovery_reference_hash,undefined);
+});

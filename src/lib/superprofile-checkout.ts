@@ -1,4 +1,6 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { SUPERPROFILE_RETURN_URL } from "./superprofile-return";
+import { checkSuperProfileMeta, type HostedTracking } from "./superprofile-meta";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { PaymentQuote } from "./payment-quote";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { receiptConfig, ReceiptError } from "./superprofile-receipts";
@@ -77,6 +79,8 @@ export function superProfileCheckoutUrl(pageId: string, reference: string, trans
     url.searchParams.set("utm_medium", "checkout");
     url.searchParams.set("utm_campaign", "main_bundle");
     url.searchParams.set("utm_content", reference);
+    url.searchParams.set("ar_checkout", reference);
+    url.searchParams.set("checkout", "true");
   }
   return url.toString();
 }
@@ -85,7 +89,7 @@ export function superProfileCheckoutUrl(pageId: string, reference: string, trans
  * provider page, price, currency, feature list or buyer identity. */
 type SuperProfilePage = {
   productId?: string; state?: string; gst?: { gstRequired?: boolean };
-  spec?: { title?: string; selling?: boolean; currency?: string; internationalPricingEnabled?: boolean;
+  spec?: { externalTrackingIds?: HostedTracking; redirectSuccessURL?: string; title?: string; selling?: boolean; currency?: string; internationalPricingEnabled?: boolean;
     internationalCurrencies?: unknown[]; discounts?: unknown[]; bumpOffer?: { items?: unknown[] }; addOnSale?: { items?: unknown[] };
     products?: { _id?: string; title?: string; priceType?: number; price?: string; hasDiscountedPrice?: boolean; isMandatory?: boolean }[];
     inputFields?: { fieldName?: string; mandatory?: boolean; status?: number }[];
@@ -127,9 +131,24 @@ export async function prepareSuperProfileCheckout(orderId: string, offer: SuperP
   if (typeof context.creatorId !== "string" || context.creatorId !== process.env.SUPERPROFILE_CREATOR_ID) throw new ReceiptError("SuperProfile account mismatch", 503);
   const page = await superProfileRead<SuperProfilePage>("get_product", { productId: offer.pageId });
   validateSuperProfilePage(page, offer);
+  const tracking = checkSuperProfileMeta(page.spec?.externalTrackingIds, !!offer.coupon);
+  if (tracking !== "ok") console.warn("[superprofile] Meta configuration", { pageId: offer.pageId, issue: tracking });
   const reference = superProfileReference(orderId);
   const db = getSupabaseAdmin({ fresh: true });
   await createSuperProfileBinding(db, orderId, offer.pageId, offer.title, superProfileOfferItems(offer).map(i => i.title), config,
-    { reference, creatorId: context.creatorId, referenceTransport: offer.referenceTransport });
+    { reference, creatorId: context.creatorId, referenceTransport: offer.referenceTransport,
+      returnVerified: page.spec?.redirectSuccessURL === SUPERPROFILE_RETURN_URL });
   return { gateway: "superprofile" as const, action: `/payment/superprofile?txnid=${orderId}`, txnId: orderId };
+}
+
+export function readSuperProfileBinding(order: { id: string; amount: number }, binding: {
+  reference_hash: string; creator_id: string; amount_minor: number; page_id: string; reference_transport?: string;
+}) {
+  const reference = superProfileReference(order.id);
+  if (binding.reference_hash !== createHash("sha256").update(reference).digest("hex")
+    || binding.creator_id !== process.env.SUPERPROFILE_CREATOR_ID || binding.amount_minor !== order.amount
+    || !/^[a-f0-9]{24}$/.test(binding.page_id)) throw new ReceiptError("Checkout configuration needs attention", 409);
+  const transport = binding.reference_transport || "manual";
+  if (transport !== "manual" && transport !== "utm_content") throw new ReceiptError("Unsupported checkout reference", 409);
+  return { reference, transport } as const;
 }

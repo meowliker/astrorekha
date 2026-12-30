@@ -1,3 +1,4 @@
+import { superProfileWork } from "./superprofile-health";
 import { collectAdBalanceChecks, retireTransferredBalanceIncidents, type AdBalance } from "./monitoring-ad-balances";
 import { pineLabsAccessToken } from "@/lib/pinelabs-api";
 import { randomUUID } from "crypto";
@@ -307,6 +308,10 @@ export async function collectMonitoringChecks(db: SupabaseClient, now = Date.now
     payuCheck(db, now),
     paytmCheck(),
     pineLabsCheck(),
+    ...(process.env.SUPERPROFILE_FULFILLMENT_ENABLED === "true" && process.env.SUPERPROFILE_ACCOUNT_ID
+      ? [probe("superprofile_work", "Cosmofeed payment recovery", () =>
+          superProfileWork(db, now, process.env.SUPERPROFILE_ACCOUNT_ID!))]
+      : []),
     reconciliationCheck(db, now),
     provider("claude", "Claude / Anthropic", !!process.env.ANTHROPIC_API_KEY,
       "https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": process.env.ANTHROPIC_API_KEY || "", "anthropic-version": "2023-06-01" } }),

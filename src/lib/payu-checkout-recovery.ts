@@ -108,6 +108,7 @@ export async function fetchPayUStatus(txnid: string, signal?: AbortSignal, timeo
           cache: "no-store", signal: controller.signal,
         });
         const data = await response.json() as PayUStatus;
+        if (response.status === 401 && /^ARSP[a-f0-9]{32}$/.test(txnid)) return { success:false, status:"owner_required" };
         if (!response.ok || data.success !== true) throw new Error("Payment status is temporarily unavailable");
         return data;
       })(),
@@ -121,6 +122,7 @@ export async function fetchPayUStatus(txnid: string, signal?: AbortSignal, timeo
 /** No overlapping requests; retries stop on navigation, a terminal status, or deadline. */
 export function watchPayUPayment(options: {
   txnid: string;
+  onOwnerRequired?: () => void;
   onPaid: (status: PayUStatus) => void;
   onFailed: () => void;
   onWaiting: (status?: PayUStatus) => void;
@@ -153,6 +155,11 @@ export function watchPayUPayment(options: {
     }
     if (stopped) return;
     const value = String(status?.status || "").toLowerCase();
+    if (value === "owner_required" && options.onOwnerRequired) {
+      stop();
+      options.onOwnerRequired();
+      return;
+    }
     if (status?.success && ["paid", "success", "captured"].includes(value)) {
       stop();
       options.onPaid(status);

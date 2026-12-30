@@ -5,8 +5,9 @@ import { matchSuperProfileNotification, type SuperProfileNotification } from "./
 import { isSuperProfileOrderId, superProfileReference } from "./superprofile-checkout";
 import { verifySuperProfilePayment } from "./superprofile-api";
 import { findMissingSuperProfileNotification } from "./superprofile-missing-notification";
+import { recoverOwnerReceipt } from "./superprofile-payment-id";
 
-export async function reconcileSuperProfileOrder(id: string) {
+export async function reconcileSuperProfileOrder(id: string, freshNotification = false, verifiedOwner?: string) {
   if (!isSuperProfileOrderId(id)) throw new ReceiptError("Invalid order reference", 400);
   const db = getSupabaseAdmin({ fresh: true }), config = receiptConfig();
   const read = async () => {
@@ -18,8 +19,13 @@ export async function reconcileSuperProfileOrder(id: string) {
   const order = await read();
   if (order.fulfilled_at || process.env.SUPERPROFILE_FULFILLMENT_ENABLED !== "true") return order;
   const owner = randomUUID(), now = new Date();
-  const claim = await db.from("payments").update({ gateway_lease_owner: owner, gateway_check_until: new Date(Date.now() + 60000).toISOString() })
-    .eq("id", id).eq("gateway", "superprofile").or(`gateway_check_until.is.null,gateway_check_until.lt.${now.toISOString()}`)
+  const lease = db.from("payments").update({ gateway_lease_owner: owner, gateway_check_until: new Date(Date.now() + 60000).toISOString() })
+    .eq("id", id).eq("gateway", "superprofile").is("fulfilled_at", null);
+  // A just-arrived receipt should not wait for a previous empty poll's
+  // cooldown. Never take over an in-flight worker or bypass verification.
+  const claim = await (freshNotification && !order.gateway_lease_owner
+    ? lease.is("gateway_lease_owner", null)
+    : lease.or(`gateway_check_until.is.null,gateway_check_until.lt.${now.toISOString()}`))
     .select("id").maybeSingle();
   if (claim.error) throw new ReceiptError("Payment verification unavailable", 503);
   if (!claim.data) return order;
@@ -35,8 +41,11 @@ export async function reconcileSuperProfileOrder(id: string) {
         await captureReceipt(db, recovered);
         receipts = await readReceipts();
         if (receipts.error) throw new ReceiptError("Recovered evidence unavailable", 503);
+      } else if (verifiedOwner && await recoverOwnerReceipt(db, order, verifiedOwner)) {
+        return await read();
       }
     }
+    if ((receipts.data?.length || 0) > 1) throw new ReceiptError("Multiple payment receipts require review", 409);
     for (const row of receipts.data || []) {
       const receipt = row.receipt as SuperProfileNotification;
       if (await matchSuperProfileNotification(db, receipt) !== "order_matched_awaiting_verification") continue;
@@ -54,13 +63,13 @@ export async function reconcileSuperProfileOrder(id: string) {
   }
 }
 
-export async function fulfillSuperProfileNotification(receipt: SuperProfileNotification) {
+export async function fulfillSuperProfileNotification(receipt: SuperProfileNotification, freshNotification = false) {
   if (!receipt.checkout_reference_hash || process.env.SUPERPROFILE_FULFILLMENT_ENABLED !== "true") return false;
   const db = getSupabaseAdmin({ fresh: true });
   const found = await db.from("superprofile_checkout_bindings").select("order_id")
     .eq("reference_hash", receipt.checkout_reference_hash).eq("account_id", receipt.account_id).eq("mode", receipt.mode).maybeSingle();
   if (found.error) throw new ReceiptError("Payment matching unavailable", 503);
   if (!found.data) return false;
-  const order = await reconcileSuperProfileOrder(found.data.order_id);
+  const order = await reconcileSuperProfileOrder(found.data.order_id, freshNotification);
   return !!order.fulfilled_at && order.gateway_transaction_id === receipt.payment_id;
 }

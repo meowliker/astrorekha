@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProfitFinancialBounds } from './profit-financial-bounds';
 import { readAdSourceFinance, type FinanceScope } from './admin-source-finance';
 import type { AcquisitionFunnel, AdSource } from './admin-acquisition';
+import { superProfileSettlementFee } from './superprofile-settled-fees';
 import { pineLabsSettlementFee } from './pinelabs-settled-fees';
 import { summarizePlatformFees, type PlatformFeeEvidence, type PlatformFeePurchase, type PlatformFeeSummary } from './platform-fees';
 
@@ -22,7 +23,7 @@ export async function readPlatformFeeDays(db: () => SupabaseClient, dates: strin
     const days=await readAdSourceFinance(db(),funnel,source,sorted[0],sorted.at(-1)!,mode,scope,(row,date,at,amount)=>{
       if (amount===0) return;
       const gateway=String(row.gateway || 'payu');
-      const fee = pineLabsSettlementFee(funnel, row, amount);
+      const fee = pineLabsSettlementFee(funnel, row, amount) ?? superProfileSettlementFee(funnel, row, amount);
       if (fee) evidence.get(date)?.push(fee);
       purchases.get(date)?.push({id:String(row.id),paymentKey:`${gateway}:${row.gateway_transaction_id || row.gateway_order_id || row.payu_txn_id || row.id}`,
         gateway,amountMinor:amount,currency:'INR',occurredAt:at});
@@ -30,7 +31,10 @@ export async function readPlatformFeeDays(db: () => SupabaseClient, dates: strin
     for (const date of dates) {
       const fees = evidence.get(date)!;
       const summary = summarizePlatformFees(purchases.get(date)!, fees);
-      if (fees.length) {
+      if (fees.some(fee => fee.paymentKey.startsWith('superprofile:'))) {
+        summary.platformFeeNote = [summary.platformFeeNote, 'Matched Cosmofeed fees include GST.'].filter(Boolean).join(' ');
+      }
+      if (fees.some(fee => fee.paymentKey.startsWith('pinelabs:'))) {
         summary.platformFeeNote = [summary.platformFeeNote, 'Pine Labs fees include tax and come from matched payout records.'].filter(Boolean).join(' ');
       }
       result.set(date, {...summary, feeReceipts: days.find(day => day.date === date)?.received ?? -1});

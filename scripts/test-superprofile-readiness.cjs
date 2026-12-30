@@ -84,3 +84,10 @@ test('combined catalog covers all 57 carts and rejects missing combinations or s
   assert.equal((await superProfileReadiness(db)).ready,false);
  }finally{delete process.env.SUPERPROFILE_COMBINED_ADDONS_ENABLED;}
 });
+
+test('activation requires the guarded recovery RPC migration', async()=>{
+ db.rpc=async name=>({data:name==='superprofile_recovery_schema_version'?null:1,error:null});
+ const result=await superProfileReadiness(db);
+ assert.equal(result.ready,false);
+ assert.ok(result.blockers.some(b=>b.includes('recovery migration')));
+});

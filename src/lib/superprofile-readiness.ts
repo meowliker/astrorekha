@@ -64,13 +64,15 @@ export async function superProfileReadiness(db: SupabaseClient) {
   if (!/^[a-f0-9]{24}$/.test(creator) || !/^[a-f0-9]{64}$/.test(process.env.SUPERPROFILE_CREDENTIAL_ENCRYPTION_KEY || "")) {
     blockers.push("Provider verification credentials are not configured.");
   } else {
-    const [schema, automaticSchema, connection] = await Promise.all([
+    const [schema, automaticSchema, recoverySchema, connection] = await Promise.all([
       db.rpc("superprofile_checkout_schema_version"),
       db.rpc("superprofile_automatic_reference_schema_version"),
+      db.rpc("superprofile_recovery_schema_version"),
       db.from("superprofile_api_credentials").select("needs_reconnect").eq("creator_id", creator).maybeSingle(),
     ]);
     if (schema.error || schema.data !== 1) blockers.push("The checkout migration is unavailable.");
     if (automaticSchema.error || automaticSchema.data !== 1) blockers.push("The automatic-reference migration is unavailable.");
+    if (recoverySchema.error || recoverySchema.data !== 1) blockers.push("The payment recovery migration is unavailable.");
     if (connection.error || !connection.data) blockers.push("The read-only provider connection is unavailable.");
     else if (connection.data.needs_reconnect) blockers.push("Reconnect the read-only SuperProfile account.");
   }

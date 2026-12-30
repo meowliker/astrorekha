@@ -1,10 +1,11 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { rememberSuperProfileOrder } from "@/lib/superprofile-return";
 import { Button } from "@/components/ui/button";
 import { superProfileCheckoutRequest } from "@/lib/superprofile-checkout-request";
 
-type Checkout = { ready?: boolean; paid?: boolean; title?: string; amount?: number; reference?: string; checkoutUrl?: string; automaticReference?: boolean; consentFinalized?: boolean; analyticsConsent?: boolean };
+type Checkout = { ready?: boolean; paid?: boolean; title?: string; amount?: number; reference?: string; checkoutUrl?: string; automaticReference?: boolean; directReturn?: boolean; consentFinalized?: boolean; analyticsConsent?: boolean };
 function CheckoutContent() {
   const id = useSearchParams().get("txnid") || "";
   const [data, setData] = useState<Checkout | null>(null), [error, setError] = useState("");
@@ -25,7 +26,8 @@ function CheckoutContent() {
   async function openCheckout() {
     if (!data?.checkoutUrl) return;
     // Open synchronously so mobile browsers can create the tab; fill it only after saving the choice.
-    const paymentTab = window.open("about:blank", "_blank");
+    const direct = data.directReturn === true && data.automaticReference === true;
+    const paymentTab = direct ? null : window.open("about:blank", "_blank");
     if (paymentTab) paymentTab.opener = null;
     setLoading(true); setError("");
     try {
@@ -35,7 +37,12 @@ function CheckoutContent() {
         });
         setData({ ...data, consentFinalized: true });
       }
-      if (paymentTab) paymentTab.location.href = data.checkoutUrl;
+      rememberSuperProfileOrder(id);
+      if (direct) window.location.assign(data.checkoutUrl);
+      else if (paymentTab) {
+        paymentTab.location.href = data.checkoutUrl;
+        window.location.replace("/payment/processing?txnid=" + id);
+      }
       else throw new Error("Allow pop-ups for AstroRekha, then open checkout again.");
     } catch (e) { paymentTab?.close(); setError(e instanceof Error ? e.message : "Unable to open checkout"); }
     finally { setLoading(false); }
@@ -52,7 +59,7 @@ function CheckoutContent() {
       </>}
       {!data.consentFinalized && <label className="mt-4 flex items-start gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={analyticsConsent} onChange={e => setAnalyticsConsent(e.target.checked)} />Allow purchase analytics to help improve AstroRekha (optional).</label>}
       <Button className="mt-4 w-full" disabled={loading} onClick={() => void openCheckout()}>Open SuperProfile checkout</Button>
-      <p className="mt-4 text-sm text-muted-foreground">After payment, return to this tab and check your payment below. Do not pay again while confirmation is pending.</p>
+      <p className="mt-4 text-sm text-muted-foreground">{data.directReturn ? "After payment, you’ll return to AstroRekha automatically." : "After payment, return to this tab to check your payment."} Do not pay again while confirmation is pending.</p>
     </>}
     {loading && <p className="mt-4">Loading your checkout…</p>}
     {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}

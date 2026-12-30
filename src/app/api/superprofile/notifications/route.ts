@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     // Save first: even unmatched/mismatched payments are retained for reconciliation.
     const captured = await captureReceipt(db, receipt);
     const match = await matchSuperProfileNotification(db, receipt);
-    if (process.env.SUPERPROFILE_FULFILLMENT_ENABLED === "true" && await fulfillSuperProfileNotification(receipt)) {
+    if (process.env.SUPERPROFILE_FULFILLMENT_ENABLED === "true" && await fulfillSuperProfileNotification(receipt, !captured.duplicate)) {
       return NextResponse.json({ received: true, ...captured, state: "fulfilled", payment_verified: true, fulfilled: true }, { status: 202, headers });
     }
     return NextResponse.json({ received: true, ...captured, state: "awaiting_verification", match,

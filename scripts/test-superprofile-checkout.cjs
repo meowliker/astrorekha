@@ -82,7 +82,8 @@ test('automatic link carries only an opaque reference and hosted checkout cannot
  process.env.SUPERPROFILE_CHECKOUT_SIGNING_KEY='a'.repeat(64);
  const ref=superProfileReference(orderId),url=new URL(superProfileCheckoutUrl(pageId,ref,'utm_content'));
  assert.equal(url.origin,'https://superprofile.bio');assert.equal(url.searchParams.get('utm_content'),ref);
- assert.deepEqual([...url.searchParams.keys()],['utm_source','utm_medium','utm_campaign','utm_content']);
+ assert.deepEqual([...url.searchParams.keys()],['utm_source','utm_medium','utm_campaign','utm_content','ar_checkout','checkout']);
+ assert.equal(url.searchParams.get('ar_checkout'),ref);assert.equal(url.searchParams.get('checkout'),'true');
  assert.equal(new URL(superProfileCheckoutUrl(pageId,ref,'manual')).search,'');
  assert.throws(()=>superProfileCheckoutUrl('../bad',ref,'utm_content'));
  const automatic={...offer,referenceTransport:'utm_content'};
@@ -111,4 +112,16 @@ test('multi-item pages require the exact cart, mandatory item prices and one tot
  for(const patch of [{items:undefined},{items:[items[0],items[0]]},{items:[null,null]},{items:{}},{amountMinor:99799},{type:'bundle'}]){
   process.env.SUPERPROFILE_OFFERS_JSON=JSON.stringify([{...combo,...patch}]);assert.throws(()=>selectSuperProfileOffer({type:'upsell',productIds:combo.productIds,amount:99800,currency:'INR'},null));
  }
+});
+
+test('hosted Meta diagnostic checks for exactly one native payment trigger on the correct pixel',()=>{
+ const {checkSuperProfileMeta}=require('../src/lib/superprofile-meta');
+ const item={pixelId:'example',metrics:['pageViews','paymentComplete']};
+ const result=(items,internal=false)=>checkSuperProfileMeta({facebook:{isEnabled:true,items}},internal,'example');
+ assert.equal(result([item]),'ok');
+ assert.equal(result([item,item]),'multiple-pixels');
+ assert.equal(result([{...item,pixelId:'other'}]),'pixel-mismatch');
+ assert.equal(result([{...item,metrics:[]}]),'missing-purchase-trigger');
+ assert.equal(result([{...item,metrics:['paymentComplete','paymentComplete']}]),'duplicate-purchase-trigger');
+ assert.equal(result([item],true),'test-tracking-enabled');
 });

@@ -180,7 +180,7 @@ function TrackingPage() {
   const [sort, setSort] = useState({ id: "spendInr", desc: true });
   const hourDate = dates.end;
   const [hourMetric, setHourMetric] = useState<TrackingHourlyMetric>("orders");
-  const [liveDayMode, setLiveDayMode] = useState<TrackingDayMode>("business_1130_ist");
+  const [liveOverride, setLiveOverride] = useState<TrackingDayMode | null>(null);
   const [newSaleIds, setNewSaleIds] = useState<string[]>([]);
   const [toastSales, setToastSales] = useState<TrackingSale[]>([]);
   const seenSales = useRef<Set<string> | null>(null);
@@ -200,6 +200,7 @@ function TrackingPage() {
   const primaryMode: TrackingDayMode = accountId === "all"
     ? allTiming === "india" ? "calendar_ist" : "business_1130_ist"
     : selectedAccountTiming === "india" ? "calendar_ist" : "business_1130_ist";
+  const liveDayMode = liveOverride ?? primaryMode;
   const showBoth = accountId === "all" && allTiming === "both";
   const maxDate = primaryMode === "calendar_ist" && !showBoth ? calendarToday() : businessToday();
   const secondaryMode: TrackingDayMode = "calendar_ist";
@@ -347,7 +348,9 @@ function TrackingPage() {
     finally { if (request === liveRequest.current) liveLoading.current = false; }
   }, [adSource]);
 
-  const changeLiveTiming = (dayMode: TrackingDayMode) => {
+  useEffect(() => { setLiveOverride(null); }, [primaryMode, accountId, adSource]);
+  const changeLiveTiming = (dayMode: TrackingDayMode) => setLiveOverride(dayMode);
+  useEffect(() => {
     liveRequest.current++;
     liveLoading.current = false;
     seenSales.current = null;
@@ -356,8 +359,7 @@ function TrackingPage() {
     setToastSales([]);
     for (const timer of toastTimers.current.values()) window.clearTimeout(timer);
     toastTimers.current.clear();
-    setLiveDayMode(dayMode);
-  };
+  }, [liveDayMode, adSource]);
 
   useEffect(() => {
     if (!token || (primaryMode === "business_1130_ist" && dates.end > businessToday())) return;

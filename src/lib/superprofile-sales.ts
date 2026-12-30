@@ -25,6 +25,9 @@ export function verifySuperProfileSale(value: unknown, receipt: SuperProfileNoti
   // The redirect/relay is not authority for automatic correlation. The exact
   // opaque reference must also be present on the independently read paid sale.
   let checkoutReferenceHash: string | undefined;
+  if (receipt.version === 2 && receipt.checkout_reference_hash === null && sale.utm?.utm_content != null) {
+    throw new ReceiptError("Tagged sales require their original checkout reference", 409);
+  }
   if (receipt.version === 3) {
     const reference = sale.utm?.utm_content;
     if (typeof reference !== "string" || !/^arsp_[A-Za-z0-9_-]{43}$/.test(reference)) throw new ReceiptError("Provider checkout reference is missing", 409);

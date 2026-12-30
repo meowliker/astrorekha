@@ -1,4 +1,7 @@
 "use client";
+import { SuperProfilePaymentHelp } from "@/components/SuperProfilePaymentHelp";
+import { SuperProfileOrderRecovery } from "@/components/SuperProfileOrderRecovery";
+import { clearSuperProfileReturnOrder, isSuperProfileOrderId, readReturnPointer, readSuperProfileReturnOrder, rememberSuperProfileOrder } from "@/lib/superprofile-return";
 import { clearCompletedPaymentAttempts } from "@/lib/payment-attempt-browser";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -81,7 +84,24 @@ function PaymentProcessingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const storedPending = useMemo(() => getStoredPendingPayment(), []);
-  const txnid = searchParams.get("txnid") || storedPending?.txnid || "";
+  const providerReturn = searchParams.get("gateway") === "superprofile";
+  const txnid = useMemo(() => {
+    const explicit = searchParams.get("txnid");
+    if (!providerReturn) return explicit || storedPending?.txnid || "";
+    if (explicit) return isSuperProfileOrderId(explicit) ? explicit : "";
+    // Do not adopt an unrelated open checkout from another tab or gateway.
+    const session = readSuperProfileReturnOrder(), pointer = readReturnPointer();
+    if (session && pointer && session !== pointer) return "";
+    return session || pointer;
+  }, [providerReturn, searchParams, storedPending]);
+  const cosmofeed = isSuperProfileOrderId(txnid);
+  const [needOwner, setNeedOwner] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  useEffect(() => {
+    if (!cosmofeed) return;
+    const timer = window.setTimeout(() => setShowHelp(true), 30000);
+    return () => window.clearTimeout(timer);
+  }, [cosmofeed, txnid]);
   const [statusText, setStatusText] = useState("Confirming your payment...");
   const [isFailed, setIsFailed] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
@@ -107,10 +127,13 @@ function PaymentProcessingContent() {
     const monitor = watchPayUPayment({
       txnid,
       ...(isFastrr ? { maxWaitMs: 20000 } : {}),
+      ...(cosmofeed ? { onOwnerRequired: () => setNeedOwner(true) } : {}),
       onPaid: (data) => {
         setResumeAllowed(false);
         try {
-          const pending = getStoredPendingPayment() || storedPending;
+          if (cosmofeed) clearSuperProfileReturnOrder(txnid);
+          const candidate = getStoredPendingPayment() || storedPending;
+          const pending = candidate?.txnid === txnid ? candidate : null;
           const paymentType = normalizeStatus(data.type || pending?.type || "");
           const bundleId = data.bundleId || pending?.bundleId || "";
           if (bundleId && (paymentType === "bundle" || paymentType === "bundle_payment")) {
@@ -181,7 +204,18 @@ function PaymentProcessingContent() {
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [router, storedPending, txnid, retryKey, isFastrr]);
+  }, [router, storedPending, txnid, retryKey, isFastrr, cosmofeed]);
+
+  if ((providerReturn && !txnid) || (cosmofeed && needOwner)) {
+    return <main className="min-h-screen bg-background flex items-center justify-center px-6">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6">
+        <SuperProfileOrderRecovery onRecovered={id => {
+          rememberSuperProfileOrder(id);
+          window.location.replace("/payment/processing?txnid=" + encodeURIComponent(id));
+        }} />
+      </div>
+    </main>;
+  }
 
   return (
     <main className="min-h-screen bg-background flex items-center justify-center px-6">
@@ -198,6 +232,8 @@ function PaymentProcessingContent() {
         <h1 className="text-xl font-semibold text-foreground">Payment Status</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">{statusText}</p>
         {txnid && <p className="mt-3 text-xs text-muted-foreground/70">Transaction: {txnid}</p>}
+        {cosmofeed && (showHelp || canRetry) && <SuperProfilePaymentHelp txnId={txnid}
+          onConfirmed={() => setRetryKey(key => key + 1)} onOwnerRequired={() => setNeedOwner(true)} />}
         {canRetry && (
           <div className="mt-5 flex flex-col gap-2">
             {resumeAllowed && resumePath && <Button onClick={() => window.location.assign(resumePath)} className="w-full">

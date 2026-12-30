@@ -1,3 +1,4 @@
+import { isSuperProfileSetupPurchase, SUPERPROFILE_LINK_FIELDS, superProfileFinanceTime } from "@/lib/superprofile-finance";
 import { priceExperimentTags } from "@/lib/bundle-price-test";
 import { canReadSuperProfileOrder } from "@/lib/superprofile-customer";
 import { reconcileSuperProfileOrder } from "@/lib/superprofile-reconciliation";
@@ -41,8 +42,17 @@ export async function GET(request: NextRequest) {
       if(found.error||!found.data||!canReadSuperProfileOrder(request,found.data))return NextResponse.json({error:"Sign in to access this checkout"},{status:401,headers});
       const email=request.nextUrl.searchParams.get("checkoutEmail")?.trim().toLowerCase();
       if(email)return NextResponse.json({success:true,matchesCheckout:found.data.customer_email===email},{headers});
-      const order=await reconcileSuperProfileOrder(txnid);
-      return NextResponse.json({success:true,gateway:"superprofile",status:order.fulfilled_at?"paid":"pending",purchaseEventId:order.id,paidAt:null,
+      const order=await reconcileSuperProfileOrder(txnid, false, found.data.user_id);
+      const paid = !!order.fulfilled_at && order.payment_status === "paid";
+      const customer = paid && order.is_internal_order === false && order.is_test === false && !isSuperProfileSetupPurchase(order);
+      if (customer) {
+        const proof = await getSupabaseAdmin({ fresh: true }).from("payments").select(SUPERPROFILE_LINK_FIELDS)
+          .eq("id", txnid).eq("user_id", found.data.user_id).single();
+        if (proof.error || !proof.data || !superProfileFinanceTime({ ...order, ...proof.data }))
+          return NextResponse.json({error:"Could not confirm purchase evidence"},{status:503,headers});
+      }
+      return NextResponse.json({success:true,gateway:"superprofile",status:paid?"paid":"pending",purchaseEventId:order.id,paidAt:null,
+        taboolaPurchase:customer && order.consent_snapshot?.analytics === true ? taboolaPurchaseForOrder(order) : undefined,
         amount:order.amount/100,userId:order.user_id,type:order.type,bundleId:order.bundle_id,feature:order.feature,
         checkoutUrl:`/payment/superprofile?txnid=${order.id}`},{headers});
     }

@@ -1,6 +1,6 @@
 import { orderSalesGstPaise } from "./profit-sheet-gst";
 import { isStandaloneSoulmatePayment } from "./admin-order-funnel";
-import { superProfileFinanceTime } from "./superprofile-finance";
+import { excludedIndiaOrder, superProfileFinanceTime, SUPERPROFILE_LINK_FIELDS, recordSuperProfileCapture } from "./superprofile-finance";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { matchesAdSource, type AdSource, type AcquisitionFunnel, type Attribution } from "./admin-acquisition";
 import { googleAccountDate, googleAccountDayWindow } from './google-ads-reporting';
@@ -8,7 +8,7 @@ import { googleAccountDate, googleAccountDayWindow } from './google-ads-reportin
 type GatewayTotals = { received: number; refunds: number; salesCount: number; refundCount: number };
 export type SourceFinanceDay = { date: string; received: number; refund: number; orders: number; refunds: number; bundleReceived: number; bundleRefund: number; bundleOrders: number; salesTax: number; gateways: Record<string, GatewayTotals>; superProfileObservedOrders?: number };
 const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
-const fields = "id,payu_txn_id,gst_amount,gst_rate,tax_mode,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,is_internal_order,is_test,superprofile_grants(order_id,creator_id)";
+const fields = "id,payu_txn_id,gst_amount,gst_rate,tax_mode,landing_url,landing_path,amount,currency,payment_status,type,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,meta_campaign_id,meta_adset_id,meta_ad_id,last_touch,gateway,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,is_internal_order,is_test," + SUPERPROFILE_LINK_FIELDS;
 /** Rebuild a read-only source view. Never write filtered values into the shared profit ledger. Amounts are minor units. */
 export type FinanceScope = {analytics?: {refund:(parent:Attribution, date:string, at:string, amount:number, id:string)=>void};reportingMode?: "calendar_ist" | "business_1130_ist";timezone:string;include:(row:Attribution, occurredAt:string)=>boolean;unknownRefundTime:()=>void};
 export async function readAdSourceFinance(db: SupabaseClient, funnel: AcquisitionFunnel, source: AdSource, start: string, end: string, mode = "business_1130_ist", scope?:FinanceScope, onPurchase?: (row: Attribution, date: string, occurredAt: string, amount: number) => void, includeRefundedPurchases = false) {
@@ -20,9 +20,10 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
   const day = (at: string) => days.get(scope && !scope.reportingMode ? googleAccountDate(at,scope.timezone) : new Date(Date.parse(at) + offset * 60000).toISOString().slice(0, 10));
   const main = funnel === "astrorekha", us = funnel === "us-soulmate", usMain = funnel === "us-main";
   const table = main ? "payments" : usMain ? "us_main_orders" : us ? "us_soulmate_orders" : "soulmate_orders";
-  const select = (main ? fields + (onPurchase ? ",gateway_order_id,gateway_transaction_id" : "") : usMain ? "id,amount_cents,paid_amount_cents,type,paid_at,attribution" : "id,amount,gst_amount,paid_at,attribution,plan" + (onPurchase && !us ? ",gateway,gateway_order_id,gateway_transaction_id" : "")) + (!scope?.analytics ? "" : main ? ",utm_content,utm_term,utm_id,bundle_id,feature" : ",currency,payment_mode" + (usMain ? ",bundle_id" : ""));
+  const select = (main ? fields + (onPurchase ? ",gateway_order_id" : "") : usMain ? "id,amount_cents,paid_amount_cents,type,paid_at,attribution" : "id,amount,gst_amount,paid_at,attribution,plan" + (onPurchase && !us ? ",gateway,gateway_order_id,gateway_transaction_id" : "")) + (!scope?.analytics ? "" : main ? ",utm_content,utm_term,utm_id,bundle_id,feature" : ",currency,payment_mode" + (usMain ? ",bundle_id" : ""));
   const all = new Map<string, Attribution>();
   const seen = new Set<string>();
+  const captures = new Map<string,string>();
   for (const timestamp of main ? ["fulfilled_at", "created_at", "payment_verified_at"] : ["paid_at"]) {
     for (let page = 0; ; page += 1000) {
       if (page >= 100000) throw new Error("Choose fewer days; the financial report is too large.");
@@ -45,6 +46,8 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
       for (const row of result.data as unknown as Attribution[]) {
         if (String(row.id).startsWith("pay_refund_") || main && isStandaloneSoulmatePayment(row)) continue;
         if (row.gateway === "superprofile" && (timestamp !== "payment_verified_at" || !superProfileFinanceTime(row))) continue;
+        if (main && excludedIndiaOrder(row)) continue;
+        if (row.gateway === "superprofile") recordSuperProfileCapture(captures, row);
         all.set(String(row.id), row); if (row.payu_txn_id) all.set(String(row.payu_txn_id), row);
         if (row.payment_mode === "test" || !matchesAdSource(row, source)) continue;
         if (scope && !scope.include(row, String(row[timestamp]))) continue;
@@ -85,13 +88,13 @@ export async function readAdSourceFinance(db: SupabaseClient, funnel: Acquisitio
       }
     }
     for (const row of rows) {
-      if (main && !/refund|chargeback|reversal/i.test(String(row.payment_status))) continue;
+      if (main && (excludedIndiaOrder(row) || !/refund|chargeback|reversal/i.test(String(row.payment_status)))) continue;
       const id = String(main ? row.payu_txn_id || "" : row.order_id);
       const parent = all.get(id) || all.get(`pay_${id}`) || (
         main && row.payment_mode === "live" && Number(row.amount) < 0 &&
         ["paytm", "pinelabs", "airpay", "shiprocket"].includes(String(row.gateway)) ? row : undefined
       );
-      if (!parent || parent.payment_mode === "test" || (main && isStandaloneSoulmatePayment(parent)) || !matchesAdSource(parent, source)) continue;
+      if (!parent || parent.payment_mode === "test" || (main && (excludedIndiaOrder(parent) || isStandaloneSoulmatePayment(parent))) || !matchesAdSource(parent, source)) continue;
       if (scope && !main && (!row.occurred_at || !Number.isFinite(Date.parse(String(row.occurred_at))))) {
         if (scope.include(parent, "")) scope.unknownRefundTime();
         continue;

@@ -1,3 +1,5 @@
+import { excludedIndiaOrder } from "@/lib/superprofile-finance";
+import { PAYMENT_FIELDS, paidPayments } from "@/lib/tracking-sales";
 import { cleanCampaignTag } from "@/lib/attribution";
 import { readGoogleSpend, matchGoogleCampaign, googleHourlySpendForDay } from "@/lib/google-ads-reporting";
 import {isStandaloneSoulmatePayment} from "@/lib/admin-order-funnel";
@@ -20,9 +22,6 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const maxDuration = 60;
 
-const PAID = ["paid", "success", "captured"];
-const PAYMENT_FIELDS = "id,payu_txn_id,landing_url,landing_path,last_touch,customer_email,type,bundle_id,feature,coins,amount,payment_status,created_at,fulfilled_at,utm_source,utm_medium,utm_campaign,utm_term,utm_content,meta_campaign_id,fb_campaign_id,meta_adset_id,fb_adset_id,meta_ad_id,fb_ad_id";
-
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
 }
@@ -38,25 +37,6 @@ function defaultDates(dayMode: TrackingDayMode): { start: string; end: string } 
   return { start: end, end };
 }
 
-async function paidPayments(supabase: ReturnType<typeof getSupabaseAdmin>, start: string, end: string): Promise<TrackingPayment[]> {
-  const rows: TrackingPayment[] = [];
-  // Paid time is used for hourly sales. Old payments without fulfilled_at use created_at.
-  for (const fallback of [false, true]) {
-    for (let offset = 0; ; offset += 500) {
-      let query = supabase.from("payments").select(PAYMENT_FIELDS).in("payment_status", PAID);
-      query = fallback
-        ? query.is("fulfilled_at", null).gte("created_at", start).lt("created_at", end)
-        : query.gte("fulfilled_at", start).lt("fulfilled_at", end);
-      const { data, error } = await query.order(fallback ? "created_at" : "fulfilled_at", { ascending: true }).range(offset, offset + 499);
-      if (error) throw new Error(`Unable to read paid orders: ${error.message}`);
-      rows.push(...(data || []) as TrackingPayment[]);
-      if (!data || data.length < 500) break;
-      if (offset >= 19_500) throw new Error("Too many orders for this range. Choose fewer days.");
-    }
-  }
-  return Array.from(new Map(rows.filter((row) => !row.id.startsWith("pay_refund_") && !isStandaloneSoulmatePayment(row)).map((row) => [row.id, row])).values());
-}
-
 async function refundPayments(supabase: ReturnType<typeof getSupabaseAdmin>, start: string, end: string): Promise<TrackingPayment[]> {
   const rows: TrackingPayment[] = [];
   for (let offset = 0; ; offset += 500) {
@@ -68,7 +48,7 @@ async function refundPayments(supabase: ReturnType<typeof getSupabaseAdmin>, sta
     if (!data || data.length < 500) break;
     if (offset >= 19_500) throw new Error("Too many refunds for this range. Choose fewer days.");
   }
-  return rows.filter((row) => !isStandaloneSoulmatePayment(row) && /refund|chargeback|reversal/i.test(row.payment_status));
+  return rows.filter((row) => !excludedIndiaOrder(row) && !isStandaloneSoulmatePayment(row) && /refund|chargeback|reversal/i.test(row.payment_status));
 }
 
 async function fxRate(supabase: ReturnType<typeof getSupabaseAdmin>): Promise<{ rate: number; source: string }> {
@@ -266,7 +246,10 @@ async function summary(supabase: ReturnType<typeof getSupabaseAdmin>, dates: { s
     for (const row of (data || []) as TrackingPayment[]) parents.set(row.id, row);
   }
   const sales = allSales.filter(row => matchesAdSource(row, adSource));
-  const refunds = allRefunds.filter(row => adSource === "all" || matchesAdSource(parents.get(row.payu_txn_id || "") || row, adSource));
+  const refunds = allRefunds.filter(row => {
+    const parent = parents.get(row.payu_txn_id || "") || row;
+    return !excludedIndiaOrder(parent) && !isStandaloneSoulmatePayment(parent) && (adSource === "all" || matchesAdSource(parent, adSource));
+  });
   visitResult.visits = visitResult.visits.filter(v => adSource === "all" || v.channel === adSource);
   meta.push(...(google?.accounts || []));
   const campaigns = meta.flatMap((result) => result.campaigns);

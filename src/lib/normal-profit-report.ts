@@ -683,12 +683,13 @@ export async function loadProfitFinancialRows(supabase: SupabaseClient, startDat
   // Backup gateway sales are verified into the same ledger by callback/status/reconciliation.
   // Never query PayU for these orders or synthesize PayU identifiers.
   for (let offset = 0; ; offset += 1000) {
-    const backupRows = await supabase.from("payments").select("id,amount,type,paid_at,created_at,gateway,gst_amount,gst_rate,tax_mode")
+    const backupRows = await supabase.from("payments").select("id,amount,type,paid_at,created_at,gateway,gst_amount,gst_rate,tax_mode,is_test,is_internal_order")
       .in("gateway", ["paytm", "pinelabs", "airpay", "shiprocket"]).eq("payment_mode", "live").in("payment_status", ["paid", "refunded"])
       .gte("paid_at", `${addDaysToIsoDate(startDate, -1)}T00:00:00Z`).lt("paid_at", `${addDaysToIsoDate(endDate, 2)}T00:00:00Z`)
       .order("id").range(offset, offset + 999);
     if (backupRows.error) throw new Error("Unable to read backup gateway sales");
     for (const payment of backupRows.data) {
+      if (payment.is_test === true || payment.is_internal_order === true) continue;
       const createdAt = new Date(payment.paid_at || payment.created_at);
       const dayKey = getCostaRicaBusinessDayKeyFromDate(createdAt, dayMode);
       if (dayKey < startDate || dayKey > endDate) continue;

@@ -24,6 +24,8 @@ function issueExplanation(check: MonitorCheck): string {
   if (key === "payment_reconciliation") return message.includes("remain created/pending")
     ? "Some payments succeeded in PayU but still show as pending in AstroRekha. Customers may be missing access. Check payment reconciliation."
     : "We couldn't check whether all successful payments were completed in AstroRekha. Check PayU and payment reconciliation.";
+  if (key === "superprofile_work") return message.includes("completed Cosmofeed receipts")
+    ? message : "Check Cosmofeed receipts and delivery jobs. The recovery check could not read the saved data.";
   if (key === "pinelabs") return "We could not connect to the Pine Labs backup on two scheduled checks. Check its connection before switching payments to it.";
   if (key === "paytm") return "The Paytm backup could not be verified on two scheduled checks. Check Paytm before switching new payments to it.";
   if (key === "payu") return "We couldn't confirm a recent payment with PayU. Check PayU and the payment status page.";

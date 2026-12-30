@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
     const transport = r.data.reference_transport || "manual";
     if (!["manual", "utm_content"].includes(transport)) throw new ReceiptError("Unsupported checkout reference", 409);
     return NextResponse.json({ ready: true, txnId: order.id, reference, automaticReference: transport === "utm_content", title: order.product_name,
+      directReturn: transport === "utm_content" && r.data.return_verified === true,
       consentFinalized: order.superprofile_consent_finalized === true, analyticsConsent: order.consent_snapshot?.analytics === true,
       amount: order.amount / 100, checkoutUrl: superProfileCheckoutUrl(r.data.page_id, reference, transport) }, { headers });
   } catch (error) { return failure(error); }

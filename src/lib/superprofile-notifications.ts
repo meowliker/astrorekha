@@ -20,6 +20,7 @@ export type SuperProfileNotification = {
   product_title: string;
   selected_product_titles: string[];
   checkout_reference_hash: string | null;
+  recovery_reference_hash?: string;
 };
 
 const fields = ["version", "status", "payment_id", "amount_rupees", "provider_date", "page_url_hint",
@@ -57,6 +58,26 @@ export function parseSuperProfileNotification(value: unknown, config: ReceiptCon
   // An allowlisted referrer limits capture noise; it does NOT establish purchase ownership.
   let page: URL;
   try { page = new URL(String(v.page_url_hint)); } catch { throw new ReceiptError("Invalid page hint", 400); }
+  // The live relay preserves the referrer on notifications without a UTM.
+  // Keep the separate order hint hashed, never upgrade it to v3 evidence.
+  if (page.searchParams.getAll("checkout").length === 1 && page.searchParams.get("checkout") === "true") {
+    page.searchParams.delete("checkout");
+  }
+  let recoveryHash: string | undefined;
+  if (v.version === 2 && v.checkout_reference === null && (page.searchParams.has("ar_checkout")
+    || page.searchParams.has("email") || page.searchParams.has("phone"))) {
+    const hints = page.searchParams.getAll("ar_checkout");
+    if (hints.length) {
+      if (hints.length !== 1 || !referencePattern.test(hints[0])) throw new ReceiptError("Invalid checkout hint", 400);
+      recoveryHash = hashReference(hints[0]);
+      page.searchParams.delete("ar_checkout");
+    }
+    page.searchParams.delete("email");
+    page.searchParams.delete("phone");
+    for (const [key, expected] of [["utm_source", "astrorekha"], ["utm_medium", "checkout"], ["utm_campaign", "main_bundle"]]) {
+      if (page.searchParams.getAll(key).length === 1 && page.searchParams.get(key) === expected) page.searchParams.delete(key);
+    }
+  }
   const path = /^\/vp\/([a-zA-Z0-9_-]{1,160})$/.exec(page.pathname);
   if (page.origin !== "https://superprofile.bio" || page.username || page.password || page.search || page.hash || !path) {
     throw new ReceiptError("Invalid page hint", 400);
@@ -79,6 +100,7 @@ export function parseSuperProfileNotification(value: unknown, config: ReceiptCon
     amount_minor: superProfileAmountMinor(v.amount_rupees), currency: null, provider_date: providerDate,
     product_title: v.product_title, selected_product_titles: [...v.selected_product_titles].sort(),
     checkout_reference_hash: v.checkout_reference === null ? null : hashReference(v.checkout_reference as string),
+    ...(recoveryHash ? { recovery_reference_hash: recoveryHash } : {}),
   };
 }
 
@@ -87,7 +109,7 @@ export function parseSuperProfileNotification(value: unknown, config: ReceiptCon
  * No gateway selection or live checkout is enabled by this helper.
  */
 export async function createSuperProfileBinding(db: SupabaseClient, orderId: string, pageId: string,
-  productTitle: string, productTitles: string[], config: ReceiptConfig, issued?: { reference: string; creatorId: string; referenceTransport?: "manual" | "utm_content" }) {
+  productTitle: string, productTitles: string[], config: ReceiptConfig, issued?: { reference: string; creatorId: string; returnVerified?: boolean; referenceTransport?: "manual" | "utm_content" }) {
   if (!config.pageIds.includes(pageId) || !title(productTitle) || !productTitles.length
     || productTitles.length > 20 || !productTitles.every(title)) throw new ReceiptError("Invalid checkout binding", 400);
   const { data: order, error } = await db.from("payments").select("id,gateway,app_id,funnel_id,payment_mode,gateway_merchant_id,amount,currency,payment_status")
@@ -105,6 +127,7 @@ export async function createSuperProfileBinding(db: SupabaseClient, orderId: str
     reference_hash: hashReference(reference), order_id: order.id, account_id: config.accountId,
     mode: config.mode, page_id: pageId, amount_minor: order.amount, currency: "INR",
     product_title: productTitle, selected_product_titles: [...productTitles].sort(),
+    ...(issued?.returnVerified && issued.referenceTransport === "utm_content" ? { return_verified: true } : {}),
     ...(issued ? { creator_id: issued.creatorId, ...(issued.referenceTransport === "utm_content" ? { reference_transport: "utm_content" } : {}) } : {}),
   });
   // Never replace a binding on a retry: references must not silently change after checkout opens.

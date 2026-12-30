@@ -9,7 +9,7 @@ create table users(id text primary key,unlocked_features jsonb,coins integer,pay
 create table payments(id text primary key,user_id text references users(id),gateway text,app_id text,funnel_id text,payment_mode text,gateway_merchant_id text,
 amount bigint,currency text,type text,bundle_id text,feature text,customer_email text,fulfillment_features jsonb,fulfillment_coins integer,
 refund_parent_id text,payu_txn_id text,total_amount bigint,base_amount bigint,gst_amount bigint,checkout_attempt_id text,report_inputs jsonb,consent_snapshot jsonb,is_internal_order boolean,coupon_code text,
-payment_status text,fulfilled_at timestamptz,invoice_issued_at timestamptz,paid_at timestamptz,gateway_order_id text,gateway_transaction_id text);
+payment_status text,created_at timestamptz not null default now(),fulfilled_at timestamptz,invoice_issued_at timestamptz,paid_at timestamptz,gateway_order_id text,gateway_transaction_id text);
 alter table payments enable row level security;
 grant select,insert,update on payments to anon,authenticated;
 create policy existing_payment_access on payments for all to anon,authenticated using(true) with check(true);
@@ -19,6 +19,7 @@ insert into payments(id,gateway,amount) values('old-sale','payu',58200);
 `);for(const file of ['20261208100000_superprofile_prerequisites.sql','20261208100100_superprofile_receipt_inbox.sql','20261208100200_superprofile_checkout_bindings.sql','20261208100300_superprofile_verified_checkout.sql'])await pg.exec(fs.readFileSync(path.join(dir,file),'utf8'));
 await pg.exec(fs.readFileSync(path.join(dir,'20261208100400_superprofile_automatic_reference.sql'),'utf8'));
 await pg.exec(fs.readFileSync(path.join(dir,'20261208100500_superprofile_extended_catalog.sql'),'utf8'));
+await pg.exec(fs.readFileSync(path.join(dir,'20261230130000_superprofile_payment_id_recovery.sql'),'utf8'));
 await pg.query(`insert into payments(id,user_id,gateway,app_id,funnel_id,payment_mode,gateway_merchant_id,amount,currency,type,bundle_id,fulfillment_features,fulfillment_coins,payment_status,is_internal_order,coupon_code) values($1,'owner','superprofile','astrorekha','main','live','relay-account',100,'INR',$2,$3,$4,$5,'pending',$6,$7)`,[orderId,purchase?.type||'bundle',purchase?.id||'palm-birth',JSON.stringify(purchase?.features||['palmReading','birthChart']),purchase?.coins??15,!purchase,purchase?null:'astroisone']);
 await pg.query(`insert into superprofile_checkout_bindings(reference_hash,order_id,account_id,mode,page_id,amount_minor,currency,product_title,selected_product_titles,creator_id) values($1,$2,'relay-account','live',$3,100,'INR','Test bundle','["Palm and Birth"]',$4)`,[reference,orderId,pageId,creator]);
 if(automatic) await pg.query("update superprofile_checkout_bindings set reference_transport='utm_content' where order_id=$1",[orderId]);
@@ -102,3 +103,61 @@ test('analytics choice finalizes once before payment and never changes the purch
  await assert.rejects(pg.query("update payments set consent_snapshot='{}' where id=$1",[orderId]),/already finalized/);
  assert.equal((await pg.query('select coins from users')).rows[0].coins,18);
 }finally{await pg.close()}});
+
+async function lostReference(pg) {
+ const providerCreatedAt=new Date(Date.now()-30000).toISOString();
+ const payment_id='order_1b3d5f7h9jkl';
+ const receipt={version:2,status:'Payment Completed',payment_id,mode:'live',account_id:'relay-account',
+   event:'purchase.notification',amount_minor:100,page_id:pageId,product_title:'Test bundle',
+   selected_product_titles:['Palm and Birth'],checkout_reference_hash:null,provider_date:providerCreatedAt};
+ await pg.query("update payments set created_at=now()-interval '1 minute' where id=$1",[orderId]);
+ await pg.query("update superprofile_checkout_bindings set created_at=now()-interval '50 seconds' where order_id=$1",[orderId]);
+ await pg.query('update superprofile_receipts set receipt=$1,payment_id=$2',[JSON.stringify(receipt),payment_id]);
+ return {...evidence,providerCreatedAt,orderId:payment_id,appOrderId:orderId,savedReferenceHash:reference,recoveryMethod:'buyer_payment_id'};
+}
+test('lost reference requires independent proof, rejects downgrades and competing orders, and grants exactly once',async()=>{
+ const pg=await setup(true,{type:'bundle',id:'palm-birth',coins:15});
+ try {
+  const e=await lostReference(pg);
+  for(const patch of [{recoveryMethod:'merchant_review'},{savedReferenceHash:'0'.repeat(64)},{checkoutReferenceHash:reference},
+   {appOrderId:'ARSP'+'5'.repeat(32)},{orderId:'order_zzzzzzzzzzzz'},{refundMinor:50},{amountMinor:200},{creatorId:'5'.repeat(24)}]){
+   await assert.rejects(grant(pg,{...e,...patch}));
+  }
+  await pg.exec("update superprofile_receipts set receipt=jsonb_set(receipt,'{version}','3')");
+  await assert.rejects(grant(pg,e));
+  await pg.exec("update superprofile_receipts set receipt=jsonb_set(receipt,'{version}','2')");
+  await pg.query("update payments set created_at=now() where id=$1",[orderId]);
+  await assert.rejects(grant(pg,e));
+  await pg.query("update payments set created_at=now()-interval '1 minute' where id=$1",[orderId]);
+  await pg.exec("update superprofile_checkout_bindings set created_at=now()");
+  await assert.rejects(grant(pg,e),/unique checkout/);
+  await pg.exec("update superprofile_checkout_bindings set created_at=now()-interval '50 seconds'");
+  await pg.exec("update payments set payment_status='pending',created_at=now()-interval '10 minutes' where id='old-sale'");
+  await pg.query("insert into superprofile_checkout_bindings(reference_hash,order_id,account_id,mode,page_id,amount_minor,currency,product_title,selected_product_titles,creator_id) values($1,'old-sale','relay-account','live',$2,100,'INR','Test bundle','[\"Palm and Birth\"]',$3)",['9'.repeat(64),pageId,creator]);
+  await assert.rejects(grant(pg,e),/unique checkout/);
+  await pg.exec("delete from superprofile_checkout_bindings where order_id='old-sale'");
+  assert.equal((await pg.query('select count(*)::int n from superprofile_grants')).rows[0].n,0);
+  await pg.exec('set role service_role');
+  await assert.rejects(grant(pg,{...e,paymentIdSource:'referrer'}));
+  const results=await Promise.all([grant(pg,e),grant(pg,e),grant(pg,e)]);
+  assert.deepEqual(results.sort(),[false,false,true]);
+  await pg.exec('reset role');
+  assert.equal((await pg.query('select coins from users')).rows[0].coins,18);
+  assert.equal((await pg.query('select count(*)::int n from superprofile_grants')).rows[0].n,1);
+  assert.equal((await pg.query("select count(*)::int n from superprofile_outbox where kind='ga4'")).rows[0].n,1);
+  assert.equal((await pg.query('select receipt from superprofile_receipts')).rows[0].receipt.checkout_reference_hash,null);
+ } finally {await pg.close()}
+});
+
+test('extended catalog recovery requires a unique signed hint even with a genuine provider ID',async()=>{
+ const pg=await setup(true,{type:'report',id:'birth-chart',features:['birthChart'],coins:0});
+ try{
+  const e=await lostReference(pg);
+  await assert.rejects(grant(pg,e),/unique checkout/);
+  await pg.query("update superprofile_receipts set receipt=jsonb_set(receipt,'{recovery_reference_hash}',to_jsonb($1::text))",[reference]);
+  await pg.exec("set role service_role");
+  assert.equal(await grant(pg,{...e,paymentIdSource:'signed_receipt'}),true);
+  assert.equal(await grant(pg,{...e,paymentIdSource:'signed_receipt'}),false);
+  assert.equal((await pg.query("select count(*)::int n from superprofile_outbox where kind='report:birthChart'")).rows[0].n,1);
+ }finally{await pg.close()}
+});

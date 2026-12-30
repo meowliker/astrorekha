@@ -3,6 +3,7 @@ import { CHAT_UNLIMITED_PASS_NAME, CHAT_UNLIMITED_PASS_TYPE } from "./chat-unlim
 import type { PricingConfig } from "@/lib/pricing";
 
 export type TrackingPayment = {
+  occurred_at?: string;
   last_touch?: Record<string, unknown> | null;
   id: string;
   payu_txn_id: string | null;
@@ -162,7 +163,7 @@ export function businessHourBucket(date: Date): { date: string; hour: number } {
 }
 
 export function paidAt(payment: TrackingPayment): string {
-  return payment.fulfilled_at || payment.created_at;
+  return payment.occurred_at || payment.fulfilled_at || payment.created_at;
 }
 
 export function isMetaSource(source: string | null): boolean {

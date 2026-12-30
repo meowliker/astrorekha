@@ -8,6 +8,8 @@ type GrantEvidence = {
   saleId: string; orderId: string; pageId: string; creatorId: string;
   amountMinor: number; currency: string; providerCreatedAt: string;
   checkoutReferenceHash?: string;
+  recoveryMethod?: "merchant_review" | "buyer_payment_id";
+  savedReferenceHash?: string; appOrderId?: string;
 };
 type SavedGrant = { creator_id: string; provider_order_id: string; sale_id: string; evidence: GrantEvidence };
 type SavedBinding = { page_id: string; creator_id: string; reference_hash: string; reference_transport: string };
@@ -32,6 +34,9 @@ export function inspectSuperProfileRefund(value: unknown, evidence: GrantEvidenc
     || superProfileAmountMinor(sale.grossCollected) !== evidence.amountMinor
     || sale.refundCoverageComplete !== true || sale.createdAt !== evidence.providerCreatedAt) {
     throw new ReceiptError("Provider sale does not match verified purchase", 409);
+  }
+  if (evidence.recoveryMethod && sale.utm?.utm_content != null) {
+    throw new ReceiptError("Recovered payment now has conflicting reference evidence", 409);
   }
   if (evidence.checkoutReferenceHash) {
     const reference = sale.utm?.utm_content;
@@ -79,13 +84,19 @@ export async function auditSuperProfilePostPayments(db: SupabaseClient, config: 
       const grant: SavedGrant | null = saved.data;
       const b: SavedBinding | null = binding.data;
       const e = grant?.evidence;
+      // A reviewed or buyer-proven untagged sale has no provider UTM. The
+      // grant carries the binding separately so no receipt is rewritten.
+      const recovered = e && b && (e.recoveryMethod === "merchant_review" || e.recoveryMethod === "buyer_payment_id")
+        && e.appOrderId === order.id && !e.checkoutReferenceHash && e.savedReferenceHash === b.reference_hash
+        && b.reference_transport === "utm_content";
       if (saved.error || binding.error || !grant || !b || !e || !order.fulfilled_at
         || !/^ARSP[a-f0-9]{32}$/.test(order.id) || !/^[a-f0-9]{24}$/.test(e.saleId)
         || e.creatorId !== creator || b.creator_id !== creator || e.pageId !== b.page_id
         || !config.pageIds.includes(e.pageId) || e.orderId !== order.gateway_transaction_id
         || grant.provider_order_id !== e.orderId || grant.sale_id !== e.saleId
         || order.amount !== e.amountMinor || order.currency !== e.currency
-        || (b.reference_transport === "utm_content" && (!e.checkoutReferenceHash || e.checkoutReferenceHash !== b.reference_hash))) {
+        || (e.recoveryMethod && !recovered)
+        || (!recovered && b.reference_transport === "utm_content" && (!e.checkoutReferenceHash || e.checkoutReferenceHash !== b.reference_hash))) {
         throw new Error("Saved evidence mismatch");
       }
       const created = Date.parse(e.providerCreatedAt);

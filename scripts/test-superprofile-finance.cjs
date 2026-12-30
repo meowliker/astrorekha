@@ -4,7 +4,7 @@ const resolve=Module._resolveFilename;Module._resolveFilename=function(name,pare
 const {superProfileFinanceTime,readSuperProfileFinance}=require('../src/lib/superprofile-finance');
 const {readAdSourceFinance}=require('../src/lib/admin-source-finance');
 const id='ARSP'+'a'.repeat(32),merchant='b'.repeat(24),at='2026-12-09T05:59:59Z';
-const sale={id,amount:65962,currency:'INR',type:'bundle',gateway:'superprofile',payment_status:'paid',payment_mode:'live',app_id:'astrorekha',funnel_id:'main',gateway_merchant_id:merchant,payment_verified_at:at,fulfilled_at:'2026-12-09T06:00:01Z',created_at:'2026-12-01T00:00:00Z',is_internal_order:false,is_test:false,superprofile_grants:{order_id:id,creator_id:merchant},utm_source:'facebook',utm_medium:'paid_social'};
+const sale={id,amount:65962,currency:'INR',type:'bundle',gateway:'superprofile',payment_status:'paid',payment_mode:'live',app_id:'astrorekha',funnel_id:'main',gateway_merchant_id:merchant,payment_verified_at:at,fulfilled_at:'2026-12-09T06:00:01Z',created_at:'2026-12-01T00:00:00Z',is_internal_order:false,is_test:false,gateway_transaction_id:'order_abcdefgh1234',superprofile_grants:{order_id:id,creator_id:merchant,provider_order_id:'order_abcdefgh1234'},superprofile_checkout_bindings:{order_id:id,account_id:merchant,creator_id:merchant},utm_source:'facebook',utm_medium:'paid_social'};
 function database(rows,error=false){return {from(table){assert.equal(table,'payments');const filters=[];let start=0,end=999;const q={select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},in(k,v){filters.push(r=>v.includes(r[k]));return q},gte(k,v){filters.push(r=>r[k]!=null&&r[k]>=v);return q},lt(k,v){filters.push(r=>r[k]!=null&&r[k]<v);return q},is(k,v){filters.push(r=>(r[k]??null)===v);return q},or(s){assert.equal(s,'gateway.is.null,gateway.neq.superprofile');filters.push(r=>r.gateway!=='superprofile');return q},like(k,v){assert.equal(v,'pay_refund_%');filters.push(r=>String(r[k]).startsWith('pay_refund_'));return q},order(){return q},range(a,b){start=a;end=b;return q},then(ok,bad){return Promise.resolve(error?{error:{message:'fixture'}}:{data:rows.filter(r=>filters.every(f=>f(r))).slice(start,end+1),error:null}).then(ok,bad)}};return q}}}
 test('financial observations require exactly one matching grant and never fabricate paid time',()=>{
  assert.equal(superProfileFinanceTime(sale),at);assert.equal(superProfileFinanceTime({...sale,superprofile_grants:[sale.superprofile_grants]}),at);
@@ -34,7 +34,7 @@ test('normal profit rebuild includes a verified Cosmofeed sale in both reporting
 
 test('the confirmed setup purchase is excluded from sales and fees in both timings without changing payment evidence',async()=>{
  const setupId='ARSPcced9187dccd58f6f5b7783baa302ae8';
- const setup={...sale,id:setupId,payment_verified_at:'2026-12-09T11:42:18Z',fulfilled_at:'2026-12-09T11:42:18Z',superprofile_grants:{order_id:setupId,creator_id:merchant}};
+ const setup={...sale,id:setupId,payment_verified_at:'2026-12-09T11:42:18Z',fulfilled_at:'2026-12-09T11:42:18Z',superprofile_grants:{...sale.superprofile_grants,order_id:setupId},superprofile_checkout_bindings:{...sale.superprofile_checkout_bindings,order_id:setupId}};
  const customer={...sale,payment_verified_at:setup.payment_verified_at,fulfilled_at:setup.fulfilled_at};
  const fastrr={...customer,id:'fastrr-customer',gateway:'shiprocket',amount:188682};
  const before=JSON.stringify(setup);
@@ -54,6 +54,41 @@ test('the confirmed setup purchase is excluded from sales and fees in both timin
  }
  const kept=await readSuperProfileFinance(database([setup,customer]),'2026-12-09','2026-12-10');
  assert.equal(kept.length,1);assert.equal(kept[0].id,customer.id);
- assert.equal(summarizePlatformFees([{id:customer.id,paymentKey:customer.id,gateway:'superprofile',amountMinor:65962,currency:'INR',occurredAt:customer.payment_verified_at}]).platformFee,null);
+ assert.equal(summarizePlatformFees([{id:customer.id,paymentKey:customer.id,gateway:'superprofile',amountMinor:65962,currency:'INR',occurredAt:customer.payment_verified_at}]).platformFee,3892);
  assert.equal(JSON.stringify(setup),before);
+});
+
+test('tracking and finance agree at the cutoff, require owner and grant, and reject competing orders',async()=>{
+ const {paidPayments}=require('../src/lib/tracking-sales');
+ const {paidAt,trackingDayStartUtc,nextTrackingDayStartUtc}=require('../src/lib/tracking-dashboard');
+ const rows=[sale,sale,{...sale,is_internal_order:true},{...sale,is_test:true},
+  {...sale,superprofile_checkout_bindings:null},{...sale,superprofile_grants:null},
+  {...sale,gateway_transaction_id:'another'},{...sale,payment_mode:'test'}];
+ for(const [mode,day,n] of [['calendar_ist','2026-12-09',1],['business_1130_ist','2026-12-08',1],['business_1130_ist','2026-12-09',0]]){
+  const t=await paidPayments(database(rows),trackingDayStartUtc(day,mode),nextTrackingDayStartUtc(day,mode));
+  const [f]=await readAdSourceFinance(database(rows),'astrorekha','all',day,day,mode);
+  assert.equal(t.length,n);assert.equal(f.orders,n);assert.equal(f.received,n*sale.amount);
+  if(n)assert.equal(paidAt(t[0]),at);
+ }
+ const other='ARSP'+'f'.repeat(32);
+ const competing={...sale,id:other,superprofile_grants:{...sale.superprofile_grants,order_id:other},superprofile_checkout_bindings:{...sale.superprofile_checkout_bindings,order_id:other}};
+ await assert.rejects(paidPayments(database([sale,competing]),'2026-12-08','2026-12-10'),/Conflicting/);
+ await assert.rejects(readAdSourceFinance(database([sale,competing]),'astrorekha','all','2026-12-09','2026-12-09','calendar_ist'),/Conflicting/);
+});
+
+test('one rounded fee per payment and a matched settlement replaces the estimate',async()=>{
+ const {superProfileSettlementFee}=require('../src/lib/superprofile-settled-fees');
+ const {summarizePlatformFees}=require('../src/lib/platform-fees');
+ const {readPlatformFeeDays}=require('../src/lib/platform-fee-report');
+ const row={...sale,gateway_order_id:sale.gateway_transaction_id};
+ const key=require('node:crypto').createHash('sha256').update(JSON.stringify(['astrorekha',row.gateway,id,row.gateway_order_id,row.gateway_transaction_id,row.amount])).digest('hex');
+ const ledger={[key]:{feePaise:3891,reference:'fixture'}};
+ const actual=superProfileSettlementFee('astrorekha',row,65962,ledger);
+ assert.equal(superProfileSettlementFee('astrorekha',row,65963,ledger),undefined);
+ const p={id,paymentKey:'superprofile:'+row.gateway_transaction_id,gateway:row.gateway,amountMinor:row.amount,currency:'INR',occurredAt:at};
+ const fee=(await readPlatformFeeDays(()=>database([row,row]),['2026-12-09'],'astrorekha','all','calendar_ist')).get('2026-12-09');
+ assert.equal(fee.platformFee,3892);assert.equal(fee.fastrrCommission,0);assert.match(fee.platformFeeNote,/estimated/);
+ const settled=summarizePlatformFees([p,p],[actual,actual]);
+ assert.equal(settled.platformFee,3891);assert.equal(settled.platformFeeNote,undefined);
+ assert.throws(()=>summarizePlatformFees([p],[actual,{...actual,amountMinor:23}]),/Conflicting/);
 });

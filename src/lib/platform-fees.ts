@@ -55,10 +55,20 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
     if (old && (old.amountMinor !== purchase.amountMinor || old.gateway !== purchase.gateway || old.occurredAt !== purchase.occurredAt)) throw new Error('Conflicting payment copies');
     payments.set(purchase.paymentKey,purchase);
   }
-  let checkout = 0, gateway = 0, missing = 0, calculated = false;
+  let checkout = 0, gateway = 0, missing = 0, estimated = 0, calculated = false;
   for (const purchase of payments.values()) {
     const checkoutFee = fees.get(`${purchase.paymentKey}:checkout`);
     const gatewayFee = fees.get(`${purchase.paymentKey}:gateway`);
+    if (purchase.gateway === 'superprofile') {
+      if (checkoutFee) throw new Error('Expected a single inclusive Cosmofeed gateway fee');
+      if (gatewayFee) gateway += gatewayFee.amountMinor;
+      else {
+        const commission = percentageCharge(purchase.amountMinor, 500);
+        gateway += commission + percentageCharge(commission, 1800);
+        estimated++;
+      }
+      continue;
+    }
     const derived = purchase.gateway === 'shiprocket' ? fastrrAirpayCommission(purchase.amountMinor) : 0;
     checkout += checkoutFee?.amountMinor ?? derived;
     calculated ||= !checkoutFee && purchase.gateway === 'shiprocket';
@@ -70,5 +80,6 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
   return { platformFee: missing ? null : knownPlatformFee, knownPlatformFee,
     fastrrCommission: checkout, gatewayFee: missing ? null : gateway, missingFeePayments: missing,
     platformFeeNote: [calculated ? 'Fastrr: 2% commission plus 18% GST on the commission, rounded per paid order. Airpay: no additional charge. Provider fee credits require separate evidence.' : '',
+      estimated ? `${estimated} Cosmofeed fee(s) estimated at 5% of gross plus 18% GST on the fee. Verified settlement charges replace estimates.` : '',
       missing ? 'Separate gateway fees are not yet verified. The complete platform fee and profit remain unavailable; missing fees are not treated as zero.' : ''].filter(Boolean).join(' ') || undefined };
 }
