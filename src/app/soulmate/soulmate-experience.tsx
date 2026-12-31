@@ -2,6 +2,7 @@
 import { discoverEntry, discoverMessages, useSoulmateDiscover } from "@/components/soulmate-discover/Experience";
 import { DiscoverSoulmateLanding, DiscoverSoulmateOffer, DiscoverZodiacCard } from "@/components/soulmate-discover/Presentation";
 import { SoulmateBusinessFooter } from "@/components/soulmate-discover/BusinessFooter";
+import footerStyles from "@/components/soulmate-discover/BusinessFooter.module.css";
 import { startSoulmateSession, saveDraft, flushDraft } from "./session-save";
 
 import { trackSoulmate } from "@/lib/soulmate-tracking";
@@ -327,8 +328,10 @@ export function SoulmateExperience({ visitorLocation }: { visitorLocation: strin
 
   if (!started) return discover ? <DiscoverSoulmateLanding onStart={start} /> : <SoulmateLanding visitorLocation={visitorLocation} onStart={start} />;
 
-  return <div className={`${styles.page} ${!finished && !opening ? styles.chatPage : styles.offerPage}`}>
+  const compactFooter = Boolean(discover) && !finished && !opening;
+  return <div className={`${styles.page} ${!finished && !opening ? styles.chatPage : styles.offerPage} ${compactFooter ? footerStyles.mobileChat : ""}`}>
     {opening ? <main className={styles.opening} role="status"><div className={styles.openingPortrait}><Image src="/soulmate/astrorekha-artist.png" width={112} height={112} alt="Astro Rekha" /></div><h1>Astro Rekha</h1><p>Opening your personal sketch session…</p><div className={styles.typing} aria-hidden="true"><i /><i /><i /></div></main> : <>
+      <div className={footerStyles.chatViewport}>
       <header className={styles.header}><div className={styles.headerInner}><button type="button" className={styles.back} aria-label="Back to landing page" onClick={() => { setStarted(false); window.scrollTo(0, 0); }}><ArrowLeft size={20} /></button><div className={styles.avatar}><Image src="/soulmate/astrorekha-artist.png" width={46} height={46} alt="" />{!discover && <span />}</div><div className={styles.headerName}><strong>Astro Rekha</strong><span>{discover ? "Automated AI sketch guide" : "Soulmate sketch artist"}</span></div>{!discover && <span className={styles.online}>Online</span>}</div></header>
       <main className={`${styles.main} ${!finished ? styles.chatMain : ""}`}>
         <div ref={chatScroll} className={styles.chatMessages} onScroll={(event) => { const container = event.currentTarget; followsChat.current = container.scrollHeight - container.scrollTop - container.clientHeight < 180; }}>
@@ -345,7 +348,8 @@ export function SoulmateExperience({ visitorLocation }: { visitorLocation: strin
         </div>}
         {finished && <div ref={offerStart} className={styles.offerStart}>{discover ? <DiscoverSoulmateOffer onSelect={selectPlan} /> : <SketchOffer onSelect={selectPlan} />}</div>}
       </main>
-      {discover ? <SoulmateBusinessFooter /> : <footer className={styles.footer}><nav aria-label="Legal and contact"><a href="/Terms/privacy-policy.html">Privacy</a><a href="/Terms/terms-of-service.html">Terms</a><a href="/Terms/money-back-policy.html">Refunds</a><a href="/Terms/contact-us.html">Contact</a></nav><p>For entertainment and self-reflection. Results and experiences vary.</p><p>© {new Date().getFullYear()} Astro Rekha. All rights reserved.</p></footer>}
+      </div>
+      {discover ? <SoulmateBusinessFooter compactOnMobile={compactFooter} /> : <footer className={styles.footer}><nav aria-label="Legal and contact"><a href="/Terms/privacy-policy.html">Privacy</a><a href="/Terms/terms-of-service.html">Terms</a><a href="/Terms/money-back-policy.html">Refunds</a><a href="/Terms/contact-us.html">Contact</a></nav><p>For entertainment and self-reflection. Results and experiences vary.</p><p>© {new Date().getFullYear()} Astro Rekha. All rights reserved.</p></footer>}
     </>}
   </div>;
 }

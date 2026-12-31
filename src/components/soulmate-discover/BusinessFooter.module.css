@@ -1,0 +1,45 @@
+.chatViewport {
+  display: contents;
+}
+
+@media (max-width: 639px), (max-height: 500px) and (pointer: coarse) {
+  div.mobileChat {
+    --soulmate-chat-links-height: 44px;
+    --soulmate-chat-overscroll: auto;
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  .mobileChat .chatViewport {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--soulmate-chat-links-height) - env(safe-area-inset-bottom));
+  }
+
+  footer.compactFooter {
+    padding: 0 12px 16px;
+    line-height: 1.5;
+  }
+
+  .compactFooter nav {
+    align-items: center;
+    min-height: calc(var(--soulmate-chat-links-height, 44px) + env(safe-area-inset-bottom));
+    margin-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    gap: 0 clamp(4px, 1.8vw, 12px);
+    border-top: 1px solid #2c2332;
+  }
+
+  .compactFooter nav a {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+  }
+
+  .compactFooter .businessDetails {
+    display: grid;
+    gap: 6px;
+    padding: 12px 8px 0;
+  }
+}
