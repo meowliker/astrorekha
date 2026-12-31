@@ -53,6 +53,29 @@ test('hosted catalog changes fail closed before returning checkout',()=>{
  for(const spec of [{selling:false},{currency:'USD'},{internationalPricingEnabled:true},{discounts:[{}]},{products:[]},{products:[{...page().spec.products[0],isMandatory:false}]},{products:[{...page().spec.products[0],isMandatory:undefined}]},{inputFields:[]},{title:'Other page'},{products:[{...page().spec.products[0],price:'2'}]},{bumpOffer:{items:[{}]}}])assert.throws(()=>validateSuperProfilePage({...page(),spec:{...page().spec,...spec}},offer));
  assert.throws(()=>validateSuperProfilePage({...page(),gst:{gstRequired:true}},offer));
 });
+test('Rekha checkout keeps the existing chat pass, price and receipt binding',()=>{
+  const {SUPERPROFILE_REKHA_CHAT:chat}=require('../src/lib/superprofile-chat-titles');
+  const {parseSuperProfileNotification}=require('../src/lib/superprofile-notifications');
+  const chatOffer={type:'chat_pass',productIds:['elysia-unlimited-20m'],coupon:null,amountMinor:34900,
+    pageId:chat.pageId,title:chat.legacyPageTitle,itemId:chat.itemId,itemTitle:chat.legacyItemTitle,referenceTransport:'utm_content'};
+  const item={_id:chat.itemId,title:chat.itemTitle,priceType:1,isMandatory:true,price:'349',hasDiscountedPrice:false};
+  const renamed={...page(),productId:chat.pageId,spec:{...page().spec,title:chat.pageTitle,inputFields:[],products:[item]}};
+  validateSuperProfilePage(renamed,chatOffer);
+  validateSuperProfilePage({...renamed,spec:{...renamed.spec,title:chat.legacyPageTitle,products:[{...item,title:chat.legacyItemTitle}]}},chatOffer);
+  for(const spec of [{title:chat.legacyPageTitle},{products:[{...item,title:'Different chat'}]},
+    {products:[{...item,_id:offer.itemId}]},{products:[{...item,price:'350'}]}]){
+    assert.throws(()=>validateSuperProfilePage({...renamed,spec:{...renamed.spec,...spec}},chatOffer));
+  }
+  const receipt={version:3,status:'Payment Completed',payment_id:'rekha_fixture',amount_rupees:'349',
+    provider_date:null,page_url_hint:`https://superprofile.bio/vp/${chat.pageId}`,product_title:chat.pageTitle,
+    selected_product_titles:[chat.itemTitle],checkout_reference:'arsp_'+'x'.repeat(43)};
+  const config={accountId:'fixture',mode:'live',pageIds:[chat.pageId,pageId]};
+  const saved=parseSuperProfileNotification(receipt,config);
+  assert.deepEqual([saved.product_title,saved.selected_product_titles,saved.amount_minor],
+    [chat.legacyPageTitle,[chat.legacyItemTitle],34900]);
+  assert.equal(parseSuperProfileNotification({...receipt,page_url_hint:`https://superprofile.bio/vp/${pageId}`},config).product_title,chat.pageTitle);
+  assert.deepEqual(parseSuperProfileNotification({...receipt,selected_product_titles:['Different chat']},config).selected_product_titles,['Different chat']);
+});
 test('opaque reference survives retries, binds the saved order and never embeds customer details',()=>{
  process.env.SUPERPROFILE_CHECKOUT_SIGNING_KEY='a'.repeat(64);const ref=superProfileReference(orderId);
  assert.match(ref,/^arsp_[A-Za-z0-9_-]{43}$/);assert.equal(ref,superProfileReference(orderId));assert.notEqual(ref,superProfileReference('ARSP'+'f'.repeat(32)));

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ReceiptError, type ReceiptConfig } from "./superprofile-receipts";
+import { isSuperProfileRekhaChat, SUPERPROFILE_REKHA_CHAT } from "./superprofile-chat-titles";
 
 /** Versions 2 (manual) and 3 (automatic) describe notification evidence, not a verified gateway payment.
  * Account/mode come from the authenticated relay configuration, not buyer data.
@@ -94,11 +95,14 @@ export function parseSuperProfileNotification(value: unknown, config: ReceiptCon
     }
     providerDate = new Date(date).toISOString();
   }
+  // Keep this pass's receipt names aligned with existing checkout bindings and SQL fulfillment.
+  const renamedChat = isSuperProfileRekhaChat(path[1], v.product_title, v.selected_product_titles);
   return {
     version: v.version as 2 | 3, event: "purchase.notification", account_id: config.accountId, mode: config.mode,
     page_id: path[1], payment_id: v.payment_id, status: "Payment Completed",
     amount_minor: superProfileAmountMinor(v.amount_rupees), currency: null, provider_date: providerDate,
-    product_title: v.product_title, selected_product_titles: [...v.selected_product_titles].sort(),
+    product_title: renamedChat ? SUPERPROFILE_REKHA_CHAT.legacyPageTitle : v.product_title,
+    selected_product_titles: renamedChat ? [SUPERPROFILE_REKHA_CHAT.legacyItemTitle] : [...v.selected_product_titles].sort(),
     checkout_reference_hash: v.checkout_reference === null ? null : hashReference(v.checkout_reference as string),
     ...(recoveryHash ? { recovery_reference_hash: recoveryHash } : {}),
   };

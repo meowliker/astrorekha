@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from "./supabase-admin";
 import { receiptConfig, ReceiptError } from "./superprofile-receipts";
 import { createSuperProfileBinding, superProfileAmountMinor } from "./superprofile-notifications";
 import { superProfileRead } from "./superprofile-api";
+import { isSuperProfileRekhaChat, SUPERPROFILE_REKHA_CHAT } from "./superprofile-chat-titles";
 import bundledOffers from "../../artifacts/superprofile/offers-2026-12-08.json";
 
 export type SuperProfileOffer = {
@@ -98,11 +99,16 @@ type SuperProfilePage = {
 export function validateSuperProfilePage(page: SuperProfilePage, offer: SuperProfileOffer) {
   const spec = page.spec, products = spec?.products;
   const expected = superProfileOfferItems(offer);
+  const renamedChat = offer.type === "chat_pass"
+    && offer.itemId === SUPERPROFILE_REKHA_CHAT.itemId
+    && offer.title === SUPERPROFILE_REKHA_CHAT.legacyPageTitle
+    && offer.itemTitle === SUPERPROFILE_REKHA_CHAT.legacyItemTitle
+    && isSuperProfileRekhaChat(page.productId, spec?.title, products?.map(p => p.title) ?? []);
   const productsValid = validOfferItems(offer) && Array.isArray(products) && products.length === expected.length
     && new Set(products.map(p => p._id)).size === products.length
     && expected.every(item => {
       const product = products.find(p => p._id === item.itemId);
-      return product?.title === item.title && product.priceType === 1 && product.isMandatory === true
+      return !!product && (product.title === item.title || renamedChat) && product.priceType === 1 && product.isMandatory === true
         && !product.hasDiscountedPrice && superProfileAmountMinor(product.price) === item.amountMinor;
     });
   const field = spec?.inputFields?.filter(f => f.fieldName === "AstroRekha order reference");
@@ -112,7 +118,7 @@ export function validateSuperProfilePage(page: SuperProfilePage, offer: SuperPro
   if (!offer.title || !offer.itemTitle || page.productId !== offer.pageId || page.state !== "published" || spec?.selling !== true || spec.currency !== "INR"
     || spec.internationalPricingEnabled || spec.internationalCurrencies?.length || page.gst?.gstRequired !== false
     || spec.discounts?.length || spec.bumpOffer?.items?.length || spec.addOnSale?.items?.length
-    || spec.title !== offer.title || !productsValid
+    || (spec.title !== offer.title && !renamedChat) || !productsValid
     || !referenceValid) {
     throw new ReceiptError("Hosted checkout configuration has changed; please contact support", 503);
   }
