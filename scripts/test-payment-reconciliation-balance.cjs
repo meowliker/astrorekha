@@ -10,11 +10,12 @@ const {reconcilePaidPaymentsForEmail}=require('../src/lib/payment-reconciliation
 async function check(initial, concurrent) {
   const user={coins:initial,unlocked_features:{},bundle_purchased:null};let updates=[];
   const paid=[{id:'bundle',user_id:'u',type:'bundle',bundle_id:'palm-birth-sketch',coins:30,payment_status:'paid'},
-    {id:'topup',user_id:'u',type:'coins',coins:150,payment_status:'paid'}];
-  const db={from(table){let mutation;const q={select(){return q},eq(){return q},in(){return q},
+    {id:'topup',user_id:'u',type:'coins',coins:150,payment_status:'paid'},
+    {id:'retired',user_id:'old-account',type:'bundle',bundle_id:'palm-birth-sketch',payment_status:'paid',account_reset_at:'2026-12-31T00:00:00Z'}];
+  const db={from(table){let mutation,activeOrders=false;const q={select(){return q},eq(){return q},in(){return q},is(k,v){assert.equal(k,'account_reset_at');assert.equal(v,null);activeOrders=true;return q},
     update(data){mutation=data;return q},upsert(data){mutation=data;return q},
     async maybeSingle(){return {data:table==='users'?{...user}:null}},
-    then(ok,fail){if(mutation&&table==='users'){user.coins+=concurrent;Object.assign(user,mutation);updates.push(mutation)}return Promise.resolve({data:table==='payments'?paid:null,error:null}).then(ok,fail)}};return q}};
+    then(ok,fail){assert.ok(table!=='payments'||!mutation,'Retired payment must keep its original owner');if(mutation&&table==='users'){user.coins+=concurrent;Object.assign(user,mutation);updates.push(mutation)}return Promise.resolve({data:table==='payments'?paid.filter(p=>!activeOrders||!p.account_reset_at):null,error:null}).then(ok,fail)}};return q}};
   await reconcilePaidPaymentsForEmail({supabase:db,userId:'u',email:'person@example.invalid'});
   assert.equal(user.coins,initial+concurrent);
   assert.equal(user.unlocked_features.soulmateSketch,true);

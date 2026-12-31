@@ -52,6 +52,7 @@ export async function GET(request: NextRequest) {
           .from("payments")
           .select("id, type, bundle_id, payment_status, user_id, created_at")
           .eq("customer_email", email)
+          .is("account_reset_at", null)
           .in("payment_status", SUCCESS_STATUSES)
           .order("created_at", { ascending: false })
           .limit(20)
@@ -62,6 +63,7 @@ export async function GET(request: NextRequest) {
           .from("payments")
           .select("id, type, bundle_id, payment_status, user_id, created_at")
           .eq("user_id", userId)
+          .is("account_reset_at", null)
           .in("payment_status", SUCCESS_STATUSES)
           .order("created_at", { ascending: false })
           .limit(20)
@@ -72,6 +74,7 @@ export async function GET(request: NextRequest) {
           .from("payments")
           .select("id")
           .eq("customer_email", email)
+          .is("account_reset_at", null)
           .in("payment_status", ["created", "pending"])
           .limit(20)
       : Promise.resolve({ data: [] });
@@ -81,6 +84,7 @@ export async function GET(request: NextRequest) {
           .from("payments")
           .select("id")
           .eq("user_id", userId)
+          .is("account_reset_at", null)
           .in("payment_status", ["created", "pending"])
           .limit(20)
       : Promise.resolve({ data: [] });

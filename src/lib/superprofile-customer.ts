@@ -23,7 +23,7 @@ export async function superProfileCustomer(request: NextRequest, email: string) 
     if (reportSessionUser(request)) throw new ReceiptError("Sign in with your checkout email to continue",401);
   }
   const existing = await db.from("users").select("id,password_hash,payment_status,coins,unlocked_features,bundle_purchased").eq("email",email).maybeSingle();
-  const payments = await db.from("payments").select("id").eq("customer_email",email).in("payment_status",["paid","success","captured","refunded","partially_refunded"]).limit(1).maybeSingle();
+  const payments = await db.from("payments").select("id").eq("customer_email",email).is("account_reset_at", null).in("payment_status",["paid","success","captured","refunded","partially_refunded"]).limit(1).maybeSingle();
   if (existing.error || payments.error) throw new ReceiptError("Unable to verify checkout identity",503);
   const u = existing.data;
   if (payments.data || u && (u.password_hash || u.bundle_purchased || u.coins > 0 || ["paid","success","captured"].includes(u.payment_status)

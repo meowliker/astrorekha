@@ -161,6 +161,7 @@ export async function reconcilePaidPaymentsForEmail({
     .from("payments")
     .select("id, user_id, type, bundle_id, feature, coins, payment_status, created_at, birth_details_snapshot")
     .eq("customer_email", normalizedEmail)
+    .is("account_reset_at", null)
     .in("payment_status", ["paid", "success", "captured"]);
 
   if (paidRowsError || !paidRows || paidRows.length === 0) {

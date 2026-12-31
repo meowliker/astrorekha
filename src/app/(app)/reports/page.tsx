@@ -229,7 +229,7 @@ export default function DashboardPage() {
       if (userId) {
         query = query.eq("user_id", userId);
       } else if (normalizedEmail) {
-        query = query.eq("customer_email", normalizedEmail);
+        query = query.eq("customer_email", normalizedEmail).is("account_reset_at", null);
       }
 
       const { data } = await query.maybeSingle();
