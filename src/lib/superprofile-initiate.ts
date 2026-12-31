@@ -7,6 +7,8 @@ import { receiptConfig, ReceiptError } from "./superprofile-receipts";
 import { createSuperProfileOrderId, selectSuperProfileOffer } from "./superprofile-checkout";
 import { superProfileProvider } from "./payments/providers/superprofile";
 import { quotePaymentOrder } from "./payment-quote";
+import { checkoutUsesRekha } from "./advisor-account";
+import { orderProductDisplayName, REKHA_CHAT_PASS_NAME } from "./chat-unlimited-pass";
 import { normalizePricing, type PricingConfig } from "./pricing";
 import { normalizeBirthDetailsSnapshot } from "./birth-details";
 import { validCheckoutPalm } from "./report-input-snapshot";
@@ -56,11 +58,12 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
     const a=tracking.attribution;
     if(!found.data){
       const id=createSuperProfileOrderId();
+      const rekhaPass=quote.type==="chat_pass" && await checkoutUsesRekha(request,user);
       const order={id,user_id:user,gateway:"superprofile",app_id:"astrorekha",funnel_id:"main",payment_mode:"live",gateway_merchant_id:config.accountId,
         checkout_attempt_id:attempt,payment_status:"pending",currency:"INR",amount:quote.amount,total_amount:quote.amount,base_amount:quote.baseAmount,gst_amount:quote.gstAmount,gst_rate:quote.taxMode==="exclusive_gst"?18:null,tax_mode:quote.taxMode,
         type:quote.type,bundle_id:quote.productIds.join(","),feature:quote.features.join(","),coins:quote.coins,product_name:quote.productName,fulfillment_features:quote.features,fulfillment_coins:quote.coins,
         customer_email:email,customer_name:body.firstName||"Customer",is_test:false,is_internal_order:false,coupon_code:null,
-        receipt_parent_order_id:parent,receipt_items:quote.type==="upsell"?quote.productIds.map(id=>{const p=pricing.upsells.find(p=>p.id===id)!;return {name:p.name,amount_minor:Math.round(p.price*100)}}):null,
+        receipt_parent_order_id:parent,receipt_items:rekhaPass?[{name:REKHA_CHAT_PASS_NAME,amount_minor:quote.amount}]:quote.type==="upsell"?quote.productIds.map(id=>{const p=pricing.upsells.find(p=>p.id===id)!;return {name:p.name,amount_minor:Math.round(p.price*100)}}):null,
         birth_details_snapshot:normalizeBirthDetailsSnapshot(body.birthDetails as Parameters<typeof normalizeBirthDetailsSnapshot>[0],"superprofile_checkout"),report_inputs:{palmImage:body.palmImage||null},
         consent_snapshot:{
           analytics:finalizeConsent && preferences?.analytics === true,
@@ -93,7 +96,7 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
     return superProfileOwnerResponse(withCheckoutAttribution(NextResponse.json({
       gateway:"superprofile", txnId:order.id, action, pending, checkPaymentStatus,
       ...(hosted ? {taboolaCheckout:true} : {}),
-      amount:(order.amount/100).toFixed(2), productInfo:order.product_name,
+      amount:(order.amount/100).toFixed(2), productInfo:orderProductDisplayName(order),
     }),order.id),user);
   }catch(e){return NextResponse.json({error:e instanceof ReceiptError?e.message:"Checkout is temporarily unavailable"},{status:e instanceof ReceiptError?e.status:503,headers:{"Cache-Control":"private, no-store"}});}
 }

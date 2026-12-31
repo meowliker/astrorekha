@@ -6,6 +6,8 @@ import { fadeUp } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { Check, Sparkles, Loader2 } from "lucide-react";
+import { useCustomerCommerce } from "@/hooks/useCustomerCommerce";
+import { advisorBrand } from "@/lib/advisor-brand";
 
 const progressSteps = [
   { label: "Order submitted", completed: true },
@@ -15,7 +17,7 @@ const progressSteps = [
 ];
 
 // Bundle features based on what was purchased
-const getBundleFeatures = (bundleId: string | null) => {
+const getBundleFeatures = (bundleId: string | null, advisorName: string) => {
   const features = [];
   
   // Always included for all Flow B users
@@ -47,8 +49,8 @@ const getBundleFeatures = (bundleId: string | null) => {
   const questionCount = isCompleteBundle ? 20 : bundleId === "palm-birth-compat" || bundleId === "palm-birth-sketch" ? 10 : 5;
   features.push({
     icon: "💬",
-    title: `${questionCount} questions to chat with Elysia`,
-    description: "Ask Elysia anything about your destiny",
+    title: `${questionCount} questions to chat with ${advisorName}`,
+    description: `Ask ${advisorName} anything about your destiny`,
   });
   
   return features;
@@ -56,6 +58,7 @@ const getBundleFeatures = (bundleId: string | null) => {
 
 export default function Step20Page() {
   const router = useRouter();
+  const commerce = useCustomerCommerce();
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [bundleId, setBundleId] = useState<string | null>(null);
 
@@ -121,7 +124,7 @@ export default function Step20Page() {
     run();
   }, [router]);
 
-  const displayFeatures = getBundleFeatures(bundleId);
+  const displayFeatures = getBundleFeatures(bundleId, advisorBrand(commerce.ready && commerce.data?.rekha === true).name);
 
   const handleAccessApp = async () => {
     // Set access cookie via API

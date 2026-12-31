@@ -2,6 +2,19 @@ export const CHAT_UNLIMITED_PASS_ID = "elysia-unlimited-20m";
 export const CHAT_UNLIMITED_PASS_TYPE = "chat_pass";
 export const CHAT_UNLIMITED_PASS_FEATURE = "elysia_unlimited_20m";
 export const CHAT_UNLIMITED_PASS_NAME = "Unlimited Elysia Chat - 20 Minutes";
+export const REKHA_CHAT_PASS_NAME = "Unlimited Rekha Chat - 20 Minutes";
+
+export function orderProductDisplayName(order: {
+  type: string | null;
+  product_name?: string | null;
+  receipt_items?: { name: string; amount_minor: number }[] | null;
+  amount: number;
+}) {
+  const item = order.receipt_items?.[0];
+  return order.type === CHAT_UNLIMITED_PASS_TYPE && order.receipt_items?.length === 1 &&
+    item?.name === REKHA_CHAT_PASS_NAME && item.amount_minor === order.amount
+    ? REKHA_CHAT_PASS_NAME : order.product_name;
+}
 export const CHAT_UNLIMITED_PASS_PRICE_INR = 349;
 export const CHAT_UNLIMITED_PASS_DURATION_MINUTES = 20;
 

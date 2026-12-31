@@ -16,6 +16,8 @@ Module._resolveFilename = function (id, ...args) {
 
 const prompts = require('../prompts/elysia.json');
 let state;
+const { usesRekhaForTouch, advisorBrand, advisorLegalHref } = require('../src/lib/advisor-brand');
+
 function reset(overrides = {}) {
   state = { market: 'IN', session: 'user', coins: 9, pass: null, payments: [], calls: [], logs: [], reads: [],
     replies: ['A practical reading. <follow_up_questions>["What next?","What timing?","Why?"]</follow_up_questions>'],
@@ -24,8 +26,10 @@ function reset(overrides = {}) {
 const db = { from(table) {
   state.reads.push(table);
   const query = {
-    select() { return query; }, eq() { return query; }, in() { return query; }, order() { return query; }, limit() { return query; },
-    maybeSingle: async () => ({ data: { coins: state.coins }, error: null }),
+    select(fields) { query.fields = fields; return query; }, or() { return query; }, is() { return query; }, abortSignal() { return query; }, eq() { return query; }, in() { return query; }, order() { return query; }, limit() { return query; },
+    maybeSingle: async () => query.fields?.startsWith('app_id,')
+      ? { data: state.advisorBundle || null, error: state.advisorLookupError || null }
+      : { data: { coins: state.coins }, error: null },
     then: (a, b) => Promise.resolve({ data: state.payments, error: null }).then(a, b),
   };
   return query; // Deliberately has no write methods.
@@ -40,7 +44,7 @@ Module._load = function (id, parent, isMain) {
       content: [{ type: 'text', text: state.replies.shift() || 'A corrected answer.' }] };
   } } } };
   if (id === '@/lib/ai-usage-logger') return { logClaudeUsage: async input => { state.logs.push(input); } };
-  if (id === '@/lib/supabase-admin') return { getSupabaseAdmin: () => db };
+  if (id === '@/lib/supabase-admin' || id === './supabase-admin' && parent?.filename.endsWith('/advisor-account.ts')) return { getSupabaseAdmin: () => db };
   if (id === '@/lib/customer-market') return { customerMarket: async () => state.market, activeUsChatPass: async () => state.pass };
   if (id === '@/lib/report-session') return { reportSessionUser: () => state.session };
   if (id === '@/lib/us-main/western-chart') return { loadWesternAccountChart: async () => state.chart };
@@ -73,6 +77,57 @@ function assertPrompts() {
   return prompt;
 }
 async function main() {
+  const metaTouch = { landing_path: '/', utm_source: 'fb', utm_medium: 'paid_social' };
+  const googleTouch = { landing_path: '/discover', utm_source: 'google', utm_medium: 'cpc' };
+  const indiaBundle = { app_id: 'astrorekha', funnel_id: 'main' };
+  for (const touch of [metaTouch, googleTouch, { landing_path: '/discover' }, { landing_path: '/onboarding', gclid: 'g1' },
+    { landing_path: '/welcome', fbclid: 'fb1' }, { landing_path: '/', meta_campaign_id: '1234' }]) {
+    assert.equal(usesRekhaForTouch(touch), true);
+  }
+  for (const touch of [
+    { ...metaTouch, landing_url: 'https://ig.astrorekha.com/' },
+    { ...metaTouch, landing_path: '/soulmate' },
+    { ...metaTouch, landing_path: '/onboarding/sketch-funnel' },
+    { ...googleTouch, landing_path: '/us/discover' },
+    { ...googleTouch, landing_path: '/us/astro-map' },
+    { ...metaTouch, utm_source: 'taboola' },
+    { ...metaTouch, landing_path: '/?tblci=partner-click' },
+    { ...metaTouch, landing_path: '/career-reading' },
+    { ...metaTouch, utm_source: 'instagram', utm_medium: 'social' },
+    { landing_path: '/' },
+    {},
+  ]) assert.equal(usesRekhaForTouch(touch), false, JSON.stringify(touch));
+  assert.equal(advisorBrand(true).avatar, '/rekha-avatar.webp');
+  assert.equal(advisorLegalHref('terms-of-service', true), '/Terms/terms-of-service.html?advisor=rekha');
+  assert.equal(advisorLegalHref('terms-of-service', false), '/Terms/terms-of-service.html');
+
+  for (const touch of [metaTouch, googleTouch]) {
+    const oldReply = "I'm Elysia, your guide. <follow_up_questions>[\"Can Elysia explain this?\",\"What next?\",\"Why?\"]</follow_up_questions>";
+    reset({ advisorBundle: { ...indiaBundle, last_touch: touch }, coins: 0,
+      payments: [{ id: 'existing-pass', fulfilled_at: new Date().toISOString() }], replies: [oldReply] });
+    const renamed = await request({ context: { previousMessages: [
+      { role: 'assistant', content: "I'm Elysia." }, { role: 'user', content: 'Hello Elysia' },
+    ] } });
+    assert.equal(renamed.status, 200);
+    assert.equal(renamed.body.unlimitedPassActive, true);
+    assert.match(renamed.body.reply, /I'm Rekha/);
+    assert.ok(renamed.body.followUpQuestions.some(text => text.includes('Rekha')));
+    assert.match(state.calls[0].system, /You are Rekha/);
+    assert.equal(state.calls[0].messages[0].content, "I'm Rekha.");
+    assert.equal(state.calls[0].messages[1].content, "Hello Elysia");
+  }
+  for (const overrides of [
+    { market: 'US', advisorBundle: { ...indiaBundle, last_touch: metaTouch } },
+    { advisorBundle: { ...indiaBundle, funnel_id: 'soulmate', last_touch: metaTouch } },
+    { advisorBundle: { ...indiaBundle, last_touch: { ...metaTouch, utm_source: 'taboola' } } },
+    { advisorBundle: { ...indiaBundle, last_touch: metaTouch }, advisorLookupError: { code: 'timeout' } },
+    { advisorBundle: { ...indiaBundle, last_touch: metaTouch }, session: null },
+  ]) {
+    reset(overrides);
+    assert.equal((await request()).status, 200);
+    assert.match(state.calls[0].system, /You are Elysia/);
+  }
+
   reset();
   const india = await request({ userProfile: { sunSign: 'Aquarius' } });
   assert.equal(india.status, 200);

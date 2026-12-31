@@ -2,6 +2,8 @@ import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 import {activeUsChatPass} from '@/lib/customer-market';
 import {reportSessionUser} from '@/lib/report-session';
 import { loadChatAccountContext } from "@/lib/chat-account-context";
+import { accountUsesRekha } from "@/lib/advisor-account";
+import { advisorText, isAdvisorHost } from "@/lib/advisor-brand";
 
 import type { ChatReadingContext } from "@/lib/astrology-context-types";
 import { anthropic } from "@/lib/anthropic";
@@ -495,7 +497,9 @@ export async function POST(request: NextRequest) {
     };
 
     // Build structured user context from palm + chart data
-    const western = userId && reportSessionUser(request) === userId && await customerMarket(userId) === "US";
+    const market = accountId ? await customerMarket(accountId) : null;
+    const western = market === "US";
+    const rekha = !!accountId && market === "IN" && isAdvisorHost(request.nextUrl.hostname) && await accountUsesRekha(accountId, market);
     const westernResult = western ? await loadWesternAccountChart(userId!).catch(() => null) : null;
     const palmContext = buildUserContext(null, {palm: palmReading?.palm_analysis || palmReading?.palm || palmReading || {}}).split("=== PALM ANALYSIS ===")[1] || "No palm analysis available.";
     const savedContext = accountId ? await loadChatAccountContext(accountId, Boolean(western)) : null;
@@ -513,7 +517,7 @@ If the user's question is about job/career/profession:
       : "";
 
     // Build full system prompt with bundled prompts + user data
-    const fullSystemPrompt = `${elysiaSystemPrompt}\n\n${ELYSIA_PRODUCT_CONTEXT}\n\n${interpretationRules}${careerDirective}${getCurrentDateContext()}${FOLLOW_UP_DIRECTIVE}\n\n=== ASTROREKHA PRODUCT RULE ===\nYou are Elysia inside AstroRekha. Soulmate Sketch is an AstroRekha report. Acknowledge the user's experience with it without claiming to see the finished image or dismissing the product. Earlier assistant replies that denied the feature or used another app name were wrong. If the user challenges one of those replies, own the mistake instead of denying it.\n\n=== THIS USER'S PERSONAL DATA ===\n${structuredContext}${western ? "\n" + WESTERN_REPORT_INSTRUCTIONS + " The Birth Chart product for this account is Western, not Vedic. Ignore earlier messages or client profile signs that conflict with this chart." : ""}`;
+    const fullSystemPrompt = advisorText(`${elysiaSystemPrompt}\n\n${ELYSIA_PRODUCT_CONTEXT}\n\n${interpretationRules}${careerDirective}${getCurrentDateContext()}${FOLLOW_UP_DIRECTIVE}\n\n=== ASTROREKHA PRODUCT RULE ===\nYou are Elysia inside AstroRekha. Soulmate Sketch is an AstroRekha report. Acknowledge the user's experience with it without claiming to see the finished image or dismissing the product. Earlier assistant replies that denied the feature or used another app name were wrong. If the user challenges one of those replies, own the mistake instead of denying it.`, rekha) + `\n\n=== THIS USER'S PERSONAL DATA ===\n${structuredContext}${western ? "\n" + WESTERN_REPORT_INSTRUCTIONS + " The Birth Chart product for this account is Western, not Vedic. Ignore earlier messages or client profile signs that conflict with this chart." : ""}`;
 
     // Build messages array with chat history (last 20 messages for context)
     const messages: { role: "user" | "assistant"; content: string }[] = [];
@@ -523,7 +527,7 @@ If the user's question is about job/career/profession:
         if (m.role && m.content && !(m.role === "assistant" && hasIncorrectProductClaim(m.content))) {
           messages.push({
             role: m.role as "user" | "assistant",
-            content: m.content,
+            content: m.role === "assistant" ? advisorText(m.content, rekha) : m.content,
           });
         }
       });
@@ -589,7 +593,7 @@ If the user's question is about job/career/profession:
         rawReply = safeProductReply(String(message || ""));
       }
     }
-    const { reply, followUpQuestions } = extractFollowUpQuestions(rawReply, String(message || ""));
+    const { reply, followUpQuestions } = extractFollowUpQuestions(advisorText(rawReply, rekha), String(message || ""));
     if (!reply.trim()) throw new Error("Chat provider returned an empty reply");
 
     return NextResponse.json({

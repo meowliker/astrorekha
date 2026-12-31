@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCustomerAccessRevoked } from "./customer-access-revocation";
 import { isSuperProfileSetupPurchase } from "./superprofile-finance";
 import { isSuperProfileOrderId } from "./superprofile-return";
+import { orderProductDisplayName } from "./chat-unlimited-pass";
 
 export const RECOVERY_COOKIE = "ar_superprofile_recovery";
 export const RECOVERY_SECONDS = 10 * 60;
@@ -36,7 +37,7 @@ export function verifyRecoveryCode(challenge: string, email: string, code: strin
 }
 
 type RecoveryPayment = {
-  id: string; product_name?: string | null; type: "bundle" | "upsell" | "report" | "coins" | "chat_pass"; amount: number;
+  id: string; product_name?: string | null; receipt_items?: { name: string; amount_minor: number }[] | null; type: "bundle" | "upsell" | "report" | "coins" | "chat_pass"; amount: number;
   payment_status: string; payment_verified_at: string | null; fulfilled_at: string | null; created_at: string;
 };
 
@@ -50,7 +51,7 @@ export function recoveryOrders(rows: RecoveryPayment[], now = Date.now()) {
   const pending = eligible.filter(row => row.payment_status === "pending" && Date.parse(row.created_at) >= pendingAfter)
     .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)).slice(0, 4);
   return [...pending, ...(latestPaid ? [latestPaid] : [])].map(row => ({
-    id: row.id, title: row.product_name || ({ bundle: "Bundle", upsell: "Add-on", report: "Report", coins: "Coins", chat_pass: "Chat pass" })[row.type],
+    id: row.id, title: orderProductDisplayName(row) || ({ bundle: "Bundle", upsell: "Add-on", report: "Report", coins: "Coins", chat_pass: "Chat pass" })[row.type],
     amount: row.amount / 100, paid: row.payment_status === "paid", createdAt: row.created_at,
   }));
 }
@@ -61,7 +62,7 @@ export async function findSuperProfileRecovery(db: SupabaseClient, email: string
   if (user.error) throw new Error("Checkout recovery is unavailable");
   const account = user.data;
   if (!account || await isCustomerAccessRevoked(db, { email, userId: account.id })) return null;
-  const common = () => db.from("payments").select("id,product_name,type,amount,payment_status,payment_verified_at,fulfilled_at,created_at,app_id,gateway,funnel_id,payment_mode,currency")
+  const common = () => db.from("payments").select("id,product_name,receipt_items,type,amount,payment_status,payment_verified_at,fulfilled_at,created_at,app_id,gateway,funnel_id,payment_mode,currency")
     .eq("gateway", "superprofile").eq("app_id", "astrorekha").eq("funnel_id", "main")
     .eq("payment_mode", "live").eq("currency", "INR").eq("customer_email", email).eq("user_id", account.id)
     .eq("is_test", false).eq("is_internal_order", false).eq("gateway_merchant_id", process.env.SUPERPROFILE_ACCOUNT_ID)

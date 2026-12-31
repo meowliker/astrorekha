@@ -1,5 +1,7 @@
 "use client";
 
+import { useOnboardingAdvisor } from "@/hooks/useOnboardingAdvisor";
+import { advisorBrand, advisorLegalHref, advisorText } from "@/lib/advisor-brand";
 import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
 import { useGatewayTest, recordGatewayExposure } from "@/hooks/useGatewayTest";
 import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
@@ -150,6 +152,8 @@ const scrollingEmails = [
 export default function BundlePricingPage() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
+  const rekha = useOnboardingAdvisor();
+  const advisor = advisorBrand(rekha);
   const { pricing, isLoading: pricingLoading } = usePricing();
   const priceTest = useBundlePriceTest();
   const hostedBundle = useCallback(() => !googleAds && sessionStorage.getItem("ar_sp_hosted_bundle") === "1", [googleAds]);
@@ -633,6 +637,7 @@ export default function BundlePricingPage() {
 
   if (googleAds) return <>
     <DiscoverBundlePaywall
+      rekha={true}
       plans={bundlePlans} selectedPlan={selectedPlan} isPlanSelectionReady={isPlanSelectionReady}
       onSelect={id => { hasUserTouchedPlanSelectionRef.current = true; setSelectedPlan(id); }}
       onPurchase={handlePurchase} onViewPlans={scrollToPayment} palmImage={croppedPalmImage || palmImage}
@@ -814,7 +819,7 @@ export default function BundlePricingPage() {
                       {plan.discount || "Digital report"}
                     </span>
                   </div>
-                  <p className="text-muted-foreground text-sm mb-3">{plan.description}</p>
+                  <p className="text-muted-foreground text-sm mb-3">{advisorText(plan.description, rekha)}</p>
                   
                   {/* Price */}
                     <div className="flex items-baseline gap-2 mb-3">
@@ -830,7 +835,7 @@ export default function BundlePricingPage() {
                     {plan.featureList.map((feature, i) => (
                       <li key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
-                        {feature}
+                        {advisorText(feature, rekha)}
                       </li>
                     ))}
                   </ul>
@@ -856,9 +861,9 @@ export default function BundlePricingPage() {
             />
             <span className="text-xs text-muted-foreground">
               I agree to the{" "}
-              <a href="/Terms/terms-of-service.html" target="_blank" className="text-primary underline">Terms of Service</a>
+              <a href={advisorLegalHref("terms-of-service", rekha)} target="_blank" className="text-primary underline">Terms of Service</a>
               {" "}and{" "}
-              <a href="/Terms/privacy-policy.html" target="_blank" className="text-primary underline">Privacy Policy</a>
+              <a href={advisorLegalHref("privacy-policy", rekha)} target="_blank" className="text-primary underline">Privacy Policy</a>
             </span>
           </label>
         </motion.div>
@@ -1072,8 +1077,8 @@ export default function BundlePricingPage() {
               <div className="relative w-28 h-28 rounded-full bg-gradient-to-b from-amber-600/80 via-amber-700/60 to-purple-900/80 p-1 border border-amber-500/50">
                 <div className="w-full h-full rounded-full overflow-hidden">
                   <img
-                    src={ASTROREKHA_ASSETS.elysia}
-                    alt="Elysia"
+                    src={advisor.avatar}
+                    alt={advisor.name}
                     className="w-full h-full object-cover"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = ASTROREKHA_ASSETS.logo;
@@ -1085,11 +1090,11 @@ export default function BundlePricingPage() {
           </div>
 
           <h3 className="text-xl font-bold text-center mb-3">
-            Get personalized guidance from Elysia
+            Get personalized guidance from {advisor.name}
           </h3>
 
           <p className="text-sm text-muted-foreground text-center leading-relaxed">
-            Elysia provides personalized palm and astrological readings to help you understand yourself better and navigate life&apos;s journey.
+            {advisor.name} provides personalized palm and astrological readings to help you understand yourself better and navigate life&apos;s journey.
           </p>
         </motion.div>
 
@@ -1287,8 +1292,8 @@ export default function BundlePricingPage() {
             <div className="flex justify-center mb-6">
               <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-amber-500/50">
                 <img
-                  src={ASTROREKHA_ASSETS.elysia}
-                  alt="Elysia"
+                  src={advisor.avatar}
+                  alt={advisor.name}
                   className="w-full h-full object-cover"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = ASTROREKHA_ASSETS.logo;
@@ -1356,7 +1361,7 @@ export default function BundlePricingPage() {
               { emoji: "👋", title: "Palm Reading", desc: "Dive deeper into your personality" },
               { emoji: "✨", title: "Zodiac Matches", desc: "Get love matches, lucky places & more" },
               { emoji: "🪐", title: "Your Birth Chart", desc: "Examine your chart and daily transits" },
-              { emoji: "💬", title: "Anytime Advisor Access", desc: "Chat with Elysia anytime" },
+              { emoji: "💬", title: "Anytime Advisor Access", desc: `Chat with ${advisor.name} anytime` },
               { emoji: "🔮", title: "Personal Horoscopes", desc: "Find out what the day or year holds" },
             ].map((feature) => (
               <div key={feature.title} className="flex items-center gap-4">
@@ -1408,10 +1413,10 @@ export default function BundlePricingPage() {
 
           {/* Legal Links */}
           <div className="grid grid-cols-2 gap-4 text-center">
-            <Link href="/Terms/privacy-policy.html" target="_blank" className="text-sm text-primary hover:underline">
+            <Link href={advisorLegalHref("privacy-policy", rekha)} target="_blank" className="text-sm text-primary hover:underline">
               Privacy Policy
             </Link>
-            <Link href="/Terms/terms-of-service.html" target="_blank" className="text-sm text-primary hover:underline">
+            <Link href={advisorLegalHref("terms-of-service", rekha)} target="_blank" className="text-sm text-primary hover:underline">
               Terms of Service
             </Link>
             <Link href="/Terms/billing-terms.html" target="_blank" className="text-sm text-primary hover:underline">

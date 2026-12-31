@@ -17,7 +17,7 @@ import { ArrowLeft, Send, HelpCircle, X, Loader2, Sparkles } from "lucide-react"
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
-import { ASTROREKHA_ASSETS } from "@/lib/assets";
+import { advisorBrand, advisorText } from "@/lib/advisor-brand";
 import { useOnboardingStore } from "@/lib/onboarding-store";
 import { useUserStore } from "@/lib/user-store";
 import { supabase } from "@/lib/supabase";
@@ -36,6 +36,7 @@ import {
   CHAT_UNLIMITED_OFFER_EVENT_NAMES,
   CHAT_UNLIMITED_PASS_ID,
   CHAT_UNLIMITED_PASS_NAME,
+  REKHA_CHAT_PASS_NAME,
   CHAT_UNLIMITED_PASS_PRICE_INR,
   CHAT_UNLIMITED_PASS_TYPE,
 } from "@/lib/chat-unlimited-pass";
@@ -179,6 +180,8 @@ export default function ChatPage() {
   // Get dynamic pricing from API
   const { pricing } = usePricing();
   const commerce=useCustomerCommerce();
+  const rekha = commerce.ready && commerce.data?.rekha === true;
+  const advisor = advisorBrand(rekha);
   const usPass=commerce.data?.products.find(p=>p.type==='chat_pass');
   const trackMarketingEvent=(event:Parameters<typeof trackIndianMarketingEvent>[0])=>{
     if(!commerce.ready)return Promise.resolve();
@@ -457,7 +460,8 @@ export default function ChatPage() {
       const data = await response.json();
 
       if (data.txnId) {
-        trackCheckout(CHAT_UNLIMITED_PASS_ID, data.productInfo || CHAT_UNLIMITED_PASS_NAME, Number(data.amount));
+        const trackedName = data.productInfo === REKHA_CHAT_PASS_NAME ? CHAT_UNLIMITED_PASS_NAME : data.productInfo;
+        trackCheckout(CHAT_UNLIMITED_PASS_ID, trackedName || CHAT_UNLIMITED_PASS_NAME, Number(data.amount));
         await trackMarketingEvent({
           eventName: CHAT_UNLIMITED_OFFER_EVENT_NAMES.checkoutStarted,
           productType: CHAT_UNLIMITED_PASS_TYPE,
@@ -946,8 +950,8 @@ export default function ChatPage() {
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center overflow-hidden shadow-lg shadow-purple-500/30">
               <Image
-                src={ASTROREKHA_ASSETS.elysia}
-                alt="Elysia"
+                src={advisor.avatar}
+                alt={advisor.name}
                 width={48}
                 height={48}
                 unoptimized
@@ -956,7 +960,7 @@ export default function ChatPage() {
               />
             </div>
             <div>
-              <h1 className="text-white font-semibold">Elysia</h1>
+              <h1 className="text-white font-semibold">{advisor.name}</h1>
               <p className="text-rose-400 text-xs">online</p>
             </div>
           </div>
@@ -994,9 +998,9 @@ export default function ChatPage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-white text-sm font-semibold">About Elysia Chat</p>
+                      <p className="text-white text-sm font-semibold">About {advisor.name} Chat</p>
                       <p className="mt-2 text-xs leading-5 text-white/70">
-                        Elysia&apos;s chat replies are AI-generated spiritual guidance, not professional advice.
+                        {advisor.name}&apos;s chat replies are AI-generated spiritual guidance, not professional advice.
                         AstroRekha assumes no liability for decisions or outcomes based on chat responses.
                       </p>
                     </div>
@@ -1169,7 +1173,7 @@ export default function ChatPage() {
                   </div>
                 )}
 
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{formatMessage(message.content)}</p>
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">{formatMessage(message.role === "assistant" ? advisorText(message.content, rekha) : message.content)}</p>
 
                 {message.role === "assistant" && message.followUpQuestions?.length ? (
                   <div className="mt-3 flex flex-col items-start gap-1.5">
@@ -1308,7 +1312,7 @@ export default function ChatPage() {
                 <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200/80">One-time offer</p>
                 <h2 className="text-2xl font-bold text-white">Unlock 20 minutes of unlimited chat</h2>
                 <p className="mt-3 text-sm leading-6 text-white/65">
-                  Your questions are finished. Continue asking Elysia anything for the next 20 minutes.
+                  Your questions are finished. Continue asking {advisor.name} anything for the next 20 minutes.
                 </p>
 
                 <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">

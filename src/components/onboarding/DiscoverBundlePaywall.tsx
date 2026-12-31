@@ -1,5 +1,6 @@
 "use client";
 
+import { advisorBrand, advisorLegalHref, advisorText } from "@/lib/advisor-brand";
 import type { RefObject } from "react";
 import { motion } from "framer-motion";
 import { Check, Shield, Star, Sparkles } from "lucide-react";
@@ -14,6 +15,7 @@ import { GoogleAdsBusinessFooter } from "./GoogleAdsBusinessFooter";
 
 type SectionRef = RefObject<HTMLDivElement | null>;
 type Props = {
+  rekha: boolean;
   plans: BundlePlan[]; selectedPlan: string; isPlanSelectionReady: boolean;
   onSelect: (id: string) => void; onPurchase: () => Promise<void>; onViewPlans: () => void;
   palmImage: string | null;
@@ -26,7 +28,7 @@ type Props = {
 };
 
 // Copied from the original paywall markup. Only audit-related text/data differs.
-const ASTROREKHA_ASSETS = { logo: "/logo.webp", elysia: "/elysia.webp" };
+const ASTROREKHA_ASSETS = { logo: "/logo.webp" };
 const predictionLabels = [
   { text: "Children", emoji: "👶", top: "15%", left: "20%", rotation: -15 },
   { text: "Marriage", emoji: "💕", top: "35%", left: "55%", rotation: 5 },
@@ -48,7 +50,8 @@ const testimonials = [
 const scrollingEmails = ["Palmistry themes", "Birth chart insights", "AI interpretations", "Digital reports", "Personal reflection", "Sketch artwork"];
 
 export function DiscoverBundlePaywall(props: Props) {
-  const { plans: bundlePlans, selectedPlan, isPlanSelectionReady, agreedToTerms, isProcessing, isCheckingCheckout, isRedeemingCoupon, paymentError, pendingTxnId } = props;
+  const { rekha, plans: bundlePlans, selectedPlan, isPlanSelectionReady, agreedToTerms, isProcessing, isCheckingCheckout, isRedeemingCoupon, paymentError, pendingTxnId } = props;
+  const advisor = advisorBrand(rekha);
   const handlePurchase = props.onPurchase, scrollToPayment = props.onViewPlans, handleCouponUnlock = props.coupon.onApply;
   const setAgreedToTerms = props.onTermsChange, setCouponCode = props.coupon.onChange;
   const showCouponInput = props.coupon.visible, couponCode = props.coupon.value;
@@ -229,7 +232,7 @@ export function DiscoverBundlePaywall(props: Props) {
                       GST included
                     </span>
                   </div>
-                  <p className="text-muted-foreground text-sm mb-3">{plan.description}</p>
+                  <p className="text-muted-foreground text-sm mb-3">{advisorText(plan.description, rekha)}</p>
 
                   {/* Price */}
                     <div className="flex items-baseline gap-2 mb-3">
@@ -242,7 +245,7 @@ export function DiscoverBundlePaywall(props: Props) {
                     {plan.featureList.map((feature, i) => (
                       <li key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
-                        {feature}
+                        {advisorText(feature, rekha)}
                       </li>
                     ))}
                   </ul>
@@ -268,9 +271,9 @@ export function DiscoverBundlePaywall(props: Props) {
             />
             <span className="text-xs text-muted-foreground">
               I agree to the{" "}
-              <a href="/Terms/terms-of-service.html" target="_blank" className="text-primary underline">Terms of Service</a>
+              <a href={advisorLegalHref("terms-of-service", rekha)} target="_blank" className="text-primary underline">Terms of Service</a>
               {" "}and{" "}
-              <a href="/Terms/privacy-policy.html" target="_blank" className="text-primary underline">Privacy Policy</a>
+              <a href={advisorLegalHref("privacy-policy", rekha)} target="_blank" className="text-primary underline">Privacy Policy</a>
             </span>
           </label>
         </motion.div>
@@ -479,8 +482,8 @@ export function DiscoverBundlePaywall(props: Props) {
               <div className="relative w-28 h-28 rounded-full bg-gradient-to-b from-amber-600/80 via-amber-700/60 to-purple-900/80 p-1 border border-amber-500/50">
                 <div className="w-full h-full rounded-full overflow-hidden">
                   <img
-                    src={ASTROREKHA_ASSETS.elysia}
-                    alt="Elysia"
+                    src={rekha ? advisor.avatar : "/elysia.webp"}
+                    alt={advisor.name}
                     className="w-full h-full object-cover"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = ASTROREKHA_ASSETS.logo;
@@ -492,11 +495,11 @@ export function DiscoverBundlePaywall(props: Props) {
           </div>
 
           <h3 className="text-xl font-bold text-center mb-3">
-            Get personalized guidance from Elysia
+            Get personalized guidance from {advisor.name}
           </h3>
 
           <p className="text-sm text-muted-foreground text-center leading-relaxed">
-            Elysia is an AI guide providing personalized palmistry and astrology interpretations for personal reflection. Responses may be inaccurate.
+            {advisor.name} is an AI guide providing personalized palmistry and astrology interpretations for personal reflection. Responses may be inaccurate.
           </p>
         </motion.div>
 
@@ -694,8 +697,8 @@ export function DiscoverBundlePaywall(props: Props) {
             <div className="flex justify-center mb-6">
               <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-amber-500/50">
                 <img
-                  src={ASTROREKHA_ASSETS.elysia}
-                  alt="Elysia"
+                  src={rekha ? advisor.avatar : "/elysia.webp"}
+                  alt={advisor.name}
                   className="w-full h-full object-cover"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = ASTROREKHA_ASSETS.logo;
@@ -763,7 +766,7 @@ export function DiscoverBundlePaywall(props: Props) {
               { emoji: "👋", title: "Palm Reading", desc: "Dive deeper into your personality" },
               { emoji: "✨", title: "Zodiac Matches", desc: "Get love matches, lucky places & more" },
               { emoji: "🪐", title: "Your Birth Chart", desc: "Examine your chart and daily transits" },
-              { emoji: "💬", title: "AI Advisor Access", desc: "Chat with Elysia using your available questions" },
+              { emoji: "💬", title: "AI Advisor Access", desc: `Chat with ${advisor.name} using your available questions` },
               { emoji: "🔮", title: "Personal Horoscopes", desc: "Find out what the day or year holds" },
             ].map((feature) => (
               <div key={feature.title} className="flex items-center gap-4">
@@ -815,10 +818,10 @@ export function DiscoverBundlePaywall(props: Props) {
 
           {/* Legal Links */}
           <div className="grid grid-cols-2 gap-4 text-center">
-            <Link href="/Terms/privacy-policy.html" target="_blank" className="text-sm text-primary hover:underline">
+            <Link href={advisorLegalHref("privacy-policy", rekha)} target="_blank" className="text-sm text-primary hover:underline">
               Privacy Policy
             </Link>
-            <Link href="/Terms/terms-of-service.html" target="_blank" className="text-sm text-primary hover:underline">
+            <Link href={advisorLegalHref("terms-of-service", rekha)} target="_blank" className="text-sm text-primary hover:underline">
               Terms of Service
             </Link>
             <Link href="/Terms/billing-terms.html" target="_blank" className="text-sm text-primary hover:underline">
@@ -830,7 +833,7 @@ export function DiscoverBundlePaywall(props: Props) {
           </div>
 
           <div className="mt-6 text-center text-sm text-foreground space-y-1">
-            <GoogleAdsBusinessFooter />
+            <GoogleAdsBusinessFooter rekha={rekha} />
             </div>
         </motion.div>
       </div>

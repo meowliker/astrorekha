@@ -5,6 +5,7 @@ import { canReadSuperProfileOrder } from "@/lib/superprofile-customer";
 import { isSuperProfileOrderId, superProfileReference, superProfileCheckoutUrl } from "@/lib/superprofile-checkout";
 import { superProfileProvider } from "@/lib/payments/providers/superprofile";
 import { ReceiptError } from "@/lib/superprofile-receipts";
+import { orderProductDisplayName } from "@/lib/chat-unlimited-pass";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
       || !/^[a-f0-9]{24}$/.test(r.data.page_id)) throw new ReceiptError("Checkout configuration needs attention", 409);
     const transport = r.data.reference_transport || "manual";
     if (!["manual", "utm_content"].includes(transport)) throw new ReceiptError("Unsupported checkout reference", 409);
-    return NextResponse.json({ ready: true, txnId: order.id, reference, automaticReference: transport === "utm_content", title: order.product_name,
+    return NextResponse.json({ ready: true, txnId: order.id, reference, automaticReference: transport === "utm_content", title: orderProductDisplayName(order),
       directReturn: transport === "utm_content" && r.data.return_verified === true,
       hostedContact: order.consent_snapshot?.hostedContact === true,
       consentFinalized: order.superprofile_consent_finalized === true, analyticsConsent: order.consent_snapshot?.analytics === true,

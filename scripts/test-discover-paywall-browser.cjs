@@ -11,9 +11,9 @@ fs.mkdirSync(out, { recursive: true });
 (async () => {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   let lastPage;
-  async function fixture({ gateway = 'paytm', outcome = 'paid', restore = false, otherEmail = false } = {}) {
+  async function fixture({ gateway = 'paytm', outcome = 'paid', restore = false, otherEmail = false, pagePath = checkout } = {}) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
-    const record = { starts: [], coupons: [], ga: [], pixels: [], pending: [], offers: [], r2: [], errors: [], hosted: 0 };
+    const record = { starts: [], coupons: [], couponQuotes: [], ga: [], pixels: [], pending: [], offers: [], r2: [], errors: [], hosted: 0 };
     const id = (gateway === 'pinelabs' ? 'pnl' : gateway === 'paytm' ? 'ptm' : 'pay_') + 'b'.repeat(24);
     await context.exposeBinding('qaTrack', (_, type, data) => record[type].push(data));
     await context.addInitScript(({ restore, otherEmail, id, checkout, pendingKey }) => {
@@ -58,19 +58,45 @@ fs.mkdirSync(out, { recursive: true });
       }
       if (['/api/payments/status', '/api/payu/status'].includes(url.pathname)) json = url.searchParams.has('checkoutEmail') ? { success: true, matchesCheckout: true }
         : { success: true, status: outcome, type: 'bundle', bundleId, amount, userId: 'canonical-user' };
-      if (url.pathname === '/api/coupons/redeem') {
-        const body = req.postDataJSON(); record.coupons.push(body);
+      if (url.pathname === '/api/coupons/quote') {
+        const body = req.postDataJSON(); record.couponQuotes.push(body);
         if (body.code === 'INVALID') return route.fulfill({ status: 400, json: { success: false, error: 'Invalid coupon code' } });
-        json = { success: true, code: body.code, bundleId: 'palm-birth', userId: 'coupon-user' };
+        json = { success: true, name: 'Palm + Birth Chart', originalAmount: 99002, coins: 30 };
+      }
+      if (url.pathname === '/api/coupons/redeem') {
+        if (req.method() === 'GET') return route.fulfill({ json: { account: { id: 'coupon-user', email: 'fixture@example.com' } } });
+        record.coupons.push(req.postDataJSON());
+        json = { success: true, email: 'fixture@example.com', userId: 'coupon-user', unlockedFeatures: { palmReading: true, birthChart: true }, coins: 30 };
       }
       return route.fulfill({ json });
     });
     const page = await context.newPage(); lastPage = page;
     page.on('pageerror', e => record.errors.push(e.message));
-    await page.goto(base + checkout);
+    await page.goto(base + pagePath);
     return { context, page, record, id };
   }
   try {
+    for (const [pagePath, advisor] of [
+      [checkout, 'Rekha'],
+      ['/onboarding/bundle-pricing?utm_source=facebook&utm_medium=paid_social', 'Rekha'],
+      ['/onboarding/bundle-pricing?utm_source=taboola&utm_medium=paid', 'Elysia'],
+      ['/us/discover/onboarding/bundle-pricing', 'Elysia'],
+    ]) {
+      const { context, page, record } = await fixture({ pagePath });
+      const heading = page.getByRole('heading', { name: `Get personalized guidance from ${advisor}` });
+      await heading.waitFor();
+      const portrait = page.getByRole('img', { name: advisor, exact: true }).first();
+      await portrait.scrollIntoViewIfNeeded();
+      if (advisor === 'Rekha') {
+        assert.match(await portrait.getAttribute('src'), /rekha-avatar\.webp/);
+        await portrait.evaluate(img => img.decode());
+      }
+      const legalAdvisors = await page.locator('a[href*="advisor=rekha"]').count();
+      assert.equal(legalAdvisors > 0, advisor === 'Rekha');
+      assert.deepEqual(record.errors, []);
+      await context.close();
+    }
+    console.log('PASS India Meta and Google advisor branding, portrait, legal links, and legacy Taboola/US branding');
     for (const gateway of ['payu', 'paytm', 'pinelabs']) for (const outcome of ['paid', 'failed']) {
       const { context, page, record, id } = await fixture({ gateway, outcome });
       const hero = await page.getByRole('heading', { name: 'Your Palm Reading', exact: true }).boundingBox();
@@ -148,13 +174,17 @@ fs.mkdirSync(out, { recursive: true });
       await page.getByRole('alert').filter({ hasText: 'Invalid coupon code' }).waitFor();
       await page.getByLabel('Coupon code', { exact: true }).fill('VALID');
       await page.getByLabel('Coupon code', { exact: true }).press('Enter');
-      await page.waitForURL(base + '/onboarding/bundle-upsell');
-      assert.equal(record.starts.length, 0); assert.equal(record.coupons.length, 2);
-      assert.equal(await page.evaluate(() => localStorage.getItem('astrorekha_bundle_id')), 'palm-birth');
+      await page.waitForURL(base + '/coupon-checkout');
+      await page.getByRole('button', { name: 'Unlock for ₹0' }).click();
+      await page.getByRole('heading', { name: 'Your reports are unlocked' }).waitFor();
+      assert.equal(record.starts.length, 0); assert.deepEqual(record.couponQuotes.map(quote => quote.code), ['INVALID', 'VALID', 'VALID']);
+      assert.equal(record.coupons.length, 1);
+      assert.equal(record.coupons[0].productId, record.couponQuotes.at(-1).productId);
+      assert.equal(await page.evaluate(() => localStorage.getItem('astrorekha_user_id')), 'coupon-user');
       assert.equal(record.ga.filter(x => x[0] === 'event' && ['purchase', 'begin_checkout'].includes(x[1])).length, 0);
       assert.equal(record.pixels.filter(x => x[1] === 'Purchase').length, 0);
       assert.deepEqual(record.errors, []); await context.close();
-      console.log('PASS coupon errors/redeem preserve assigned bundle and shared upsell, without inventing a payment or purchase event');
+      console.log('PASS coupon errors/redeem preserve the selected bundle and signed-in unlock, without inventing a payment or purchase event');
     }
     for (const otherEmail of [false, true]) {
       const { context, page, record } = await fixture({ restore: true, otherEmail });

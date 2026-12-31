@@ -364,7 +364,7 @@ export default function WelcomePage() {
         </div>
       </div>
     </div>
-    {googleAds && <div className="bg-[#0A0E1A]"><div className="mx-auto w-full max-w-md"><GoogleAdsBusinessFooter /></div></div>}
+    {googleAds && <div className="bg-[#0A0E1A]"><div className="mx-auto w-full max-w-md"><GoogleAdsBusinessFooter rekha /></div></div>}
     <OnboardingSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
     </>
   );

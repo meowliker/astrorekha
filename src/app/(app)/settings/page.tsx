@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, FileText, Mail, LogOut, CreditCard, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUserStore } from "@/lib/user-store";
+import { useCustomerCommerce } from "@/hooks/useCustomerCommerce";
+import { advisorLegalHref, advisorText } from "@/lib/advisor-brand";
 
 const subscriptionBenefits = [
   { icon: "🔮", text: "Personal Horoscopes" },
@@ -66,6 +68,8 @@ if (unlockedFeatures?.spiritAnimalReport) {
 
 export default function SettingsPage() {
   const router = useRouter();
+  const commerce = useCustomerCommerce();
+  const rekha = commerce.ready && commerce.data?.rekha === true;
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isFlowB, setIsFlowB] = useState(false);
   const [bundleId, setBundleId] = useState<string | null>(null);
@@ -152,7 +156,7 @@ export default function SettingsPage() {
                   <div key={index} className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <span className="text-lg">{benefit.icon}</span>
-                      <span className="text-white">{benefit.text}</span>
+                      <span className="text-white">{advisorText(benefit.text, rekha)}</span>
                     </div>
                     <Check className="w-5 h-5 text-primary" />
                   </div>
@@ -168,7 +172,7 @@ export default function SettingsPage() {
               className="bg-[#1A1F2E] rounded-2xl border border-white/10 overflow-hidden"
             >
               <button
-                onClick={() => window.open("/Terms/privacy-policy.html", "_blank")}
+                onClick={() => window.open(advisorLegalHref("privacy-policy", rekha), "_blank")}
                 className="w-full p-4 flex items-center gap-3 hover:bg-white/5 transition-colors border-b border-white/10"
               >
                 <FileText className="w-5 h-5 text-white/50" />
@@ -176,7 +180,7 @@ export default function SettingsPage() {
                 <ChevronRight className="w-5 h-5 text-white/30" />
               </button>
               <button
-                onClick={() => window.open("/Terms/terms-of-service.html", "_blank")}
+                onClick={() => window.open(advisorLegalHref("terms-of-service", rekha), "_blank")}
                 className="w-full p-4 flex items-center gap-3 hover:bg-white/5 transition-colors border-b border-white/10"
               >
                 <FileText className="w-5 h-5 text-white/50" />

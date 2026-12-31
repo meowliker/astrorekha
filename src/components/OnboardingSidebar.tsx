@@ -2,6 +2,8 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
+import { advisorLegalHref } from "@/lib/advisor-brand";
+import { useOnboardingAdvisor } from "@/hooks/useOnboardingAdvisor";
 
 interface OnboardingSidebarProps {
   isOpen: boolean;
@@ -9,11 +11,12 @@ interface OnboardingSidebarProps {
 }
 
 export function OnboardingSidebar({ isOpen, onClose }: OnboardingSidebarProps) {
+  const rekha = useOnboardingAdvisor();
   const menuItems = [
     { label: "About us", href: "/Terms/about-us.html" },
     { label: "Contact us", href: "/Terms/contact-us.html" },
-    { label: "Privacy Policy", href: "/Terms/privacy-policy.html" },
-    { label: "Terms of Service", href: "/Terms/terms-of-service.html" },
+    { label: "Privacy Policy", href: advisorLegalHref("privacy-policy", rekha) },
+    { label: "Terms of Service", href: advisorLegalHref("terms-of-service", rekha) },
   ];
 
   return (

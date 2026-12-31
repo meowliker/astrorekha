@@ -17,6 +17,8 @@ import {
   CHAT_UNLIMITED_OFFER_EVENT_NAMES,
   CHAT_UNLIMITED_PASS_ID,
   CHAT_UNLIMITED_PASS_TYPE,
+  CHAT_UNLIMITED_PASS_NAME,
+  REKHA_CHAT_PASS_NAME,
 } from "@/lib/chat-unlimited-pass";
 
 const BUNDLE_FEATURES: Record<string, string[]> = {
@@ -288,6 +290,9 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
   }
 
   const alreadyPaid = SUCCESS_STATUSES.has(normalizeStatus(existingPayment?.payment_status || ""));
+  // PayU signs the checkout label. Keep reporting on the existing product name.
+  const trackedProductName = existingPayment.type === CHAT_UNLIMITED_PASS_TYPE && payload.productinfo === REKHA_CHAT_PASS_NAME
+    ? CHAT_UNLIMITED_PASS_NAME : payload.productinfo;
 
   if (alreadyPaid && existingPayment.fulfilled_at) {
     // Gateway/browser retries must not regrant access or refill spent coins.
@@ -311,7 +316,7 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
       email: existingPayment?.customer_email || payload.email || null,
       productType: existingPayment.type || null,
       productId: existingPayment.bundle_id || null,
-      productName: payload.productinfo || null,
+      productName: trackedProductName || null,
       paymentId: existingPayment?.id || `pay_${txnid}`,
       payuTxnId: isBackup ? null : txnid,
       amount: parseAmountToPaise(payload.amount) || existingPayment?.amount || null,
@@ -391,7 +396,7 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
       await sendGa4Purchase({
         ...existingPayment,
         amount: amountInPaise || existingPayment.amount,
-      }, payload.productinfo);
+      }, trackedProductName);
     } catch (error) {
       console.error("[payu-fulfillment] GA4 purchase failed without blocking fulfilment", error);
     }
@@ -408,7 +413,7 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
       }, {
         email: normalizedEmail || existingPayment.customer_email,
         phone: payload.phone,
-        productName: payload.productinfo,
+        productName: trackedProductName,
       });
     } catch (error) {
       console.error("[payu-fulfillment] Meta purchase delivery failed without blocking fulfilment", {
@@ -551,7 +556,7 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
       email: normalizedEmail || existingPayment?.customer_email || null,
       productType: type || null,
       productId: bundleId || null,
-      productName: payload.productinfo || bundleId || feature || type || null,
+      productName: trackedProductName || bundleId || feature || type || null,
       paymentId: existingPayment?.id || `pay_${txnid}`,
       payuTxnId: isBackup ? null : txnid,
       amount: amountInPaise || existingPayment?.amount || null,
@@ -572,7 +577,7 @@ export async function fulfillPayUPayment(payload: PayUCallbackPayload, options: 
         email: normalizedEmail || existingPayment?.customer_email || null,
         productType: type,
         productId: bundleId,
-        productName: payload.productinfo || "Unlimited Elysia Chat",
+        productName: trackedProductName || "Unlimited Elysia Chat",
         paymentId: existingPayment?.id || `pay_${txnid}`,
         payuTxnId: isBackup ? null : txnid,
         amount: amountInPaise || existingPayment?.amount || null,

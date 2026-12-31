@@ -53,6 +53,15 @@ test('hosted catalog changes fail closed before returning checkout',()=>{
  for(const spec of [{selling:false},{currency:'USD'},{internationalPricingEnabled:true},{discounts:[{}]},{products:[]},{products:[{...page().spec.products[0],isMandatory:false}]},{products:[{...page().spec.products[0],isMandatory:undefined}]},{inputFields:[]},{title:'Other page'},{products:[{...page().spec.products[0],price:'2'}]},{bumpOffer:{items:[{}]}}])assert.throws(()=>validateSuperProfilePage({...page(),spec:{...page().spec,...spec}},offer));
  assert.throws(()=>validateSuperProfilePage({...page(),gst:{gstRequired:true}},offer));
 });
+test('only a new chat-pass receipt with its exact order amount uses the Rekha display label', () => {
+ const { orderProductDisplayName, REKHA_CHAT_PASS_NAME, CHAT_UNLIMITED_PASS_NAME } = require('../src/lib/chat-unlimited-pass');
+ const historic = { type: 'chat_pass', amount: 34900, product_name: CHAT_UNLIMITED_PASS_NAME };
+ const receipt_items = [{ name: REKHA_CHAT_PASS_NAME, amount_minor: 34900 }];
+ assert.equal(orderProductDisplayName(historic), CHAT_UNLIMITED_PASS_NAME);
+ assert.equal(orderProductDisplayName({ ...historic, receipt_items }), REKHA_CHAT_PASS_NAME);
+ assert.equal(orderProductDisplayName({ ...historic, amount: 35000, receipt_items }), CHAT_UNLIMITED_PASS_NAME);
+ assert.equal(orderProductDisplayName({ ...historic, type: 'report', receipt_items }), CHAT_UNLIMITED_PASS_NAME);
+});
 test('Rekha checkout keeps the existing chat pass, price and receipt binding',()=>{
   const {SUPERPROFILE_REKHA_CHAT:chat}=require('../src/lib/superprofile-chat-titles');
   const {parseSuperProfileNotification}=require('../src/lib/superprofile-notifications');

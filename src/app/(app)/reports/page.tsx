@@ -7,7 +7,8 @@ import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Star, Sun, Moon, Sparkles, Loader2, Lock, MessageCircle, Lightbulb, CheckCircle, XCircle, Clock, Hash } from "lucide-react";
 import Image from "next/image";
-import { ASTROREKHA_ASSETS } from "@/lib/assets";
+import { advisorBrand } from "@/lib/advisor-brand";
+import { useCustomerCommerce } from "@/hooks/useCustomerCommerce";
 import { getZodiacSign, getZodiacSymbol, getZodiacColor } from "@/lib/astrology-api";
 import { extractStoredSignName } from "@/lib/zodiac-utils";
 import { useOnboardingStore } from "@/lib/onboarding-store";
@@ -47,6 +48,8 @@ function shouldHideVastuGuideCard(purchasedAt: string | null): boolean {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const commerce = useCustomerCommerce();
+  const advisor = advisorBrand(commerce.ready && commerce.data?.rekha === true);
   const [userZodiac, setUserZodiac] = useState({ sign: "Aries", symbol: "♈", color: "from-red-500 to-orange-500" });
   const [upsellPopup, setUpsellPopup] = useState<{ isOpen: boolean; feature: keyof UnlockedFeatures | null }>({
     isOpen: false,
@@ -305,8 +308,8 @@ export default function DashboardPage() {
                   <div className="absolute inset-0 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 animate-ping opacity-20" />
                   <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-purple-500/50 overflow-hidden">
                     <Image
-                      src={ASTROREKHA_ASSETS.elysia}
-                      alt="Elysia"
+                      src={advisor.avatar}
+                      alt={advisor.name}
                       width={64}
                       height={64}
                       unoptimized
@@ -319,7 +322,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-white font-bold text-xl mb-1">
-                    Chat with Elysia
+                    Chat with {advisor.name}
                   </h3>
                   <p className="text-purple-200/80 text-sm">
                     Your personal cosmic guide & advisor

@@ -11,6 +11,7 @@ import { quotePaymentOrder } from "@/lib/payment-quote";
 import { ensurePaymentUser } from "@/lib/payu-checkout-user";
 import { NextRequest, NextResponse } from "next/server";
 import { readOrderAttribution } from "@/lib/order-attribution";
+import { checkoutUsesRekha } from "@/lib/advisor-account";
 import { withCheckoutAttribution } from "@/lib/checkout-attribution";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { DEFAULT_PRICING, normalizePricing, type PricingConfig } from "@/lib/pricing";
@@ -28,6 +29,7 @@ import {
   CHAT_UNLIMITED_PASS_FEATURE,
   CHAT_UNLIMITED_PASS_ID,
   CHAT_UNLIMITED_PASS_NAME,
+  REKHA_CHAT_PASS_NAME,
   CHAT_UNLIMITED_PASS_PRICE_INR,
   CHAT_UNLIMITED_PASS_TYPE,
 } from "@/lib/chat-unlimited-pass";
@@ -309,12 +311,20 @@ export async function POST(request: NextRequest) {
     // PayU v1 limits txnid to 25 characters; the same ID is our payments.id.
     const txnId = provider.createReportId();
 
+    const resolvedPaymentUserId = await ensurePaymentUser({
+      supabase,
+      userId,
+      email: normalizedEmail,
+      whatsappNumber: checkoutWhatsappNumber,
+    });
+    const rekhaPass = type === CHAT_UNLIMITED_PASS_TYPE && await checkoutUsesRekha(request, resolvedPaymentUserId);
+    const checkoutProductInfo = rekhaPass ? REKHA_CHAT_PASS_NAME : productInfo;
     // Prepare PayU parameters
     const payuParams = {
       key: merchantKey || "",
       txnid: txnId,
       amount: amount.toFixed(2),
-      productinfo: productInfo,
+      productinfo: checkoutProductInfo,
       firstname: firstName || "Customer",
       email: normalizedEmail || "customer@astrorekha.com",
       phone: payuPhone,
@@ -325,12 +335,6 @@ export async function POST(request: NextRequest) {
       udf5: metadata.coins || "",
     };
 
-    const resolvedPaymentUserId = await ensurePaymentUser({
-      supabase,
-      userId,
-      email: normalizedEmail,
-      whatsappNumber: checkoutWhatsappNumber,
-    });
     const nowIso = new Date().toISOString();
 
     if (resolvedPaymentUserId === userId && resolvedPaymentUserId && birthDetailsSnapshot) {
@@ -385,7 +389,8 @@ export async function POST(request: NextRequest) {
       }
       receiptParentOrderId = parent.data.id;
     }
-    const receiptItems = type === "upsell"
+    const receiptItems = rekhaPass ? [{ name: checkoutProductInfo, amount_minor: toPaise(amount) }]
+      : type === "upsell"
       ? (bundleId || packageId || "").split(",").map(id => pricing.upsells.find(item => item.id === id.trim())!)
         .map(item => ({ name: item.name, amount_minor: toPaise(item.price) }))
       : null;
@@ -495,8 +500,8 @@ export async function POST(request: NextRequest) {
     if (backup) {
       try {
         const checkout = await createGatewayCheckout(gateway, { kind: "reports", order: { id: txnId, gateway, currency: "INR", amount: toPaise(amount), customer_email: normalizedEmail,
-          customer_name: firstName, customer_phone: payuPhone, payment_mode: paymentMode, product_name: productInfo } });
-        return withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
+          customer_name: firstName, customer_phone: payuPhone, payment_mode: paymentMode, product_name: checkoutProductInfo } });
+        return withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo: checkoutProductInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
       } catch {
         // A timeout does not mean a charge failed. Keep the saved order for reconciliation.
         return NextResponse.json({ error: "Payment checkout could not be opened. Please try again.", orderId: txnId }, { status: 503 });

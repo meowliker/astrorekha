@@ -3,7 +3,7 @@ import {useEffect} from 'react';
 import {create} from 'zustand';
 import {useUserStore} from '@/lib/user-store';
 import type {AccountProduct} from '@/lib/us-main/account-catalog';
-type Data={userId:string;market:'IN'|'US';currency:'INR'|'USD';enabled:boolean;products:AccountProduct[]};
+type Data={userId:string;market:'IN'|'US';currency:'INR'|'USD';enabled:boolean;rekha?:boolean;products:AccountProduct[]};
 let flight:Promise<void>|null=null;
 const useCommerce=create<{data:Data|null;loading:boolean;error:string;load:()=>Promise<void>}>((set)=>({data:null,loading:true,error:'',load:async()=>{
  if(flight)return flight;
