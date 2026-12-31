@@ -8,7 +8,7 @@ import { summarizePlatformFees, type PlatformFeeEvidence, type PlatformFeePurcha
 
 export type PlatformFeeDay = PlatformFeeSummary & { feeReceipts: number };
 export function unavailablePlatformFeeDays(dates: string[], note: string) {
-  return new Map(dates.map(date=>[date, {platformFee:null,knownPlatformFee:0,fastrrCommission:0,gatewayFee:null,missingFeePayments:0,feeReceipts:-1,platformFeeNote:note} as PlatformFeeDay]));
+  return new Map(dates.map(date=>[date, {platformFee:null,platformFeeGst:null,knownPlatformFee:0,fastrrCommission:0,gatewayFee:null,missingFeePayments:0,feeReceipts:-1,platformFeeNote:note} as PlatformFeeDay]));
 }
 export async function readPlatformFeeDays(db: () => SupabaseClient, dates: string[], funnel: AcquisitionFunnel, source: AdSource, mode: string, scope?: FinanceScope) {
   const result = new Map<string, PlatformFeeDay>();
@@ -55,6 +55,7 @@ export function applyPlatformFeeDay<T extends Row>(row:T,day:PlatformFeeDay,majo
   const profitBeforePlatformFee=majorUnits?row.netRevenue:row.profit;
   const profit=platformFee===null||profitBeforePlatformFee==null?null:Math.round((profitBeforePlatformFee-platformFee/divisor)*100)/100;
   return {...row,...day,platformFee:platformFee===null?null:platformFee/divisor,
+    platformFeeGst:covered && day.platformFeeGst != null ? day.platformFeeGst/divisor : null,
     knownPlatformFee:day.knownPlatformFee/divisor,
     platformFeeNote:covered?day.platformFeeNote:[day.platformFeeNote,'Fee coverage does not reconcile to the receipts in this row.'].filter(Boolean).join(' '),
     ...(majorUnits?{netRevenue:profit,profitPercent:profit===null?null:row.revenue?profit/row.revenue*100:0,financialBounds:row.financialBounds ? {...row.financialBounds,netRevenue:platformFee===null || !row.financialBounds.netRevenue?undefined:{min:row.financialBounds.netRevenue.min-platformFee/divisor,max:row.financialBounds.netRevenue.max-platformFee/divisor}}:undefined}:{profit})};

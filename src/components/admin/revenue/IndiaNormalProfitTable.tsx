@@ -8,7 +8,6 @@ import {
   ProfitColumnRow,
 } from "@/components/admin/DraggableProfitTable";
 import AccountBalanceButton from "@/components/admin/AccountBalanceButton";
-import PlatformFeeDetail from "@/components/admin/PlatformFeeDetail";
 import RevenueBreakdownButton from "@/components/admin/RevenueBreakdownButton";
 import SpendBreakdownButton from "@/components/admin/SpendBreakdownButton";
 import { indiaProfitTotal, matchesIndiaRoas, type IndiaProfit } from "@/lib/india-normal-profit";
@@ -26,6 +25,7 @@ const columns = [
   ["gst", "GST", 107],
   ["netRevenue", "Net Revenue", 109],
   ["platformFee", "Platform Fees", 102],
+  ["platformFeeGst", "Platform Fees GST", 112],
   ["commission", "Commission", 109],
   ["adCost", "Ad Cost (₹)", 110],
   ["profit", "Profit", 102],
@@ -37,6 +37,7 @@ const columns = [
 ] as const;
 type Column = (typeof columns)[number][0];
 const ids = columns.map(([id]) => id);
+const newColumnAnchors = { platformFeeGst: "platformFee" };
 // Keep the longest headers to two lines while allowing amounts to set the column widths.
 const labelLayout: Partial<Record<Column, string>> = {
   afterRefund: "min-w-[5rem]",
@@ -60,7 +61,7 @@ const tone = (value: number | null) =>
 function sortValue(row: IndiaSheetRow, key: Column) {
   if (key === "date") return Date.parse(row.date);
   if (key === "balance") return row.balance ?? null;
-  return row.values[key];
+  return metricValue(row.values, key);
 }
 function Detail({ title, children }: { title: string; children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -118,9 +119,12 @@ function Line({ label, amount, total = false }: { label: string; amount: number 
 }
 
 type Metric = Exclude<Column, "date" | "balance">;
+const isFeeColumn = (key: Metric) => key === "platformFee" || key === "platformFeeGst";
+const metricValue = (v: IndiaProfit, key: Metric) => key === "platformFee" ? v.platformFeeBeforeGst : v[key];
+
 function display(v: IndiaProfit, key: Metric) {
   if (key === "orders") return (v.bundles ?? "—") + " / " + (v.orders ?? "—");
-  const value = v[key];
+  const value = metricValue(v, key);
   if (value == null) return "—";
   if (key === "profitPercent") return value.toFixed(2) + "%";
   if (key === "roas") return value.toFixed(2) + "×";
@@ -141,33 +145,17 @@ function Breakdown({
   const v = day.values;
   const title = columns.find((c) => c[0] === metric)![1];
   if (day.metaRow && metric === "afterRefund")
-    return <RevenueBreakdownButton date={day.date} savedRevenue={day.metaRow.revenue} dayMode={dayMode} />;
+    return <RevenueBreakdownButton date={day.date} savedRevenue={day.metaRow.revenue} dayMode={dayMode} reportingTimeNote={day.reportingTimeNote} />;
   if (day.metaRow && metric === "adCost" && v.adCost != null)
     return <SpendBreakdownButton date={day.date} savedTotalINR={day.metaRow.adsCostINR} dayMode={dayMode} />;
-  if (!day.parts && metric === "platformFee" && day.date !== "Total" && v.platformFee == null)
-    return (
-      <Detail title={"Platform Fees · " + label}>
-        <p>
-          The saved fee records do not cover all receipts for this day. Profit is unavailable until the
-          amounts reconcile.
-        </p>
-      </Detail>
-    );
-  if (!day.parts && metric === "platformFee" && day.date !== "Total")
-    return (
-      <PlatformFeeDetail
-        date={day.date}
-        knownMinor={day.knownMinor ?? v.platformFee ?? 0}
-        commissionMinor={day.fastrrCommission}
-        note={day.platformFeeNote}
-      />
-    );
   const showCommission =
     metric === "commission" && (day.topUps?.length || day.topUpNote || v.agencyFee !== 0);
   if (
     !day.parts &&
     metric !== "gst" &&
     metric !== "inputCredit" &&
+    !isFeeColumn(metric) &&
+    !(metric === "afterRefund" && day.reportingTimeNote) &&
     !showCommission &&
     !(metric === "adCost" && day.accounts?.length)
   )
@@ -188,7 +176,7 @@ function Breakdown({
                 <span>{a.adsInr == null ? "—" : inr.format(a.adsInr)}</span>
               </div>
             ))}
-          {metric === "platformFee" && part.note && <p className="text-xs text-white/60">{part.note}</p>}
+          {isFeeColumn(metric) && part.note && <p className="text-xs text-white/60">{part.note}</p>}
         </div>
       ))}
       {metric === "adCost" &&
@@ -198,7 +186,20 @@ function Breakdown({
             <span>{a.adsInr == null ? "—" : inr.format(a.adsInr)}</span>
           </div>
         ))}
-      {metric === "gst" ? (
+      {isFeeColumn(metric) ? (
+        <>
+          <Line label="Platform fees before GST" amount={v.platformFeeBeforeGst} />
+          <Line label="Platform fees GST" amount={v.platformFeeGst} />
+          <Line label="Total fee deducted from profit" amount={v.platformFee} total />
+          {v.platformFee == null && day.knownMinor != null && day.knownMinor > 0 && (
+            <Line label="Known fees so far (including GST)" amount={day.knownMinor} />
+          )}
+          {v.platformFee != null && v.platformFeeGst == null && (
+            <p className="text-xs text-white/60">The provider records give the total fee. The GST breakdown is unavailable.</p>
+          )}
+          {day.platformFeeNote && <p className="text-xs text-white/60">{day.platformFeeNote}</p>}
+        </>
+      ) : metric === "gst" ? (
         <>
           <Line label="Revenue after refund" amount={v.afterRefund} />
           <Line label="Included GST (18 ÷ 118)" amount={v.gst} />
@@ -254,6 +255,7 @@ function Breakdown({
             <span>{title}</span>
             {display(v, metric)}
           </div>
+          {metric === "afterRefund" && day.reportingTimeNote && <p className="text-xs text-white/60">{day.reportingTimeNote}</p>}
           {metric === "profitPercent" && <p>Actual Profit ÷ Net Revenue × 100</p>}
           {metric === "roas" && <p>Net Revenue ÷ Ad Cost</p>}
         </>
@@ -339,7 +341,7 @@ function Values({
               </div>
             </td>
           );
-        const value = v[key];
+        const value = metricValue(v, key);
         const color =
           value == null
             ? "text-white/40"
@@ -349,7 +351,7 @@ function Values({
                 ? value >= 1
                   ? "text-green-400"
                   : "text-amber-400"
-                : ["refund", "gst", "commission", "platformFee", "adCost"].includes(key)
+                : ["refund", "gst", "commission", "platformFee", "platformFeeGst", "adCost"].includes(key)
                   ? "text-red-400"
                   : tone(value);
         const contents =
@@ -371,7 +373,7 @@ function Values({
             }
           >
             {day.parts ||
-            ["gst", "adCost", "inputCredit", "commission", "afterRefund", "platformFee"].includes(key) ? (
+            ["gst", "adCost", "inputCredit", "commission", "afterRefund", "platformFee", "platformFeeGst"].includes(key) ? (
               <div className={field}>
                 {contents}
                 <Breakdown day={day} metric={key} label={label} dayMode={dayMode} />
@@ -426,6 +428,7 @@ export default function IndiaNormalProfitTable({
       <div className="overflow-x-auto">
         <DraggableProfitTable
           columnIds={ids}
+          newColumnAnchors={newColumnAnchors}
           preferenceKey={preferenceKey}
           className="w-full table-auto text-[13px] leading-5 tabular-nums text-white/80"
         >

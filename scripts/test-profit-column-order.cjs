@@ -7,6 +7,7 @@ const {DraggableProfitTable:Table,ProfitColumnHeader:Header,ProfitColumnRow:Row,
 const h=React.createElement;
 test('column order rejects duplicates/unknown IDs, restores new columns and moves either side',()=>{
  assert.deepEqual(normalizeProfitColumnOrder(['profit','profit','fake'],['date','received','profit']),['profit','date','received']);
+ assert.deepEqual(normalizeProfitColumnOrder(['platformFee','profit','date'],['date','platformFee','platformFeeGst','profit'],{platformFeeGst:'platformFee'}),['platformFee','platformFeeGst','profit','date']);
  assert.deepEqual(reorderProfitColumns(['date','received','profit'],'profit','date',true),['profit','date','received']);
  assert.deepEqual(reorderProfitColumns(['date','received','profit'],'date','profit',false),['received','profit','date']);
 });

@@ -3,9 +3,16 @@ import {Children,cloneElement,createContext,isValidElement,useContext,useEffect,
 import {GripVertical} from 'lucide-react';
 import {useAdminAccess} from './AdminAccessGate';
 
-export function normalizeProfitColumnOrder(value:unknown,defaults:string[]):string[]{
+export function normalizeProfitColumnOrder(value:unknown,defaults:string[],newColumnAnchors?:Readonly<Record<string,string>>):string[]{
   const valid=Array.isArray(value)?value.filter((id):id is string=>typeof id==='string'&&defaults.includes(id)):[];
-  return Array.from(new Set([...valid,...defaults]));
+  const order = [...new Set(valid)];
+  for (const id of defaults) {
+    if (order.includes(id)) continue;
+    const anchor = newColumnAnchors?.[id];
+    const index = anchor ? order.indexOf(anchor) : -1;
+    order.splice(index < 0 ? order.length : index + 1, 0, id);
+  }
+  return order;
 }
 export function reorderProfitColumns(order:string[],from:string,to:string,before:boolean){
   if(from===to||!order.includes(from)||!order.includes(to))return order;
@@ -49,19 +56,19 @@ function usePinnedProfitHeader() {
   return ref;
 }
 
-export function DraggableProfitTable({columnIds,allColumnIds=columnIds,preferenceKey,children,...props}:TableHTMLAttributes<HTMLTableElement>&{columnIds:string[];allColumnIds?:string[];preferenceKey:string}){
+export function DraggableProfitTable({columnIds,allColumnIds=columnIds,preferenceKey,newColumnAnchors,children,...props}:TableHTMLAttributes<HTMLTableElement>&{columnIds:string[];allColumnIds?:string[];preferenceKey:string;newColumnAnchors?:Readonly<Record<string,string>>}){
   const access=useAdminAccess(),storageKey=`ar_profit_columns_v1:${access?.id||'anonymous'}:${preferenceKey}`,schema=allColumnIds.join('|');
   const [saved,setSaved]=useState<{key:string;ids:string[]}|null>(null),[dragging,setDragging]=useState<string|null>(null),[over,setOver]=useState<{id:string;before:boolean}|null>(null);
   const tableRef = usePinnedProfitHeader();
   const suppressClick=useRef(0);
   useEffect(()=>{
     const defaults=schema.split('|');
-    const read=()=>{let value:unknown;try{value=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{/* Storage can be blocked. */}setSaved({key:storageKey,ids:normalizeProfitColumnOrder(value,defaults)});};
+    const read=()=>{let value:unknown;try{value=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{/* Storage can be blocked. */}setSaved({key:storageKey,ids:normalizeProfitColumnOrder(value,defaults,newColumnAnchors)});};
     const sync=(e:Event)=>{if(e instanceof StorageEvent?e.key===storageKey:(e as CustomEvent).detail===storageKey)read();};
     read();window.addEventListener('storage',sync);window.addEventListener(eventName,sync);
     return()=>{window.removeEventListener('storage',sync);window.removeEventListener(eventName,sync);};
-  },[storageKey,schema]);
-  const order=normalizeProfitColumnOrder(saved?.key===storageKey?saved.ids:null,allColumnIds);
+  },[storageKey,schema,newColumnAnchors]);
+  const order=normalizeProfitColumnOrder(saved?.key===storageKey?saved.ids:null,allColumnIds,newColumnAnchors);
   const reorder=(from:string,to:string,before:boolean)=>{
     const next=reorderProfitColumns(order,from,to,before);if(next===order)return;
     setSaved({key:storageKey,ids:next});

@@ -49,6 +49,7 @@ const row = Object.freeze({
   refundAmount: 118,
   revenue: 1180,
   platformFee: 23.6,
+  platformFeeGst: 3.6,
   topUpCharge: 3.5,
   topUpGstCredit: 18.63,
   topUps: [topUp],
@@ -76,6 +77,7 @@ const simple = {
   gstBreakdown: { adGstCredit: 0, indianAdAccounts: [], indianAdSpendInr: 0 },
   adsCostINR: 200,
   platformFee: 0,
+  platformFeeGst: 0,
   roas: 5,
 };
 test("GST comes out of the post-refund amount, commission includes tax, and ITC counts it once", () => {
@@ -88,6 +90,8 @@ test("GST comes out of the post-refund amount, commission includes tax, and ITC 
     gst: 18000,
     netRevenue: 100000,
     platformFee: 2360,
+    platformFeeBeforeGst: 2000,
+    platformFeeGst: 360,
     agencyFee: 350,
     commissionGst: 63,
     commission: 413,
@@ -123,6 +127,10 @@ test("absent credits or fees stay unknown and visible zero values remain zero", 
   assert.equal(missing.profitPercent, null);
   assert.equal(indiaProfitDay({ ...row, topUpCharge: null }).profit, null);
   assert.equal(indiaProfitDay({ ...row, platformFee: null }).actualProfit, null);
+  const unsplit = indiaProfitDay({ ...row, platformFeeGst: null });
+  assert.equal(unsplit.platformFeeBeforeGst, null);
+  assert.equal(unsplit.platformFeeGst, null);
+  assert.equal(unsplit.actualProfit, 84990);
   assert.equal(indiaProfitDay({ ...row, gstBreakdown: undefined }).inputCredit, null);
   assert.equal(indiaProfitDay({ ...simple, date: "2026-09-30", gstBreakdown: undefined }).inputCredit, 0);
   const unknown = indiaProfitDay({ ...simple, spendUnavailable: true });
@@ -149,6 +157,8 @@ test("totals sum daily paise and recalculate both ratios, including loss days", 
   assert.equal(total.netRevenue, 110000);
   assert.equal(total.profitPercent, (74990 * 100) / 110000);
   assert.equal(total.roas, 1100 / 350);
+  assert.equal(total.platformFeeBeforeGst, 2000);
+  assert.equal(total.platformFeeGst, 360);
   assert.equal(total.bundles, 104);
   assert.equal(total.orders, 108);
   assert.equal(indiaProfitTotal([...days, indiaProfitDay({ ...row, platformFee: null })]).profit, null);
@@ -181,11 +191,11 @@ function render(changes = {}, source = "meta") {
   }
 }
 const keys =
-  "date orders revenue refund afterRefund gst netRevenue platformFee commission adCost profit inputCredit actualProfit profitPercent roas balance".split(
+  "date orders revenue refund afterRefund gst netRevenue platformFee platformFeeGst commission adCost profit inputCredit actualProfit profitPercent roas balance".split(
     " ",
   );
 for (const dayMode of ["calendar_ist", "business_1130_ist"]) {
-  test(dayMode + " renders exactly 16 aligned columns, signed colors and both counts", () => {
+  test(dayMode + " renders exactly 17 aligned columns, signed colors and both counts", () => {
     const html = render({ dayMode });
     const rows = html.match(/<tr\b.*?<\/tr>/gs);
     assert.equal(rows.length, 4);
@@ -194,18 +204,20 @@ for (const dayMode of ["calendar_ist", "business_1130_ist"]) {
         [...tr.matchAll(/data-profit-column="([^"]+)"/g)].map((m) => m[1]),
         keys,
       );
+    assert.match(rows[0], />Platform Fees<.*>Platform Fees GST</s);
     const cells = [...rows[1].matchAll(/<td\b.*?<\/td>/gs)].map((m) => m[0]);
     assert.match(cells[0], /14 Dec 2026.*Mon/);
     assert.match(cells[1], /52 .*\/.* 54/);
-    for (const i of [3, 5, 7, 8, 9]) assert.match(cells[i], /text-red-400/);
-    for (const i of [2, 10, 11, 12, 13, 14]) assert.match(cells[i], /text-green-400/);
+    for (const i of [3, 5, 7, 8, 9, 10]) assert.match(cells[i], /text-red-400/);
+    for (const i of [2, 11, 12, 13, 14, 15]) assert.match(cells[i], /text-green-400/);
     for (const [i, amount] of [
       "₹1,298.00",
       "₹118.00",
       "₹1,180.00",
       "₹180.00",
       "₹1,000.00",
-      "₹23.60",
+      "₹20.00",
+      "₹3.60",
       "₹4.13",
       "₹150.00",
       "₹822.27",
@@ -232,7 +244,7 @@ test("date and ROAS filters use selected rows and new net revenue only", () => {
 test("India Google shares the table and uses its own saved ad credit without recharges", () => {
   const html = render({ data: [row] }, "google");
   assert.match(html, /india:google:net-revenue-v1/);
-  assert.match(html, /₹180.00.*₹1,000.00.*₹23.60.*₹0.00.*₹150.00.*₹826.40.*₹9.00.*₹835.40.*83.54%.*6.67×/s);
+  assert.match(html, /₹180.00.*₹1,000.00.*₹20.00.*₹3.60.*₹0.00.*₹150.00.*₹826.40.*₹9.00.*₹835.40.*83.54%.*6.67×/s);
   assert.doesNotMatch(html, /Ads \(USD\)|>Day<|Top-up charge/);
 });
 test("legacy combined source, USD, and Astro Map retain their own layout", () => {
@@ -252,6 +264,7 @@ const soulmate = Object.freeze({
   refund: 11800,
   revenue: 118000,
   platformFee: 2360,
+  platformFeeGst: 360,
   orders: 54,
   bundles: 52,
   adsInr: 15000,
@@ -275,7 +288,7 @@ test("Soulmate India normalizes paise and applies only eligible signed ad credit
     );
     assert.match(
       html,
-      /₹1,298.00.*₹118.00.*₹180.00.*₹1,000.00.*₹23.60.*₹0.00.*₹150.00.*₹826.40.*₹9.00.*₹835.40.*83.54%.*6.67×/s,
+      /₹1,298.00.*₹118.00.*₹180.00.*₹1,000.00.*₹20.00.*₹3.60.*₹0.00.*₹150.00.*₹826.40.*₹9.00.*₹835.40.*83.54%.*6.67×/s,
     );
     assert.doesNotMatch(html, /Ads \(USD\)|>Day</);
   }
@@ -312,6 +325,7 @@ function mockReport() {
     key,
     label: key,
     adTax: -9,
+    platformFeeGst: 3.6,
     topUpGstCredit: key === keys[0] ? 18.63 : 0,
     values: financialValues(
       {

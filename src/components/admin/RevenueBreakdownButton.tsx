@@ -10,9 +10,10 @@ const money = (value: number) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(value);
 
-export default function RevenueBreakdownButton({ date, savedRevenue, dayMode }: {
+export default function RevenueBreakdownButton({ date, savedRevenue, dayMode, reportingTimeNote }: {
   date: string;
   savedRevenue: number;
+  reportingTimeNote?: string;
   dayMode: "business_1130_ist" | "calendar_ist";
 }) {
   const adSource = useAdSource();
@@ -84,6 +85,7 @@ export default function RevenueBreakdownButton({ date, savedRevenue, dayMode }: 
         <p className="mt-4 whitespace-normal text-xs leading-relaxed text-white/50">
           {dayMode === "calendar_ist" ? "12:00 AM to 11:59 PM IST." : "11:30 AM to next day 11:29 AM IST."} Amounts include GST, before gateway fees. Separate Soulmate sales are shown in their own Profit Sheet.
         </p>
+        {reportingTimeNote && <p className="mt-2 text-xs text-white/50">{reportingTimeNote}</p>}
         {!data && !error && <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-white/60">
           <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Loading revenue…
         </div>}

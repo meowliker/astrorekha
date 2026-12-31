@@ -5,6 +5,7 @@ export type PlatformFeeEvidence = {
   paymentKey: string;
   component: 'checkout' | 'gateway';
   amountMinor: number;
+  gstMinor?: number;
   evidenceId: string;
 };
 export type PlatformFeePurchase = {
@@ -13,6 +14,7 @@ export type PlatformFeePurchase = {
 };
 export type PlatformFeeSummary = {
   platformFee: number | null;
+  platformFeeGst: number | null;
   knownPlatformFee: number;
   fastrrCommission: number;
   gatewayFee: number | null;
@@ -24,10 +26,15 @@ export type PlatformFeeSummary = {
  * Round commission first, then its GST: ₹659.62 -> ₹13.19 + ₹2.37 = ₹15.56.
  * This is a rate calculation, not an imported settlement/commission statement.
  */
-export function fastrrAirpayCommission(amountMinor: number) {
+function fastrrAirpayCharges(amountMinor: number) {
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error('Invalid paid amount');
-  const commission = Math.min(50000, Math.max(100, percentageCharge(amountMinor, 200)));
-  return commission + percentageCharge(commission, 1800);
+  const baseFee = Math.min(50000, Math.max(100, percentageCharge(amountMinor, 200)));
+  return { baseFee, gst: percentageCharge(baseFee, 1800) };
+}
+
+export function fastrrAirpayCommission(amountMinor: number) {
+  const charge = fastrrAirpayCharges(amountMinor);
+  return charge.baseFee + charge.gst;
 }
 
 /** Each captured payment owns exactly one checkout fee and one gateway fee.
@@ -41,12 +48,16 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
   const evidenceComponents = new Map<string,string>();
   for (const fee of evidence) {
     if (!fee.paymentKey || !fee.evidenceId || !['checkout','gateway'].includes(fee.component) || !Number.isSafeInteger(fee.amountMinor)) throw new Error('Invalid fee evidence');
+    const tax = fee.gstMinor ?? (fee.amountMinor === 0 ? 0 : undefined);
+    if (tax !== undefined && (!Number.isSafeInteger(tax) || tax < Math.min(fee.amountMinor, 0) || tax > Math.max(fee.amountMinor, 0)))
+      throw new Error("Invalid fee GST");
     const key = `${fee.paymentKey}:${fee.component}`, old = fees.get(key);
     const evidenceKey = `${fee.paymentKey}:${fee.evidenceId}`;
     if (evidenceComponents.has(evidenceKey) && evidenceComponents.get(evidenceKey) !== fee.component) throw new Error("Same fee evidence reused for checkout and gateway");
     evidenceComponents.set(evidenceKey,fee.component);
-    if (old && old.amountMinor !== fee.amountMinor) throw new Error('Conflicting fee evidence');
-    fees.set(key,fee);
+    if (old && (old.amountMinor !== fee.amountMinor || (old.gstMinor !== undefined && tax !== undefined && old.gstMinor !== tax)))
+      throw new Error('Conflicting fee evidence');
+    fees.set(key, { ...fee, gstMinor: tax ?? old?.gstMinor });
   }
   const payments = new Map<string, PlatformFeePurchase>();
   for (const purchase of purchases) {
@@ -56,30 +67,47 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
     payments.set(purchase.paymentKey,purchase);
   }
   let checkout = 0, gateway = 0, missing = 0, estimated = 0, calculated = false;
+  let gst = 0, gstComplete = true;
+  const addGst = (tax: number | undefined) => {
+    if (tax === undefined) gstComplete = false;
+    else gst += tax;
+  };
   for (const purchase of payments.values()) {
     const checkoutFee = fees.get(`${purchase.paymentKey}:checkout`);
     const gatewayFee = fees.get(`${purchase.paymentKey}:gateway`);
     if (purchase.gateway === 'superprofile') {
       if (checkoutFee) throw new Error('Expected a single inclusive Cosmofeed gateway fee');
-      if (gatewayFee) gateway += gatewayFee.amountMinor;
-      else {
-        const commission = percentageCharge(purchase.amountMinor, 500);
-        gateway += commission + percentageCharge(commission, 1800);
+      if (gatewayFee) {
+        gateway += gatewayFee.amountMinor;
+        addGst(gatewayFee.gstMinor);
+      } else {
+        const baseFee = percentageCharge(purchase.amountMinor, 500);
+        const tax = percentageCharge(baseFee, 1800);
+        gateway += baseFee + tax;
+        addGst(tax);
         estimated++;
       }
       continue;
     }
-    const derived = purchase.gateway === 'shiprocket' ? fastrrAirpayCommission(purchase.amountMinor) : 0;
-    checkout += checkoutFee?.amountMinor ?? derived;
-    calculated ||= !checkoutFee && purchase.gateway === 'shiprocket';
-    gateway += gatewayFee?.amountMinor ?? 0;
-    if (!gatewayFee && purchase.gateway !== "shiprocket") missing++;
+    if (checkoutFee) {
+      checkout += checkoutFee.amountMinor;
+      addGst(checkoutFee.gstMinor);
+    } else if (purchase.gateway === 'shiprocket') {
+      const charge = fastrrAirpayCharges(purchase.amountMinor);
+      checkout += charge.baseFee + charge.gst;
+      addGst(charge.gst);
+      calculated = true;
+    }
+    if (gatewayFee) {
+      gateway += gatewayFee.amountMinor;
+      addGst(gatewayFee.gstMinor);
+    } else if (purchase.gateway !== 'shiprocket') missing++;
   }
   const knownPlatformFee = checkout + gateway;
   if (!Number.isSafeInteger(knownPlatformFee)) throw new Error('Fee total exceeds supported amount');
-  return { platformFee: missing ? null : knownPlatformFee, knownPlatformFee,
+  return { platformFee: missing ? null : knownPlatformFee, platformFeeGst: missing || !gstComplete ? null : gst, knownPlatformFee,
     fastrrCommission: checkout, gatewayFee: missing ? null : gateway, missingFeePayments: missing,
-    platformFeeNote: [calculated ? 'Fastrr: 2% commission plus 18% GST on the commission, rounded per paid order. Airpay: no additional charge. Provider fee credits require separate evidence.' : '',
+    platformFeeNote: [calculated ? 'Fastrr: 2% fee + 18% GST on the fee = 2.36% total. ₹1–₹500 base fee per order.' : '',
       estimated ? `${estimated} Cosmofeed fee(s) estimated at 5% of gross plus 18% GST on the fee. Verified settlement charges replace estimates.` : '',
       missing ? 'Separate gateway fees are not yet verified. The complete platform fee and profit remain unavailable; missing fees are not treated as zero.' : ''].filter(Boolean).join(' ') || undefined };
 }

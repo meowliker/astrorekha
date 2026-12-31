@@ -28,6 +28,8 @@ type CalendarCell = { isoDate: string; day: number; inCurrentMonth: boolean };
 
 export interface ProfitSheetRow {
   platformFee?: number | null;
+  platformFeeGst?: number | null;
+  reportingTimeNote?: string;
   knownPlatformFee?: number;
   fastrrCommission?: number;
   platformFeeNote?: string;

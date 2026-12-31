@@ -82,13 +82,13 @@ test('one rounded fee per payment and a matched settlement replaces the estimate
  const {readPlatformFeeDays}=require('../src/lib/platform-fee-report');
  const row={...sale,gateway_order_id:sale.gateway_transaction_id};
  const key=require('node:crypto').createHash('sha256').update(JSON.stringify(['astrorekha',row.gateway,id,row.gateway_order_id,row.gateway_transaction_id,row.amount])).digest('hex');
- const ledger={[key]:{feePaise:3891,reference:'fixture'}};
+ const ledger={[key]:{feePaise:3891,gstPaise:593,reference:'fixture'}};
  const actual=superProfileSettlementFee('astrorekha',row,65962,ledger);
  assert.equal(superProfileSettlementFee('astrorekha',row,65963,ledger),undefined);
  const p={id,paymentKey:'superprofile:'+row.gateway_transaction_id,gateway:row.gateway,amountMinor:row.amount,currency:'INR',occurredAt:at};
  const fee=(await readPlatformFeeDays(()=>database([row,row]),['2026-12-09'],'astrorekha','all','calendar_ist')).get('2026-12-09');
- assert.equal(fee.platformFee,3892);assert.equal(fee.fastrrCommission,0);assert.match(fee.platformFeeNote,/estimated/);
+ assert.equal(fee.platformFee,3892);assert.equal(fee.platformFeeGst,594);assert.equal(fee.fastrrCommission,0);assert.match(fee.platformFeeNote,/estimated/);
  const settled=summarizePlatformFees([p,p],[actual,actual]);
- assert.equal(settled.platformFee,3891);assert.equal(settled.platformFeeNote,undefined);
- assert.throws(()=>summarizePlatformFees([p],[actual,{...actual,amountMinor:23}]),/Conflicting/);
+ assert.equal(settled.platformFee,3891);assert.equal(settled.platformFeeGst,593);assert.equal(settled.platformFeeNote,undefined);
+ assert.throws(()=>summarizePlatformFees([p],[actual,{...actual,gstMinor:594}]),/Conflicting/);
 });

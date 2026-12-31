@@ -10,6 +10,7 @@ const load=Module._load;Module._load=function(r,...args){
 };
 global.fetch=async()=>{throw Error('No live network in tests')};
 const {NextRequest}=require('next/server');
+const {SUPERPROFILE_REPORTING_NOTE}=require('../src/lib/superprofile-finance');
 const {applyPlatformFeeDay,readPlatformFeeDays}=require('../src/lib/platform-fee-report');
 const {withPlatformFees,withConsolidatedPlatformFees}=require('../src/lib/platform-fee-response');
 test('report uses the selected revenue timing and source, and computes per captured order',async()=>{
@@ -20,12 +21,12 @@ test('report uses the selected revenue timing and source, and computes per captu
 });
 test('verified fee deduction leaves revenue, GST, ads, top-up and ROAS unchanged',()=>{
  const row={date:'2026-12-01',grossRevenue:1886.82,revenue:1886.82,netRevenue:1000,gst:100,adsCostINR:200,topUpCharge:20,roas:3};
- const day={platformFee:4453,knownPlatformFee:4453,fastrrCommission:4453,gatewayFee:0,missingFeePayments:0,feeReceipts:188682};
- const r=applyPlatformFeeDay(row,day,true);assert.equal(r.netRevenue,955.47);assert.equal(r.platformFee,44.53);
+ const day={platformFee:4453,platformFeeGst:679,knownPlatformFee:4453,fastrrCommission:4453,gatewayFee:0,missingFeePayments:0,feeReceipts:188682};
+ const r=applyPlatformFeeDay(row,day,true);assert.equal(r.netRevenue,955.47);assert.equal(r.platformFee,44.53);assert.equal(r.platformFeeGst,6.79);
  for(const key of ['revenue','gst','adsCostINR','topUpCharge','roas'])assert.equal(r[key],row[key]);
  assert.equal(row.netRevenue,1000);
  assert.equal(applyPlatformFeeDay(row,{...day,feeReceipts:1},true).netRevenue,null);
- const minor=applyPlatformFeeDay({...row,received:188682,profit:100000},day,false);assert.equal(minor.profit,95547);assert.equal(minor.platformFee,4453);
+ const minor=applyPlatformFeeDay({...row,received:188682,profit:100000},day,false);assert.equal(minor.profit,95547);assert.equal(minor.platformFee,4453);assert.equal(minor.platformFeeGst,679);
 });
 test('confirmed Fastrr fee is deducted once and repeat refresh never modifies cached input',async()=>{
  const body={rows:[{date:'2026-12-01',grossRevenue:1886.82,revenue:1886.82,netRevenue:1000,gst:100}],totals:{netRevenue:1000,revenue:1886.82},exchangeRate:90};
@@ -38,6 +39,16 @@ test('confirmed Fastrr fee is deducted once and repeat refresh never modifies ca
  }
  assert.equal(body.rows[0].netRevenue,1000);
 });
+test('cached informational payment timing never appears in the warning banner',async()=>{
+ const req=new NextRequest('https://astrorekha.com/api/admin/profit-sheet?adSource=meta');
+ const body={rows:[{date:'2026-12-01',grossRevenue:1886.82,revenue:1886.82,netRevenue:1000,reportingTimeNote:SUPERPROFILE_REPORTING_NOTE}]};
+ for (const warning of ['', 'Ad spend is still updating.']) {
+  const result=await(await withPlatformFees(req,Response.json({...body,syncWarning:[warning,SUPERPROFILE_REPORTING_NOTE].filter(Boolean).join(' ')}),'astrorekha')).json();
+  assert.equal(result.syncWarning,warning || null);
+  assert.equal(result.rows[0].reportingTimeNote,SUPERPROFILE_REPORTING_NOTE);
+ }
+});
+
 test('non-success responses and non-report endpoints are not changed',async()=>{
  const req=new NextRequest('https://astrorekha.com/api/admin/profit-sheet');
  for(const response of [Response.json({error:'no'},{status:401}),Response.json({preparing:true},{status:202}),Response.json({gateways:[]})])assert.equal(await withPlatformFees(req,response,'astrorekha'),response);
@@ -70,6 +81,8 @@ test('consolidated report deducts each source fee once, retaining GST and cached
  const body={country:'india',currency:'INR',exchangeRate:100,rows:[row],total:{...totalRows([row],'INR'),topUps:[{key:'saved-top-up'}],topUpNote:'Existing detail'}};
  const result=await(await withConsolidatedPlatformFees(Response.json(body))).json();
  assert.equal(result.rows[0].values.platformFee,89.06);
+ assert.equal(result.rows[0].contributions[0].platformFeeGst,6.79);
+ assert.equal(result.total.contributions[0].platformFeeGst,6.79);
  for(const part of result.rows[0].contributions){assert.equal(part.note,'Source reporting scope.');assert.match(part.platformFeeNote,/Fastrr/);}
  assert.match(result.total.contributions[0].platformFeeNote,/Fastrr/);
  assert.equal(result.total.values.platformFee,89.06);assert.deepEqual(result.total.topUps,body.total.topUps);assert.equal(result.total.topUpNote,body.total.topUpNote);

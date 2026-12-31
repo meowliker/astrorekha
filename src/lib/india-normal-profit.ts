@@ -10,6 +10,7 @@ type SavedDay = {
   grossRevenue?: number;
   refundAmount?: number;
   platformFee?: number | null;
+  platformFeeGst?: number | null;
   topUpCharge?: number | null;
   topUpGstCredit?: number | null;
   topUps?: TopUpBreakdownEntry[];
@@ -74,6 +75,7 @@ export function indiaProfitDay(day: SavedDay, source: "meta" | "google" = "meta"
     refund,
     adCost,
     platformFee: paise(day.platformFee),
+    platformFeeGst: paise(day.platformFeeGst),
     agencyFee,
     topUps: source === "google" ? [] : day.topUps,
     rechargeTotal:
@@ -91,6 +93,7 @@ export function indiaProfitPaise(day: {
   revenue: Amount;
   refund: Amount;
   platformFee: Amount;
+  platformFeeGst?: Amount;
   agencyFee: Amount;
   adCost: Amount;
   directAdGst: Amount;
@@ -103,6 +106,7 @@ export function indiaProfitPaise(day: {
   const gst =
     afterRefund == null ? null : Math.sign(afterRefund) * Math.round((Math.abs(afterRefund) * 18) / 118);
   const netRevenue = afterRefund == null || gst == null ? null : afterRefund - gst;
+  const platformFeeGst = platformFee == null ? null : day.platformFeeGst ?? (platformFee === 0 ? 0 : null);
   const commissionGst = commissionTax(day, agencyFee);
   const commission = agencyFee == null || commissionGst == null ? null : agencyFee + commissionGst;
   const profit =
@@ -130,6 +134,8 @@ export function indiaProfitPaise(day: {
     gst,
     netRevenue,
     platformFee,
+    platformFeeBeforeGst: platformFee == null || platformFeeGst == null ? null : platformFee - platformFeeGst,
+    platformFeeGst,
     agencyFee,
     commissionGst,
     commission,
@@ -167,6 +173,8 @@ export function indiaProfitTotal(days: IndiaProfit[]): IndiaProfit {
     gst: sum("gst"),
     netRevenue,
     platformFee: sum("platformFee"),
+    platformFeeBeforeGst: sum("platformFeeBeforeGst"),
+    platformFeeGst: sum("platformFeeGst"),
     agencyFee: sum("agencyFee"),
     commissionGst: sum("commissionGst"),
     commission: sum("commission"),

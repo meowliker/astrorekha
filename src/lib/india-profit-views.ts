@@ -31,7 +31,7 @@ export type IndiaSheetRow = {
   topUpNote?: string;
   platformFeeNote?: string;
   knownMinor?: number;
-  fastrrCommission?: number;
+  reportingTimeNote?: string;
   balance?: number | null;
   balanceCurrency?: "INR" | "USD";
   accountBalance?: ProfitSheetRow["accountBalance"];
@@ -49,7 +49,7 @@ export function normalIndiaRow(row: ProfitSheetRow, source: Source): IndiaSheetR
     values: indiaProfitDay(row, source),
     retainedAt: row.retainedAt,
     knownMinor: paise(row.knownPlatformFee) ?? undefined,
-    fastrrCommission: row.fastrrCommission,
+    reportingTimeNote: row.reportingTimeNote,
     platformFeeNote: row.platformFeeNote,
     ...(meta
       ? {
@@ -84,6 +84,7 @@ export function soulmateIndiaRow(row: SoulmateProfitRow, source: Source, complet
     refund: row.refund,
     adCost: row.stale ? null : row.adsInr,
     platformFee: row.platformFee ?? null,
+    platformFeeGst: row.platformFeeGst,
     directAdGst: credit(row.adGst),
     agencyFee: 0,
     rechargeTotal: 0,
@@ -95,7 +96,6 @@ export function soulmateIndiaRow(row: SoulmateProfitRow, source: Source, complet
     stale: row.stale,
     retainedAt: row.retainedAt,
     knownMinor: row.knownPlatformFee,
-    fastrrCommission: row.fastrrCommission,
     platformFeeNote: row.platformFeeNote,
     balance: meta && row.balance != null ? row.balance / 100 : null,
     accounts: meta
@@ -126,6 +126,7 @@ export function consolidatedIndiaRow(row: ConsolidatedRow): IndiaSheetRow {
       revenue: paise(saved.received),
       refund: paise(saved.refund),
       platformFee: paise(saved.platformFee),
+      platformFeeGst: paise(part.platformFeeGst),
       adCost: paise(saved.adsInr),
       directAdGst: paise(credit(part.adTax)),
       agencyFee: fee,

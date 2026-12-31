@@ -7,7 +7,7 @@ test('Fastrr wallet examples match separate commission and GST rounding',()=>{
  assert.equal(fastrrAirpayCommission(100),118);assert.equal(fastrrAirpayCommission(10000000),59000);
 });
 test('duplicates never add another fee and confirmed Fastrr/Airpay has no second charge',()=>{
- const result=summarizePlatformFees([p,{...p,id:'copy'}]);assert.equal(result.knownPlatformFee,4453);assert.equal(result.missingFeePayments,0);assert.equal(result.platformFee,4453);assert.equal(result.gatewayFee,0);
+ const result=summarizePlatformFees([p,{...p,id:'copy'}]);assert.equal(result.knownPlatformFee,4453);assert.equal(result.missingFeePayments,0);assert.equal(result.platformFee,4453);assert.equal(result.gatewayFee,0);assert.equal(result.platformFeeGst,679);
  assert.throws(()=>summarizePlatformFees([p,{...p,amountMinor:1}]),/Conflicting/);
 });
 test('actual imported checkout fee replaces calculation; explicit gateway zero is valid',()=>{
@@ -16,7 +16,7 @@ test('actual imported checkout fee replaces calculation; explicit gateway zero i
  assert.throws(()=>summarizePlatformFees([p],[...evidence,{...evidence[0],amountMinor:4500}]),/Conflicting/);
 });
 test('gateway fee is counted once, including its inclusive-tax actual value',()=>{
- const result=summarizePlatformFees([p],[{paymentKey:p.paymentKey,component:'gateway',amountMinor:500,evidenceId:'actual'}]);assert.equal(result.platformFee,4953);
+ const result=summarizePlatformFees([p],[{paymentKey:p.paymentKey,component:'gateway',amountMinor:500,evidenceId:'actual'}]);assert.equal(result.platformFee,4953);assert.equal(result.platformFeeGst,null);
 });
 test('refund principal is rejected rather than assumed to refund fees',()=>assert.throws(()=>summarizePlatformFees([{...p,amountMinor:-188682}]),/Invalid/));
 test('no paid orders means zero fees; other gateways do not inherit Fastrr pricing',()=>{

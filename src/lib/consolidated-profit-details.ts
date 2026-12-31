@@ -24,7 +24,7 @@ export function gstExplanation(part: Contribution, country: Country): string {
 export function platformFeeExplanation(part: Contribution): string {
   if (part.values.platformFee === null) return 'Platform fee is not yet available for all payments.';
   if (part.values.orders === 0 && part.values.received === 0) return 'No paid orders; no platform fee.';
-  if (part.platformFeeNote?.includes('Fastrr:')) return 'Fastrr: 2% fee + 18% GST on the fee = 2.36% total. Fee rounded per order; base fee ₹1–₹500.';
+  if (part.platformFeeNote) return part.platformFeeNote;
   if (part.values.platformFee === 0) return 'No platform fee recorded for these orders.';
   return 'Actual recorded provider fees; no extra percentage added.';
 }

@@ -23,10 +23,12 @@ test('period tax explanations sum daily components without changing financial to
  delete b.salesTax;assert.equal(totalRows(rows,'INR').contributions[0].salesTax,null);
 });
 test('fee descriptions distinguish calculated rate, actual fee, zero activity and missing evidence',()=>{
- const p=part('soulmate:google',0,0);p.platformFeeNote='Fastrr: 2% commission plus 18% GST. Airpay: no additional charge. Provider fee credits require separate evidence.';
+ const p=part('soulmate:google',0,0);p.platformFeeNote='Fastrr: 2% fee + 18% GST on the fee = 2.36% total.';
  assert.match(platformFeeExplanation(p),/2\.36% total/);assert.ok(!platformFeeExplanation(p).includes('Airpay'));assert.ok(!platformFeeExplanation(p).includes('evidence'));
  p.values.orders=0;p.values.received=0;p.values.platformFee=0;assert.equal(platformFeeExplanation(p),'No paid orders; no platform fee.');
  p.values.platformFee=null;assert.equal(platformFeeExplanation(p),'Platform fee is not yet available for all payments.');
  p.values.orders=1;p.values.received=100;p.values.platformFee=3;p.platformFeeNote=undefined;
  assert.equal(platformFeeExplanation(p),'Actual recorded provider fees; no extra percentage added.');
+ p.platformFeeNote='Fastrr: 2.36% total. 1 Cosmofeed fee estimated at 5% plus GST.';
+ assert.match(platformFeeExplanation(p),/Cosmofeed fee estimated/);
 });

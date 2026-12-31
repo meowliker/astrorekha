@@ -1052,11 +1052,12 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
           roas: adsCostINR ? (day.bundleReceived - day.bundleRefund) / 100 / adsCostINR : null,
           bundleRevenue: (day.bundleReceived - day.bundleRefund) / 100, transactionCount: day.orders, salesCount: day.orders, refundCount: day.refunds, bundlePurchases: day.bundleOrders,
           accountBalance: adSource === "meta" && spendKnown ? baseline!.accountBalance : undefined, spendUnavailable: !spendKnown,
+          reportingTimeNote: day.superProfileObservedOrders ? SUPERPROFILE_REPORTING_NOTE : undefined,
           financialBounds: google && !spendKnown ? profitFinancialBounds(googleSpendBoundsForDay(google, day.date), revenue, CURRENT_GST_RATE, day.date, googleRate, 0, 0, 0) : undefined };
       });
       return NextResponse.json({ rows, adSource, dayMode, exchangeRate: googleRate, fetchedAt: new Date().toISOString(),
         source: "source_filtered_payments", dateRange: { start: startDate, end: endDate }, missingRanges: [], syncedRange,
-        syncWarning: [adSource === "google" ? google?.warnings.join(" ") : [syncWarning, saved.some(row=>row.spendUnavailable) ? "Some reporting days have not finished syncing. Their spend and profit remain unavailable until refreshed." : null].filter(Boolean).join(" "), finance.some(day=>day.superProfileObservedOrders) ? SUPERPROFILE_REPORTING_NOTE : null].filter(Boolean).join(" ") || null }, { headers: { "Cache-Control": "no-store" } });
+        syncWarning: [adSource === "google" ? google?.warnings.join(" ") : [syncWarning, saved.some(row=>row.spendUnavailable) ? "Some reporting days have not finished syncing. Their spend and profit remain unavailable until refreshed." : null].filter(Boolean).join(" ")].filter(Boolean).join(" ") || null }, { headers: { "Cache-Control": "no-store" } });
     }
 
     const revenueDate = searchParams.get("revenueBreakdownDate");
@@ -1208,7 +1209,7 @@ async function handleGET(request: NextRequest, refreshWarning: string | null = n
       dateRange: { start: startDate, end: endDate },
       missingRanges,
       syncedRange,
-      syncWarning: [syncWarning, ...google.warnings, displayRows.some(row=>row.reportingTimeNote) ? SUPERPROFILE_REPORTING_NOTE : null].filter(Boolean).join(" ") || null,
+      syncWarning: [syncWarning, ...google.warnings].filter(Boolean).join(" ") || null,
     });
   } catch (error) {
     console.error("Profit sheet error:", error);
