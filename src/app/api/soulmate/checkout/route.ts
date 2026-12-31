@@ -1,5 +1,6 @@
 import { createGatewayCheckout, paymentProvider } from "@/lib/payments/providers";
 import { activePaymentGateway } from "@/lib/payment-gateway";
+import { indiaGoogleAdsCheckout } from "@/lib/superprofile-scope";
 import { resolvePaymentAttribution } from "@/lib/attribution";
 import { buildSoulmateCart } from "@/lib/soulmate-cart";
 import crypto from "crypto";
@@ -36,14 +37,15 @@ export async function POST(request: NextRequest) {
     const session = body.session ? sessionCredentials(body.session) : null;
     if (body.session && !session) return NextResponse.json({ error: "Invalid sketch session" }, { status: 400 });
     if (session) await saveSoulmateSession(session, answers);
-    const gateway = await activePaymentGateway();
+    const attribution = await readOrderAttribution("soulmate");
+    const marketing = resolvePaymentAttribution(attribution.lastTouch, body.tracking?.attribution);
+    const gateway = await activePaymentGateway({ googleIndia: indiaGoogleAdsCheckout(request, attribution.lastTouch ?? attribution.firstTouch, marketing) });
     const mode = paymentProvider(gateway).mode("soulmate");
     let cart;
     try { cart = buildSoulmateCart(plan.id, body.addOns ?? []); } catch { return NextResponse.json({ error: "Invalid add-ons for this package." }, { status: 400 }); }
     const fingerprintFor = (savedGateway: string, savedMode: string) => crypto.createHash("sha256").update(JSON.stringify({ answers, plan: plan.id, email, phone, mode: savedMode, cart, ...(savedGateway !== "payu" ? { gateway: savedGateway } : {}) })).digest("hex");
     const fingerprint = fingerprintFor(gateway, mode);
     const db = getSupabaseAdmin();
-    const attribution = await readOrderAttribution("soulmate");
     const record = {
       id: `${SOULMATE_ORDER_PREFIX}${crypto.randomBytes(10).toString("hex")}`,
       session_id: session?.id || null,
@@ -54,8 +56,8 @@ export async function POST(request: NextRequest) {
       delivery_hours: cart.entitlements.scheduled_hours,
       ...(gateway !== "payu" ? { gateway } : {}),
       product_info: soulmatePayUProductInfo(cart.productInfo), payment_mode: mode,
-      attribution: { ...attribution, ...chooseSoulmateGaIdentity(body.tracking, attribution), landing_path: resolvePaymentAttribution(attribution.lastTouch, body.tracking?.attribution).landing_path || "/soulmate",
-        marketing: resolvePaymentAttribution(attribution.lastTouch, body.tracking?.attribution),
+      attribution: { ...attribution, ...chooseSoulmateGaIdentity(body.tracking, attribution), landing_path: marketing.landing_path || "/soulmate",
+        marketing,
         sessionId: /^[a-f0-9-]{36}$/i.test(body.tracking?.sessionId || "") ? body.tracking.sessionId : null,
         trackingEnvironment: ["localhost", "127.0.0.1", "[::1]"].includes(originUrl.hostname) ? "local" : process.env.VERCEL_ENV === "production" && ["astrorekha.com", "www.astrorekha.com"].includes(originUrl.hostname) ? "production" : "preview",
         userAgent: request.headers.get("user-agent")?.slice(0, 512) || null,

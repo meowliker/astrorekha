@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { acquisitionTags, landingRouteChannel } from "./admin-acquisition";
+import { acquisitionChannel, acquisitionTags, landingRouteChannel } from "./admin-acquisition";
 import { parseTouch } from "./order-attribution";
 import { reportSessionUser } from "./report-session";
 import { isSuperProfileOrderId } from "./superprofile-return";
@@ -19,6 +19,20 @@ export function googleCheckout(request: NextRequest, ...touches: unknown[]) {
   const latest = parseTouch(request.cookies.get("ar_utm_last")?.value)
     ?? parseTouch(request.cookies.get("ar_utm_first")?.value);
   return [latest, {landing_url: request.headers.get("referer")}, ...touches].some(isGoogleTouch);
+}
+
+/** The two INR checkout entry points call this. Dedicated Google landing pages
+ * still work without ad cookies, as does auto-tagged traffic to older URLs. */
+export function indiaGoogleAdsCheckout(request: NextRequest, ...touches: unknown[]) {
+  return [{ landing_url: request.headers.get("referer") }, ...touches].some(raw => {
+    if (!raw || typeof raw !== "object") return false;
+    const tags = acquisitionTags(raw as Record<string, unknown>);
+    const source = String(tags.utm_source || "").trim();
+    if (acquisitionChannel(tags) === "google"
+      || (typeof tags.google_campaign_id === "string" && /^\d+$/.test(tags.google_campaign_id))) return true;
+    return !tags.utm_medium && (!source || /^google(?:[ ._-]?ads?)?$/i.test(source))
+      && landingRouteChannel(tags) === "google";
+  });
 }
 
 type Purchase = { type?: string; hostedContact?: boolean; receiptParentOrderId?: string };

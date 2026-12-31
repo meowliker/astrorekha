@@ -2,7 +2,7 @@ import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
 import { checkoutAssignment } from "@/lib/gateway-test-server";
 import { readPriceAssignment } from "@/lib/bundle-price-test-server";
 import { applyBundlePrices, BUNDLE_PRICE_TEST_ID } from "@/lib/bundle-price-test";
-import { normalIndiaCheckout } from "@/lib/superprofile-scope";
+import { indiaGoogleAdsCheckout, normalIndiaCheckout } from "@/lib/superprofile-scope";
 import { initiateSuperProfile } from "@/lib/superprofile-initiate";
 import { saveCheckoutReportInputs } from "@/lib/checkout-report-inputs";
 import { createGatewayCheckout, paymentProvider } from "@/lib/payments/providers";
@@ -156,15 +156,17 @@ export async function POST(request: NextRequest) {
     if (body.priceAssignmentId && body.priceAssignmentId !== priceAssignment?.id) return NextResponse.json({error:"Your price assignment could not be verified. Please reload."},{status:409});
     if (priceAssignment) { normalizedPaywallTestId = BUNDLE_PRICE_TEST_ID; normalizedPaywallVariant = priceAssignment.variant; }
     else if (normalizedPaywallTestId === BUNDLE_PRICE_TEST_ID || normalizedPaywallTestId === GATEWAY_TEST_ID) { normalizedPaywallTestId = null; normalizedPaywallVariant = null; }
+    const googleIndia = indiaGoogleAdsCheckout(request, lastTouch ?? firstTouch, finalAttribution, sanitizedAttribution);
     const [activeGateway, basePricing] = await Promise.all([
       activePaymentGateway({
         type, productIds: (bundleId || packageId || "").split(",").filter(Boolean),
         priceExperiment: !!priceAssignment,
+        googleIndia,
         normalIndia: db => normalIndiaCheckout(db, request, body, finalAttribution, sanitizedAttribution),
       }),
       getPricingConfig(),
     ]);
-    const experiment = activeGateway === "shiprocket" && !priceAssignment && body.gatewayAssignmentId
+    const experiment = activeGateway === "shiprocket" && !googleIndia && !priceAssignment && body.gatewayAssignmentId
       ? await checkoutAssignment(request,body,finalAttribution,sanitizedAttribution,campaignTouch,lastTouch) : null;
     const gateway = experiment?.gateway ?? activeGateway;
     if(experiment){
