@@ -21,7 +21,7 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
   try {
     const hosted = body.hostedContact === true && body.type === "bundle";
     const preferences = body.checkoutPreferences;
-    const finalizeConsent = hosted && typeof preferences?.analytics === "boolean" && typeof preferences.whatsapp === "boolean";
+    const finalizeConsent = hosted;
     const email=hosted ? null : body.email?.trim().toLowerCase() || "";
     if(email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ReceiptError("A valid email is required",400);
     const attempt=request.headers.get("x-checkout-attempt") || "";
@@ -63,10 +63,10 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
         receipt_parent_order_id:parent,receipt_items:quote.type==="upsell"?quote.productIds.map(id=>{const p=pricing.upsells.find(p=>p.id===id)!;return {name:p.name,amount_minor:Math.round(p.price*100)}}):null,
         birth_details_snapshot:normalizeBirthDetailsSnapshot(body.birthDetails as Parameters<typeof normalizeBirthDetailsSnapshot>[0],"superprofile_checkout"),report_inputs:{palmImage:body.palmImage||null},
         consent_snapshot:{
-          analytics:finalizeConsent && preferences.analytics === true,
+          analytics:finalizeConsent && preferences?.analytics === true,
           marketing:false,
           ...(hosted ? {hostedContact:true} : {}),
-          ...(finalizeConsent ? {whatsapp:preferences.whatsapp === true} : {}),
+          ...(finalizeConsent ? {whatsapp:preferences?.whatsapp === true} : {}),
         },
         superprofile_consent_finalized:finalizeConsent,
         utm_source:a.utm_source||null,utm_medium:a.utm_medium||null,utm_campaign:a.utm_campaign||null,utm_term:a.utm_term||null,utm_content:a.utm_content||null,utm_id:a.utm_id||null,

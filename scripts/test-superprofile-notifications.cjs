@@ -257,7 +257,7 @@ test('a missing UTM can retain a hashed, independent checkout hint without stori
  assert.equal(standard.version,3);assert.ok(standard.checkout_reference_hash);assert.equal(standard.recovery_reference_hash,undefined);
 });
 
-test('checkout contact comes only from provider fields on the three linked main bundle pages',()=>{
+test('the checkout form takes priority over the provider profile on the three hosted bundles',()=>{
  const bundles=require('../artifacts/superprofile/offers-2026-12-08.json').filter(o=>o.type==='bundle'&&!o.coupon);
  assert.equal(bundles.length,3);
  const event=native();delete event['astrorekha test reference'];
@@ -265,13 +265,17 @@ test('checkout contact comes only from provider fields on the three linked main 
  for(const {pageId} of bundles){
   const base='https://superprofile.bio/vp/'+pageId;
   event.queryParams.referrer=base;
-  assert.equal(envelope(event).buyer,undefined);
+  event.Email='entered@example.invalid';delete event.email;
+  event.Phone='9876543210';delete event.phone;
+  event['AstroRekha WhatsApp updates']='Yes, send me AstroRekha order updates on WhatsApp';
+  const expected={email:'entered@example.invalid',phone:'9876543210',whatsapp:true,source:'checkout_form'};
+  assert.deepEqual(envelope(event).buyer,expected);
   for(const param of ['utm_content','ar_checkout']){
    event.queryParams.referrer=base+'?'+param+'='+ref+'&email=fake@example.invalid&phone=123';
    const {buyer,...proof}=envelope(event);
-   assert.deepEqual(buyer,{email:event.PrimaryEmail,phone:event.PrimaryPhone});
+   assert.deepEqual(buyer,expected);
    assert.doesNotMatch(JSON.stringify(proof),/fake@example|phone=|9999999999/);
-   assert.equal(envelope({...event,PrimaryEmail:null,primaryEmail:null,email:null}).buyer,undefined);
+   assert.equal(envelope({...event,Email:null}).buyer,undefined);
   }
   event.queryParams.referrer='https://example.invalid/vp/'+pageId+'?utm_content='+ref;
   assert.equal(envelope(event).buyer,undefined);

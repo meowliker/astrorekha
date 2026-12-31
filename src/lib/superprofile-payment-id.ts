@@ -40,12 +40,24 @@ export async function recoverOwnerReceipt(db: SupabaseClient,
   return verifyUnlinkedPayment(db, order, candidates.data[0].payment_id, Date.now(), "signed_receipt");
 }
 
+/** Process only an exact, administrator-reviewed pair. The native receipt
+ * remains unchanged and the independent provider sale is still required. */
+export async function recoverReviewedReceipt(db: SupabaseClient, order: OwnerOrder) {
+  if (order.type !== "bundle" || order.payment_status !== "pending" || order.fulfilled_at) return false;
+  const link = await db.from("superprofile_reviewed_links").select("receipt_id").eq("order_id", order.id).maybeSingle();
+  if (link.error) throw new Error("Reviewed receipt lookup unavailable");
+  if (!link.data) return false;
+  const receipt = await db.from("superprofile_receipts").select("payment_id").eq("id",link.data.receipt_id).single();
+  if (receipt.error || !receipt.data) throw new Error("Reviewed receipt unavailable");
+  return verifyUnlinkedPayment(db, order, receipt.data.payment_id, Date.now(), "operator_review");
+}
+
 // Only called for an authenticated checkout owner. The buyer payment ID
 // comes from their verified receipt hint or a manually supplied receipt.
 // Require BOTH an unlinked native notification and the independent creator
 // sales lookup. Never select a payment based on price, email, phone or timing.
 export async function verifyUnlinkedPayment(db: SupabaseClient, order: OwnerOrder, paymentId: string, now = Date.now(),
-  source: "manual" | "signed_receipt" = "manual") {
+  source: "manual" | "signed_receipt" | "operator_review" = "manual") {
   const config = receiptConfig();
   if (process.env.SUPERPROFILE_FULFILLMENT_ENABLED !== "true" || config.mode !== "live"
     || !paymentId || providerPaymentId(paymentId) !== paymentId || order.gateway !== "superprofile" || order.app_id !== "astrorekha"
@@ -69,6 +81,7 @@ export async function verifyUnlinkedPayment(db: SupabaseClient, order: OwnerOrde
   if (!b || !r || b.reference_transport !== "utm_content" || b.mode !== "live" || b.account_id !== config.accountId
     || b.currency !== "INR" || !config.pageIds.includes(b.page_id)
     || r.version !== 2 || r.checkout_reference_hash !== null || r.event !== "purchase.notification"
+    || (source === "operator_review" && (order.type !== "bundle" || r.recovery_reference_hash !== undefined))
     || ((source === "signed_receipt" || !["bundle", "upsell"].includes(order.type) || r.recovery_reference_hash !== undefined) && r.recovery_reference_hash !== b.reference_hash)
     || r.account_id !== b.account_id || r.mode !== "live" || r.status !== "Payment Completed" || r.payment_id !== paymentId
     || r.page_id !== b.page_id || r.amount_minor !== order.amount || r.product_title !== b.product_title
@@ -83,7 +96,7 @@ export async function verifyUnlinkedPayment(db: SupabaseClient, order: OwnerOrde
   // Row locks, competing-order checks, grants and follow-up jobs share a
   // transaction with normal fulfillment. Retain the actual unmodified receipt.
   const result = await db.rpc("fulfill_superprofile_payment", { p_receipt: notification.data!.id,
-    p_evidence: { ...evidence, appOrderId: order.id, savedReferenceHash: b.reference_hash, recoveryMethod: "buyer_payment_id",
+    p_evidence: { ...evidence, appOrderId: order.id, savedReferenceHash: b.reference_hash, recoveryMethod: source === "operator_review" ? "operator_review" : "buyer_payment_id",
       ...(source === "signed_receipt" ? { paymentIdSource: source } : {}) } });
   if (result.error) {
     if (["P0001", "23505"].includes(result.error.code)) return false;

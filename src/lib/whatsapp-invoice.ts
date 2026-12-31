@@ -90,11 +90,25 @@ async function findWhatsappSubscriber(invoice: OrderInvoice): Promise<WhatsappSu
     if (error || !order) return null;
     if (order.consent_snapshot?.hostedContact === true) {
       const phone = normalizeIndianWhatsappNumber(order.customer_phone);
-      if (!phone || order.consent_snapshot.whatsapp !== true) return null;
+      if (!phone) return null;
+      let formConsent = false;
+      if (order.consent_snapshot.whatsapp !== true) {
+        const proof = await supabase.from("superprofile_contacts").select("receipt_id")
+          .eq("order_id", invoice.payment.txnId).eq("bound_user", userId).eq("phone", phone)
+          .eq("whatsapp_opt_in", true).maybeSingle();
+        if (proof.error || !proof.data) return null;
+        formConsent = true;
+      }
       const subscriber = await supabase.from("whatsapp_subscribers")
         .select("id,user_id,email,whatsapp_e164,whatsapp_number").eq("whatsapp_e164",phone)
         .eq("user_id",userId).eq("status","active").eq("whatsapp_opt_in",true).maybeSingle();
-      return subscriber.data || null;
+      if (subscriber.error || subscriber.data || !formConsent) return subscriber.data || null;
+      // A shared or reused number must not transfer a subscriber. Order-specific
+      // permission authorizes this invoice only, and respects a recorded opt-out.
+      const previous = await supabase.from("whatsapp_subscribers").select("status,whatsapp_opt_in")
+        .eq("whatsapp_e164",phone).maybeSingle();
+      if (previous.error || (previous.data && (previous.data.status !== "active" || !previous.data.whatsapp_opt_in))) return null;
+      return {id:"",user_id:userId,email,whatsapp_e164:phone,whatsapp_number:phone};
     }
   }
 
@@ -270,7 +284,8 @@ export async function sendInvoiceDeliveryWhatsapp(
     await supabase
       .from("whatsapp_subscribers")
       .update({ last_invoice_sent_at: nowIso, updated_at: nowIso })
-      .eq("whatsapp_e164", whatsappE164);
+      .eq("whatsapp_e164", whatsappE164)
+      .eq("user_id", subscriber.user_id);
   }
 
   return {

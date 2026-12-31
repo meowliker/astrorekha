@@ -18,13 +18,16 @@ function normalizeSuperProfileRelay(raw) {
   const automatic = utmRefs.some(value => typeof value === 'string' && value.startsWith('arsp_'));
   if (automatic && (utmRefs.some(value => typeof value !== 'string' || !/^arsp_[A-Za-z0-9_-]{43}$/.test(value))
     || new Set(utmRefs).size !== 1 || refs.some(ref => ref !== utmRefs[0]))) throw new Error('Ambiguous automatic checkout reference');
-  const linked = automatic || /^arsp_[A-Za-z0-9_-]{43}$/.test(page.searchParams.get('ar_checkout') || '');
-  const email = event.PrimaryEmail || event.primaryEmail || event['Primary Email'] || event.email;
-  const phone = event.PrimaryPhone || event.primaryPhone || event['Primary Phone'] || event.phone;
-  // Keep the transport envelope separate from the immutable payment receipt.
+  // The provider's Primary fields can belong to a previously signed-in
+  // profile. For these guest payment pages, the submitted form fields win.
+  const form = name => Object.entries(event).find(([key]) => key.trim().toLowerCase() === name)?.[1];
+  const email = form('email');
+  const phone = form('phone');
+  const whatsapp = form('astrorekha whatsapp updates') === 'Yes, send me AstroRekha order updates on WhatsApp';
   const bundlePages = ['6b17dbc409e2bb0007857e10','6b17dbaa09e2bb000785787e','6b17db15b12f1e000903ce27'];
-  const buyer = linked && page.origin === 'https://superprofile.bio' && bundlePages.some(id => page.pathname === '/vp/' + id) && typeof email === 'string' && ['string','number'].includes(typeof phone)
-    ? { email: email.trim(), phone: String(phone).trim() } : undefined;
+  const buyer = page.origin === 'https://superprofile.bio' && bundlePages.some(id => page.pathname === '/vp/' + id)
+    && typeof email === 'string' && ['string','number'].includes(typeof phone)
+    ? { email: email.trim(), phone: String(phone).trim(), whatsapp, source: "checkout_form" } : undefined;
   if (automatic) { page.search = ''; page.hash = ''; }
   // Even an unlinked receipt must never forward checkout contact parameters.
   if (!automatic && (page.searchParams.has('email') || page.searchParams.has('phone'))) {

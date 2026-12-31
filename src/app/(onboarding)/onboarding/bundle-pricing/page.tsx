@@ -158,8 +158,6 @@ export default function BundlePricingPage() {
   
   const [selectedPlan, setSelectedPlan] = useState<string>("");
   const [agreedToTerms, setAgreedToTerms] = useState(true);
-  const [showCheckoutPreferences, setShowCheckoutPreferences] = useState(false);
-  const [checkoutPreferences, setCheckoutPreferences] = useState({ whatsapp: false, analytics: false });
   const [paymentError, setPaymentError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [isCheckingCheckout, setIsCheckingCheckout] = useState(true);
@@ -210,9 +208,7 @@ export default function BundlePricingPage() {
       checking = true;
       setIsCheckingCheckout(true);
       try {
-        const hosted = hostedBundle();
-        setShowCheckoutPreferences(hosted);
-        if (!hosted && await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
+        if (!hostedBundle() && await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
           useUserStore.getState().resetUserState();
           useUserStore.getState().setUserId(generateUserId());
         }
@@ -513,7 +509,7 @@ export default function BundlePricingPage() {
           ...(gatewayTest && !googleAds ? {gatewayAssignmentId:gatewayTest.id,gatewayPaywall:window.location.pathname} : {}),
           userId: useUserStore.getState().userId || generateUserId(),
           email: checkoutEmail,
-          ...(hosted ? { hostedContact: true, checkoutPreferences } : {}),
+          ...(hosted ? { hostedContact: true } : {}),
           firstName: localStorage.getItem("astrorekha_name") || "Customer",
           whatsappNumber: checkoutWhatsappNumber,
           birthDetails: useOnboardingStore.getState(),
@@ -859,20 +855,6 @@ export default function BundlePricingPage() {
               <a href="/Terms/privacy-policy.html" target="_blank" className="text-primary underline">Privacy Policy</a>
             </span>
           </label>
-          {showCheckoutPreferences && !priceTest.assignment && !pendingTxnId && (
-            <div className="mt-3 space-y-3">
-              <label className="flex items-start gap-3 text-xs text-muted-foreground">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={checkoutPreferences.whatsapp}
-                  disabled={isProcessing} onChange={e => setCheckoutPreferences(p => ({ ...p, whatsapp: e.target.checked }))} />
-                Send my invoice and report updates on WhatsApp at the number I enter at checkout.
-              </label>
-              <label className="flex items-start gap-3 text-xs text-muted-foreground">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={checkoutPreferences.analytics}
-                  disabled={isProcessing} onChange={e => setCheckoutPreferences(p => ({ ...p, analytics: e.target.checked }))} />
-                Allow purchase analytics to help improve AstroRekha (optional).
-              </label>
-            </div>
-          )}
         </motion.div>
 
         {/* Error message */}

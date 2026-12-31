@@ -175,6 +175,7 @@ test('late contact delivery, snapshot integrity, opt-out, retries and returning 
  create table whatsapp_subscribers(user_id text,email text,whatsapp_e164 text unique,whatsapp_number text,whatsapp_opt_in boolean,
  whatsapp_opt_in_source text,whatsapp_opt_in_at timestamptz,unlocked_features jsonb,status text,updated_at timestamptz,sun_sign text,birth_day text,birth_month text,birth_year text,timezone text);`);
  await pg.exec(fs.readFileSync(path.join(dir,'20261230180000_superprofile_checkout_contact.sql'),'utf8'));
+ await pg.exec(fs.readFileSync(path.join(dir,'20261231150000_superprofile_form_contact_and_review.sql'),'utf8'));
  const sql=fs.readFileSync(path.join(__dirname,'test-superprofile-checkout-contact.sql'),'utf8');
  await pg.exec(sql);
  await assert.rejects(pg.exec("update payments set customer_email='wrong@example.invalid' where customer_email is not null"),/identity/);
@@ -184,6 +185,26 @@ test('late contact delivery, snapshot integrity, opt-out, retries and returning 
  if public.fulfill_superprofile_payment(rid,ev) or public.confirm_superprofile_contact(oid,'other@example.invalid') then raise exception 'Account linked without proof'; end if;
  if not public.confirm_superprofile_contact(oid,email1) then raise exception 'Verified email link failed'; end if;
  if not exists(select from users where id='returning' and coins=1 and password_hash='existing' and whatsapp_number is null) then raise exception 'Account changed'; end if;
+ end $test$;`);
+ const reviewed=sql.split(' if public.fulfill_superprofile_payment(rid,ev)')[0]
+   .replace('page text:=left(ref,24)',"page text:='6b17db15b12f1e000903ce27'")
+   .replace("'version',3,'status'","'version',2,'event','purchase.notification','account_id','fixture','mode','live','payment_id',pid,'status'")
+   .replace("'checkout_reference_hash',ref","'checkout_reference_hash',null")
+   .replace("'provider_date','2026-12-01T00:00:00.000Z'","'provider_date',(clock_timestamp()+interval '1 second')::text")
+   .replace("'providerCreatedAt','2026-12-01T00:00:00.000Z','checkoutReferenceHash',ref","'providerCreatedAt',(select receipt->>'provider_date' from superprofile_receipts where id=rid),'appOrderId',oid,'savedReferenceHash',ref,'recoveryMethod','operator_review'");
+ await pg.exec(reviewed+`
+ update payments set created_at=now()-interval '3 seconds' where id=oid;
+ update superprofile_checkout_bindings set created_at=now()-interval '2 seconds' where order_id=oid;
+ update superprofile_receipts set receipt=jsonb_set(receipt,'{provider_date}',to_jsonb((now()-interval '1 second')::text)) where id=rid;
+ ev:=jsonb_set(ev,'{providerCreatedAt}',to_jsonb((now()-interval '1 second')::text));
+ perform public.record_superprofile_form_contact('fixture',pid,email1,phone1,true);
+ begin perform public.fulfill_superprofile_payment(rid,ev); raise exception 'Untagged receipt granted without review';
+ exception when raise_exception then if SQLERRM<>'Cannot establish a unique checkout' then raise; end if; end;
+ insert into superprofile_reviewed_links(order_id,receipt_id,review_note) values(oid,rid,'Review confirmed both exact transaction identifiers');
+ if not public.fulfill_superprofile_payment(rid,ev) then raise exception 'Reviewed checkout could not be fulfilled'; end if;
+ if public.fulfill_superprofile_payment(rid,ev) then raise exception 'Duplicate grant'; end if;
+ if not exists(select from payments where id=oid and customer_email=email1 and payment_status='paid')
+    or not exists(select from superprofile_contacts where order_id=oid and whatsapp_opt_in and bound_user=guest) then raise exception 'Incorrect verified form delivery'; end if;
  end $test$;`);
  await pg.exec("set role anon");await assert.rejects(pg.query("select * from superprofile_contacts"),/permission denied/);
  }finally{await pg.close()}

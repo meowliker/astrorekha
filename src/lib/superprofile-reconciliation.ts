@@ -5,7 +5,7 @@ import { matchSuperProfileNotification, type SuperProfileNotification } from "./
 import { isSuperProfileOrderId, superProfileReference } from "./superprofile-checkout";
 import { verifySuperProfilePayment } from "./superprofile-api";
 import { findMissingSuperProfileNotification } from "./superprofile-missing-notification";
-import { recoverOwnerReceipt } from "./superprofile-payment-id";
+import { recoverOwnerReceipt, recoverReviewedReceipt } from "./superprofile-payment-id";
 
 export async function reconcileSuperProfileOrder(id: string, freshNotification = false, verifiedOwner?: string) {
   if (!isSuperProfileOrderId(id)) throw new ReceiptError("Invalid order reference", 400);
@@ -36,6 +36,7 @@ export async function reconcileSuperProfileOrder(id: string, freshNotification =
     let receipts = await readReceipts();
     if (receipts.error) throw new ReceiptError("Payment evidence unavailable", 503);
     if (!receipts.data?.length) {
+      if (await recoverReviewedReceipt(db, order)) return await read();
       const recovered = await findMissingSuperProfileNotification(db, order, config);
       if (recovered) {
         await captureReceipt(db, recovered);
