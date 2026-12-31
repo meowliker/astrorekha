@@ -10,10 +10,12 @@ const us = require('../src/lib/us-main/inr-catalog-snapshot.json');
 for (const plan of us.bundles) plan.price = plan.displayPrice = Math.round(plan.price*118/93.75)/100;
 const photo = 'data:image/jpeg;base64,' + fs.readFileSync(hand).toString('base64');
 async function run(browser, prefix, mode) {
+  const normalIndia = prefix === '/onboarding';
+  const skip = ['skip','skip-pending','skip-error','skip-saved'].includes(mode);
   const hosted = process.env.QA_COSMOFEED === '1' && prefix === '/onboarding';
   const market = prefix.startsWith('/us/') ? 'US' : 'IN';
   const key = market === 'US' ? 'astrorekha_us_main_palm_image' : 'astrorekha_palm_image';
-  const context = await browser.newContext({ viewport: {width:375,height:812}, serviceWorkers:'block',isMobile:true });
+  const context = await browser.newContext({ viewport: {width:375,height:skip || mode==='quota' ? 630 : 812}, serviceWorkers:'block',isMobile:true });
   const errors = [], checkouts = [];
   let detectorCalls = 0;
   await context.route('**/*', async route => {
@@ -32,8 +34,11 @@ async function run(browser, prefix, mode) {
     }
     if (path === '/palm-v1/check.js') {
       detectorCalls++;
-      if (mode === 'slow' && detectorCalls === 1) await new Promise(r=>setTimeout(r,6800));
+      if (mode === 'worker' || mode === 'skip-error') return route.abort();
+      if (detectorCalls === 1 && ['slow','skip-pending','timeout'].includes(mode))
+        await new Promise(r=>setTimeout(r, mode === 'timeout' ? 16700 : 6800));
     }
+    if (mode === 'skip-error' && path.startsWith('/palm-v1/')) return route.abort();
     if (!['GET','HEAD'].includes(req.method())) return route.abort();
     return route.continue();
   });
@@ -73,7 +78,7 @@ async function run(browser, prefix, mode) {
     await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('h1')).opacity) > 0.95);
     const checkBundleCheckout = async saved => {
       await page.locator('a[href$="/step-15"]').first().click();
-      const showPreview = hosted && mode === 'skip';
+      const showPreview = hosted && skip;
       if(hosted){
         await button(showPreview ? 'Get My Report' : 'Continue').waitFor();
         if(showPreview){
@@ -88,7 +93,7 @@ async function run(browser, prefix, mode) {
         await button(showPreview ? 'Get My Report' : 'Continue').click();
       } else {
         await page.locator('input[type=email]').waitFor();
-        if (mode === 'skip') {
+        if (skip) {
           assert.equal(await page.getByText(/Your palm reading report is ready|You can add your left palm photo|^Overview$/i).count(), 0);
         } else if (prefix === '/onboarding') {
           await page.getByText('Your palm reading report is ready').waitFor();
@@ -106,21 +111,39 @@ async function run(browser, prefix, mode) {
       assert.ok(!JSON.stringify(checkouts[0].attribution).includes('data:image'));
     };
     assert.equal(await button('Skip').count(), prefix === '/onboarding' ? 1 : 0);
-    if (mode === 'skip') {
-      if (prefix !== '/onboarding') return;
+    const visible = async el => {
+      await el.waitFor();
+      assert.ok(await el.evaluate(node=>{
+        const r=node.getBoundingClientRect();
+        return r.top>=0 && r.bottom<=innerHeight && node.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }), 'control or status obscured');
+    };
+    if (skip) {
+      if (!normalIndia) return;
       const geometry = el => ({top:el.offsetTop,bottom:el.offsetTop + el.offsetHeight,color:getComputedStyle(el).color});
       const uploadStyle = await button('Upload palm photo').evaluate(geometry);
       const skipStyle = await button('Skip').evaluate(geometry);
       assert.ok(skipStyle.top >= uploadStyle.bottom);
       assert.equal(skipStyle.color, uploadStyle.color);
       await page.evaluate(([key, photo]) => localStorage.setItem(key, photo), [key, photo]);
+      if(mode !== 'skip'){
+        await upload();
+        if(mode === 'skip-pending') await visible(page.getByText(/Still checking/));
+        if(mode === 'skip-error'){
+          await visible(page.locator('.onboarding-cta [role=alert]'));
+          await visible(button('Retry check'));
+        }
+        if(mode === 'skip-saved') await page.locator('button:enabled').filter({hasText:/^Proceed$/}).waitFor();
+        await visible(button('Skip'));
+      }
       await button('Skip').click();
       await page.waitForURL(base+prefix+'/step-14');
+      if(mode==='skip-pending') await page.waitForTimeout(4000); // let delayed worker resolve
       assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null);
       await page.getByText(/After purchase, open Reports/).waitFor();
       await checkBundleCheckout(undefined);
       assert.deepEqual(errors, []);
-      console.log('PASS', browserName, prefix, 'skip to checkout without photo');
+      console.log('PASS', browserName, prefix, mode, 'to checkout without photo');
       return;
     }
     if(mode==='invalid') {
@@ -135,13 +158,21 @@ async function run(browser, prefix, mode) {
       await page.waitForFunction(()=>document.querySelector('video')?.videoWidth>0);
       await button('Capture palm photo').click();
     } else await upload();
-    if(['quota','slow'].includes(mode)){
-      await button('Retry check').waitFor({timeout:7000});
+    if(mode==='slow' && normalIndia) await visible(page.getByText(/Still checking/));
+    if(mode==='quota' || (mode==='slow' && !normalIndia) || mode==='timeout'){
+      await button('Retry check').waitFor({timeout:mode==='timeout'?16500:7000});
+      if(normalIndia) {
+        await visible(page.locator('.onboarding-cta [role=alert]'));
+        await visible(button('Retry check'));
+        await visible(button('Skip'));
+      }
       assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
       if(mode==='quota') await page.evaluate(()=>window.allowSave=true);
       await button('Retry check').click();
     }
     await page.locator('button:enabled').filter({hasText:/^Proceed$/}).waitFor();
+    assert.equal(await button('Skip').count(), Number(normalIndia));
+    if(mode==='slow' && normalIndia) assert.equal(detectorCalls,1);
     const took=Date.now()-start;
     const saved=await page.evaluate(k=>localStorage.getItem(k),key);
     assert.ok(saved?.startsWith('data:image/jpeg;base64,') && saved.length>1000 && saved.length<=1500000);
@@ -185,7 +216,7 @@ async function run(browser, prefix, mode) {
  const browser=await pw[browserName].launch(process.env.QA_EXECUTABLE ? {executablePath:process.env.QA_EXECUTABLE}:{});
  try {
    for (const mode of (process.env.QA_MODES||'skip,upload,camera,invalid,slow,quota').split(',')){
-     const paths=['skip','upload'].includes(mode)?['/onboarding','/us/onboarding','/discover/onboarding','/us/discover/onboarding']:['/onboarding','/us/onboarding'];
+     const paths=['skip-pending','skip-error','skip-saved','worker','timeout'].includes(mode)?['/onboarding']:['skip','upload'].includes(mode)?['/onboarding','/us/onboarding','/discover/onboarding','/us/discover/onboarding']:['/onboarding','/us/onboarding'];
      const results=await Promise.allSettled((process.env.QA_COSMOFEED==='1'?['/onboarding']:paths).map(p=>run(browser,p,mode)));
      for(const item of results) if(item.status==='rejected')throw item.reason;
    }

@@ -32,7 +32,7 @@ export default function Step13Page() {
   useEffect(() => { if (!googleAds) setPalmSkipped(false); }, [googleAds]);
   const assets = useOnboardingAssets();
   const [pageState, setPageState] = useState<PageState>("intro");
-  const {source: capturedImage, scan, error: scanError, retry, retryCheck, select} = usePalmScan(PALM_PHOTO_KEY);
+  const {source: capturedImage, scan, error: scanError, retry, retryCheck, select, slow} = usePalmScan(PALM_PHOTO_KEY, !googleAds);
   const [currentEmailIndex, setCurrentEmailIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,6 +171,7 @@ export default function Step13Page() {
 
   const handleSkip = () => {
     // A previous attempt on this browser must not become this order's photo.
+    select(null);
     removeSessionHint(PALM_PHOTO_KEY);
     setPalmSkipped(true);
     router.push("/onboarding/step-14");
@@ -179,6 +180,14 @@ export default function Step13Page() {
   const handleAnalysisComplete = () => {
     router.push("/onboarding/step-14");
   };
+
+  const checkStatus = scanError ? (
+    <p role="alert" className="text-red-400 text-sm text-center mb-2">{scanError}</p>
+  ) : !scan && (
+    <p role="status" className="text-muted-foreground text-center text-sm mb-2">
+      {slow ? "Still checking your photo. You can wait or skip for now." : "Checking photo..."}
+    </p>
+  );
 
   return (
     <motion.div
@@ -395,34 +404,32 @@ export default function Step13Page() {
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="w-full max-w-sm h-[52vh] rounded-2xl overflow-hidden border border-border mb-4"
+              className={googleAds
+                ? "w-full max-w-sm h-[52vh] rounded-2xl overflow-hidden border border-border mb-4"
+                : "relative w-full max-w-sm flex-1 min-h-24 max-h-[52vh] rounded-2xl overflow-hidden border border-border mb-4"}
             >
               <img
                 src={capturedImage}
                 alt="Captured palm"
-                className="w-full h-full object-cover"
+                className={googleAds ? "w-full h-full object-cover" : "absolute inset-0 w-full h-full object-contain"}
               />
             </motion.div>
 
-            {scanError && (
-              <p role="alert" className="text-red-400 text-sm text-center mb-2">{scanError}</p>
+            {googleAds && checkStatus}
+            {(googleAds || !scanError) && (
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.2 }}
+                className="text-muted-foreground text-center text-sm mb-6"
+              >
+                Make sure your palm is clearly visible with good lighting
+              </motion.p>
             )}
-
-            {!scan && !scanError && (
-              <p className="text-muted-foreground text-center text-sm mb-2">Checking photo...</p>
-            )}
-
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.2 }}
-              className="text-muted-foreground text-center text-sm mb-6"
-            >
-              Make sure your palm is clearly visible with good lighting
-            </motion.p>
           </div>
 
           <div className="onboarding-cta space-y-3">
+            {!googleAds && checkStatus}
             <Button
               onClick={retry ? retryCheck : handleProceed}
               disabled={!scan && !retry}
@@ -431,6 +438,11 @@ export default function Step13Page() {
             >
               {retry ? "Retry check" : "Proceed"}
             </Button>
+            {!googleAds && (
+              <button type="button" onClick={handleSkip} className="w-full min-h-11 text-primary text-sm font-medium hover:underline">
+                Skip
+              </button>
+            )}
             <button
               onClick={handleRetake}
               className="w-full text-primary text-sm font-medium hover:underline"

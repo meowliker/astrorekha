@@ -67,21 +67,7 @@ function draw(image: HTMLImageElement, limit: number) {
   return ctx;
 }
 
-async function check(image: HTMLImageElement, signal: AbortSignal): Promise<Point[]> {
-  const ctx = draw(image, 640);
-  if (!supportsWorker()) {
-    // Older mobile WebViews can't run the WASM canvas in a worker.
-    const {HandLandmarker, FilesetResolver} = await import("@mediapipe/tasks-vision");
-    const files = await FilesetResolver.forVisionTasks(modelPath + "/runtime");
-    if (signal.aborted) throw new Error("Cancelled");
-    const model = await HandLandmarker.createFromOptions(files, {
-      baseOptions: {delegate: "CPU", modelAssetPath: modelPath + "/hand.task"},
-      runningMode: "IMAGE", numHands: 1, minHandDetectionConfidence: 0.3,
-      minHandPresenceConfidence: 0.3, minTrackingConfidence: 0.3,
-    });
-    try { return signal.aborted ? [] : model.detect(ctx.canvas).landmarks[0] || []; }
-    finally { model.close(); }
-  }
+async function checkInWorker(ctx: CanvasRenderingContext2D, signal: AbortSignal): Promise<Point[]> {
   const worker = await detector();
   // A slow download can finish in the background for Retry. Never submit a stale photo.
   if (signal.aborted) throw new Error("Cancelled");
@@ -104,7 +90,30 @@ async function check(image: HTMLImageElement, signal: AbortSignal): Promise<Poin
   });
 }
 
-export async function scanPalm(source: string, key: string, signal: AbortSignal): Promise<PalmScan | null> {
+async function check(image: HTMLImageElement, signal: AbortSignal, recoverWorker: boolean): Promise<Point[]> {
+  const ctx = draw(image, 640);
+  if (supportsWorker()) {
+    try {
+      return await checkInWorker(ctx, signal);
+    } catch (error) {
+      // Some browsers expose OffscreenCanvas but cannot run this worker.
+      // Fall back once, never on cancellation or a valid "no hand" result.
+      if (!recoverWorker || signal.aborted) throw error;
+    }
+  }
+  const {HandLandmarker, FilesetResolver} = await import("@mediapipe/tasks-vision");
+  const files = await FilesetResolver.forVisionTasks(modelPath + "/runtime");
+  if (signal.aborted) throw new Error("Cancelled");
+  const model = await HandLandmarker.createFromOptions(files, {
+    baseOptions: {delegate: "CPU", modelAssetPath: modelPath + "/hand.task"},
+    runningMode: "IMAGE", numHands: 1, minHandDetectionConfidence: 0.3,
+    minHandPresenceConfidence: 0.3, minTrackingConfidence: 0.3,
+  });
+  try { return signal.aborted ? [] : model.detect(ctx.canvas).landmarks[0] || []; }
+  finally { model.close(); }
+}
+
+export async function scanPalm(source: string, key: string, signal: AbortSignal, recoverWorker = false): Promise<PalmScan | null> {
   const image = new Image();
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
@@ -112,7 +121,7 @@ export async function scanPalm(source: string, key: string, signal: AbortSignal)
     image.src = source;
   });
   if (signal.aborted) return null;
-  const points = await check(image, signal);
+  const points = await check(image, signal, recoverWorker);
   if (signal.aborted || !points.length) return null;
   if (points.length !== 21 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) {
     throw new Error("Incomplete landmarks");
