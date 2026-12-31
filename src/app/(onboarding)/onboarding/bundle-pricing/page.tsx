@@ -161,6 +161,7 @@ export default function BundlePricingPage() {
   const [paymentError, setPaymentError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [isCheckingCheckout, setIsCheckingCheckout] = useState(true);
+  const [showWhatsAppInvoiceNotice, setShowWhatsAppInvoiceNotice] = useState(false);
   const [pendingTxnId, setPendingTxnId] = useState<string | null>(null);
   const checkoutStartingRef = useRef(false);
   const [showCouponInput, setShowCouponInput] = useState(false);
@@ -207,6 +208,7 @@ export default function BundlePricingPage() {
       if (checking) return;
       checking = true;
       setIsCheckingCheckout(true);
+      setShowWhatsAppInvoiceNotice(hostedBundle());
       try {
         if (!hostedBundle() && await preparePayUCheckoutEmail(localStorage.getItem("astrorekha_email") || "")) {
           useUserStore.getState().resetUserState();
@@ -509,7 +511,7 @@ export default function BundlePricingPage() {
           ...(gatewayTest && !googleAds ? {gatewayAssignmentId:gatewayTest.id,gatewayPaywall:window.location.pathname} : {}),
           userId: useUserStore.getState().userId || generateUserId(),
           email: checkoutEmail,
-          ...(hosted ? { hostedContact: true } : {}),
+          ...(hosted ? { hostedContact: true, whatsappInvoiceConsent: showWhatsAppInvoiceNotice } : {}),
           firstName: localStorage.getItem("astrorekha_name") || "Customer",
           whatsappNumber: checkoutWhatsappNumber,
           birthDetails: useOnboardingStore.getState(),
@@ -624,6 +626,10 @@ export default function BundlePricingPage() {
   };
 
   if (priceTest.error) return <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6"><p>{priceTest.error}</p><button onClick={() => window.location.reload()} className="rounded-xl bg-primary px-6 py-3">Retry loading prices</button></div>;
+
+  const whatsappInvoiceNotice = showWhatsAppInvoiceNotice && !pendingTxnId && !priceTest.assignment
+    ? "By continuing, you agree that AstroRekha can send this order’s invoice on WhatsApp to the number you enter at checkout."
+    : null;
 
   if (googleAds) return <>
     <DiscoverBundlePaywall
@@ -875,6 +881,7 @@ export default function BundlePricingPage() {
           <Button
             onClick={handlePurchase}
             data-taboola-control={pendingTxnId ? "status" : "cta"}
+            aria-describedby={whatsappInvoiceNotice ? "whatsapp-invoice-notice" : undefined}
             disabled={!isPlanSelectionReady || !agreedToTerms || isCheckingCheckout || isProcessing || isRedeemingCoupon}
             className="w-full h-14 text-lg font-semibold"
             size="lg"
@@ -890,6 +897,7 @@ export default function BundlePricingPage() {
                   : "Loading your offer..."
               )}
             </Button>
+          {whatsappInvoiceNotice && <p id="whatsapp-invoice-notice" className="mt-2 text-center text-xs text-muted-foreground">{whatsappInvoiceNotice}</p>}
           <p className="mt-2 text-center text-xs font-bold text-muted-foreground">
             Prices exclusive of GST. Final total shown at checkout.
           </p>
@@ -1451,6 +1459,7 @@ export default function BundlePricingPage() {
             <Button
               onClick={handlePurchase}
               data-taboola-control={pendingTxnId ? "status" : "cta"}
+              aria-describedby={whatsappInvoiceNotice ? "sticky-whatsapp-invoice-notice" : undefined}
               disabled={!isPlanSelectionReady || !agreedToTerms || isCheckingCheckout || isProcessing || isRedeemingCoupon}
               className="w-full h-14 text-lg font-semibold"
               size="lg"
@@ -1466,6 +1475,7 @@ export default function BundlePricingPage() {
                     : "Loading your offer..."
                 )}
             </Button>
+            {whatsappInvoiceNotice && <p id="sticky-whatsapp-invoice-notice" className="mt-2 text-center text-xs text-muted-foreground">{whatsappInvoiceNotice}</p>}
           </div>
         </motion.div>
       )}

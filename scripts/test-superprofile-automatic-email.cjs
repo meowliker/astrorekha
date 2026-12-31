@@ -2,14 +2,15 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),Module=re
 const resolve=Module._resolveFilename;Module._resolveFilename=function(n,...r){return resolve.call(this,n.startsWith('@/')?path.join(__dirname,'../src',n.slice(2)):n,...r)};
 require('ts-node').register({transpileOnly:true,compilerOptions:{module:'CommonJS',moduleResolution:'node'}});
 const {setup,adapter}=require('./fixtures/purchase-email-db.cjs');
-const admin=require('../src/lib/supabase-admin'),{sendPurchaseAccessEmails}=require('../src/lib/purchase-access/email');
+const admin=require('../src/lib/supabase-admin'),whatsapp=require('../src/lib/whatsapp-invoice'),{sendPurchaseAccessEmails}=require('../src/lib/purchase-access/email');
 async function harness(t){
- const pg=await setup(),messages=[];
+ const pg=await setup(),messages=[],whatsappInvoices=[];
  const prior={...process.env};Object.assign(process.env,{VERCEL_ENV:'production',BREVO_API_KEY:'offline-fixture',REPORT_SESSION_SECRET:'offline-fixture',SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED:'true'});
  t.after(async()=>{for(const k of ['VERCEL_ENV','BREVO_API_KEY','REPORT_SESSION_SECRET','SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED'])if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];await pg.close()});
  t.mock.method(admin,'getSupabaseAdmin',()=>adapter(pg));
+ t.mock.method(whatsapp,'sendInvoiceDeliveryWhatsapp',async(invoice,ids)=>{whatsappInvoices.push({invoice,ids});return {status:'sent',success:true}});
  t.mock.method(global,'fetch',async(url,init)=>{assert.equal(url,'https://api.brevo.com/v3/smtp/email','No unexpected network request');const body=JSON.parse(init.body);messages.push(body);assert.equal(body.to[0].email,'buyer@example.invalid');assert.equal(body.attachment.length,1);assert.equal(Buffer.from(body.attachment[0].content,'base64').subarray(0,4).toString(),'%PDF');return Response.json({messageId:'fixture-'+messages.length},{status:201})});
- return {pg,messages};
+ return {pg,messages,whatsappInvoices};
 }
 async function payment(pg,{id='ARSPbundle',type='bundle',amount=65962,parent=null,gateway='superprofile',status='paid',landing='https://astrorekha.com/welcome',internal=false,testOrder=false}={}){
  await pg.query(`insert into payments(id,user_id,customer_email,amount,total_amount,type,bundle_id,feature,receipt_parent_order_id,gateway,payment_status,fulfilled_at,created_at,landing_url,is_internal_order,is_test)
@@ -20,21 +21,24 @@ const complete=pg=>pg.query("select complete_purchase_receipt('IN','ARSPbundle',
 const ledger=async pg=>(await pg.query('select * from purchase_access_emails order by created_at,order_id')).rows;
 
 test('automatic bundle pipeline creates invoice/code without prebuilt ledger, releases on completion and sends exactly once',async t=>{
- const {pg,messages}=await harness(t);await payment(pg);const before=(await pg.query('select * from payments')).rows;
+ const {pg,messages,whatsappInvoices}=await harness(t);await payment(pg);const before=(await pg.query('select * from payments')).rows;
  assert.equal((await sendPurchaseAccessEmails()).processed,0);await complete(pg);
  assert.equal((await sendPurchaseAccessEmails()).sent,1);await complete(pg);assert.equal((await sendPurchaseAccessEmails()).processed,0);
- assert.equal(messages.length,1);const row=(await ledger(pg))[0];assert.equal(row.status,'sent');assert.equal(row.include_access_code,true);assert.ok(row.code_hash);assert.equal(row.invoice_snapshot.total,659.62);assert.deepEqual(row.invoice_snapshot.displayLines.map(x=>x.amount),[559,100.62]);assert.equal(row.invoice_snapshot.payment.paidAt,'');
+ assert.equal(messages.length,1);assert.equal(whatsappInvoices.length,1);assert.deepEqual(whatsappInvoices[0].ids,['ARSPbundle']);
+ assert.equal(whatsappInvoices[0].invoice.total,659.62);const row=(await ledger(pg))[0];assert.equal(row.status,'sent');assert.equal(row.include_access_code,true);assert.ok(row.code_hash);assert.equal(row.invoice_snapshot.total,659.62);assert.deepEqual(row.invoice_snapshot.displayLines.map(x=>x.amount),[559,100.62]);assert.equal(row.invoice_snapshot.payment.paidAt,'');
  assert.ok(messages[0].htmlContent.includes('padding:8px 0 8px 20px'));assert.ok(messages[0].htmlContent.includes('one-time sign-in code'));assert.deepEqual((await pg.query('select * from payments')).rows,before);
 });
 test('disabled Cosmofeed never burns attempts or blocks other gateway emails, then merges add-ons when enabled',async t=>{
- const {pg,messages}=await harness(t);process.env.SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED='false';await payment(pg);await complete(pg);
+ const {pg,messages,whatsappInvoices}=await harness(t);process.env.SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED='false';await payment(pg);await complete(pg);
  await payment(pg,{id:'legacy-report',type:'report',amount:58200,gateway:'shiprocket'});
  assert.equal((await sendPurchaseAccessEmails()).sent,1);
+ assert.equal(whatsappInvoices.length,0);
  for(let i=0;i<8;i++)assert.equal((await sendPurchaseAccessEmails()).processed,0);
  let row=(await ledger(pg)).find(r=>r.order_id==='ARSPbundle');assert.equal(row.status,'queued');assert.equal(row.attempts,0);assert.equal(row.first_attempt_at,null);assert.equal(row.invoice_snapshot,null);
  await payment(pg,{id:'ARSPaddon1',type:'upsell',amount:58882,parent:'ARSPbundle'});await payment(pg,{id:'ARSPaddon2',type:'upsell',amount:50088,parent:'ARSPbundle'});
  process.env.SUPERPROFILE_TRANSACTIONAL_EMAIL_ENABLED='true';assert.equal((await sendPurchaseAccessEmails()).sent,1);assert.equal((await sendPurchaseAccessEmails()).processed,0);
  row=(await ledger(pg)).find(r=>r.order_id==='ARSPbundle');assert.equal(row.amount_minor,174932);assert.equal(row.order_ids.length,3);assert.equal(row.invoice_snapshot.total,1749.32);assert.equal(row.invoice_snapshot.items.length,3);assert.equal(messages.length,2);
+ assert.deepEqual(whatsappInvoices.map(job=>job.ids),[row.order_ids]);
 });
 test('pending add-on holds the bundle; fulfillment merges it once; reports and coins remain invoice-only',async t=>{
  const {pg,messages}=await harness(t);await payment(pg);await payment(pg,{id:'ARSPaddon',type:'upsell',amount:58882,parent:'ARSPbundle',status:'pending'});await complete(pg);assert.equal((await sendPurchaseAccessEmails()).processed,0);

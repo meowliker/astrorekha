@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { hashSecret, purchaseCode } from './security';
 import { generateOrderInvoicePdf, type OrderInvoice } from '@/lib/order-invoice';
 import { purchaseInvoice } from './invoice';
+import { sendInvoiceDeliveryWhatsapp } from '@/lib/whatsapp-invoice';
 export type AccessEmail = {
     id: string;
     source: 'IN' | 'US';
@@ -96,7 +97,14 @@ export async function sendPurchaseAccessEmails() {
             const prepared = await db.from('purchase_access_emails').update({ code_hash: hash, include_access_code: includeAccessCode, invoice_snapshot: invoice }).eq('id', row.id).eq('claim_id', claim).eq('status', 'sending').select('id').maybeSingle();
             if (prepared.error || !prepared.data)
                 throw new Error('recovery_prepare_failed');
-            const result = await deliverAccessEmail(row, renderPurchaseAccessEmail(row, code, invoice), {name:`${invoice.invoiceNumber}.pdf`,content:generateOrderInvoicePdf(invoice, { stableMetadata: true }).toString("base64")});
+            const attachment = {name:`${invoice.invoiceNumber}.pdf`,content:generateOrderInvoicePdf(invoice, { stableMetadata: true }).toString("base64")};
+            const orderIds = row.order_ids?.length ? row.order_ids : [row.order_id];
+            const whatsapp = invoice.payment.gateway === 'Cosmofeed (SuperProfile)'
+                ? sendInvoiceDeliveryWhatsapp(invoice, orderIds).catch(() => {
+                    console.error('[purchase-access] SuperProfile WhatsApp invoice dispatch failed');
+                })
+                : undefined;
+            const [result] = await Promise.all([deliverAccessEmail(row, renderPurchaseAccessEmail(row, code, invoice), attachment), whatsapp]);
             const saved = await db.from('purchase_access_emails').update({ status: result.status, last_error: result.reason || null, provider_message_id: result.messageId || null, ...(result.status === 'sent' ? { sent_at: new Date().toISOString() } : { next_attempt_at: new Date(Date.now() + 120000).toISOString() }) }).eq('id', row.id).eq('claim_id', claim);
             if (saved.error)
                 throw new Error('recovery_delivery_stamp_failed');

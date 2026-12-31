@@ -84,27 +84,38 @@ async function findWhatsappSubscriber(invoice: OrderInvoice): Promise<WhatsappSu
   // Its explicit choice belongs only to this invoice, never to another order.
   if (invoice.payment.gateway === "Cosmofeed (SuperProfile)") {
     const {data: order, error} = await supabase.from("payments")
-      .select("customer_phone,consent_snapshot").eq("gateway","superprofile")
+      .select("customer_phone,consent_snapshot,receipt_parent_order_id").eq("gateway","superprofile")
       .eq("id",invoice.payment.txnId).eq("user_id",userId).eq("customer_email",email)
-      .eq("payment_status","paid").maybeSingle();
+      .eq("payment_status","paid").not("fulfilled_at", "is", null).maybeSingle();
     if (error || !order) return null;
-    if (order.consent_snapshot?.hostedContact === true) {
-      const phone = normalizeIndianWhatsappNumber(order.customer_phone);
+    let contactOrder = order;
+    let contactOrderId = invoice.payment.txnId;
+    if (order.receipt_parent_order_id) {
+      const root = await supabase.from("payments")
+        .select("customer_phone,consent_snapshot,receipt_parent_order_id").eq("gateway", "superprofile")
+        .eq("id", order.receipt_parent_order_id).eq("user_id", userId).eq("customer_email", email)
+        .eq("type", "bundle").eq("payment_status", "paid").not("fulfilled_at", "is", null).maybeSingle();
+      if (root.error || !root.data) return null;
+      contactOrder = root.data;
+      contactOrderId = order.receipt_parent_order_id;
+    }
+    if (contactOrder.consent_snapshot?.hostedContact === true) {
+      const phone = normalizeIndianWhatsappNumber(contactOrder.customer_phone);
       if (!phone) return null;
-      let formConsent = false;
-      if (order.consent_snapshot.whatsapp !== true) {
+      let orderConsent = contactOrder.consent_snapshot.whatsappInvoice === true;
+      if (!orderConsent && contactOrder.consent_snapshot.whatsapp !== true) {
         const proof = await supabase.from("superprofile_contacts").select("receipt_id")
-          .eq("order_id", invoice.payment.txnId).eq("bound_user", userId).eq("phone", phone)
+          .eq("order_id", contactOrderId).eq("bound_user", userId).eq("phone", phone)
           .eq("whatsapp_opt_in", true).maybeSingle();
         if (proof.error || !proof.data) return null;
-        formConsent = true;
+        orderConsent = true;
       }
       const subscriber = await supabase.from("whatsapp_subscribers")
         .select("id,user_id,email,whatsapp_e164,whatsapp_number").eq("whatsapp_e164",phone)
         .eq("user_id",userId).eq("status","active").eq("whatsapp_opt_in",true).maybeSingle();
-      if (subscriber.error || subscriber.data || !formConsent) return subscriber.data || null;
-      // A shared or reused number must not transfer a subscriber. Order-specific
-      // permission authorizes this invoice only, and respects a recorded opt-out.
+      if (subscriber.error || subscriber.data || !orderConsent) return subscriber.data || null;
+      // Checkout permission only covers the order invoice. Keep existing
+      // opt-outs and never transfer a subscriber to a different account.
       const previous = await supabase.from("whatsapp_subscribers").select("status,whatsapp_opt_in")
         .eq("whatsapp_e164",phone).maybeSingle();
       if (previous.error || (previous.data && (previous.data.status !== "active" || !previous.data.whatsapp_opt_in))) return null;

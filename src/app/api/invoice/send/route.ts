@@ -40,10 +40,14 @@ export async function POST(request: NextRequest) {
 
     const queued = await queueInvoiceConfirmation(invoice);
     const sentInvoice = queued ? invoice : await sendCombinedOrderInvoiceEmail(txnIds);
-    const whatsappResult = await sendInvoiceDeliveryWhatsapp(sentInvoice, txnIds).catch((error) => {
-      console.error("[invoice/send] whatsapp invoice failed:", error);
-      return { success: false, status: "failed" as const, reason: "unexpected_error" };
-    });
+    // Let the receipt worker send the final combined SuperProfile invoice
+    // even if the buyer closes checkout before returning to this page.
+    const whatsappStatus = queued && invoice.payment.gateway === "Cosmofeed (SuperProfile)"
+      ? "queued"
+      : await sendInvoiceDeliveryWhatsapp(sentInvoice, txnIds).then(result => result.status).catch(error => {
+        console.error("[invoice/send] whatsapp invoice failed:", error);
+        return "failed";
+      });
 
     return NextResponse.json({
       success: true,
@@ -51,7 +55,7 @@ export async function POST(request: NextRequest) {
       invoiceNumber: sentInvoice.invoiceNumber,
       itemCount: sentInvoice.items.length,
       total: sentInvoice.total,
-      whatsapp: whatsappResult.status,
+      whatsapp: whatsappStatus,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to send invoice";

@@ -10,7 +10,6 @@ function CheckoutContent() {
   const id = useSearchParams().get("txnid") || "";
   const [data, setData] = useState<Checkout | null>(null), [error, setError] = useState("");
   const [copied, setCopied] = useState(false), [loading, setLoading] = useState(true);
-  const [whatsapp, setWhatsapp] = useState(false);
   const [analyticsConsent, setAnalyticsConsent] = useState(false);
   async function load(prepare = false) {
     setLoading(true); setError("");
@@ -34,7 +33,7 @@ function CheckoutContent() {
     try {
       if (!data.consentFinalized) {
         await superProfileCheckoutRequest(`/api/superprofile/checkout?txnid=${encodeURIComponent(id)}&action=consent`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ analytics: analyticsConsent, ...(data.hostedContact ? {whatsapp} : {}) }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ analytics: analyticsConsent, ...(data.hostedContact ? {whatsappInvoiceConsent:true} : {}) }),
         });
         setData({ ...data, consentFinalized: true });
       }
@@ -58,10 +57,7 @@ function CheckoutContent() {
       <code className="my-4 block break-all rounded-lg bg-background p-3 text-sm">{data.reference}</code>
       <Button className="w-full" onClick={async () => { try { await navigator.clipboard.writeText(data.reference!); setCopied(true); } catch { setError("Select and copy the reference above."); } }}>{copied ? "Reference copied" : "Copy order reference"}</Button>
       </>}
-      {data.hostedContact && !data.consentFinalized && <label className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
-        <input type="checkbox" checked={whatsapp} onChange={e => setWhatsapp(e.target.checked)} />
-        Send my invoice and report updates on WhatsApp at the number I enter at checkout.
-      </label>}
+      {data.hostedContact && !data.consentFinalized && <p className="mt-4 text-sm text-muted-foreground">By continuing, you agree that AstroRekha can send this order’s invoice on WhatsApp to the number you enter at checkout.</p>}
       {!data.consentFinalized && <label className="mt-4 flex items-start gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={analyticsConsent} onChange={e => setAnalyticsConsent(e.target.checked)} />Allow purchase analytics to help improve AstroRekha (optional).</label>}
       <Button className="mt-4 w-full" disabled={loading} onClick={() => void openCheckout()}>Open SuperProfile checkout</Button>
       <p className="mt-4 text-sm text-muted-foreground">{data.directReturn ? "After payment, you’ll return to AstroRekha automatically." : "After payment, return to this tab to check your payment."} Do not pay again while confirmation is pending.</p>

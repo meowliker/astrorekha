@@ -14,7 +14,7 @@ import { saveCheckoutReportInputs } from "./checkout-report-inputs";
 import { withCheckoutAttribution } from "./checkout-attribution";
 import type { PaymentAttributionPayload } from "./attribution";
 
-type Input = {hostedContact?:boolean;type?:string;bundleId?:string;packageId?:string;email?:string;firstName?:string;receiptParentOrderId?:string;palmImage?:string;birthDetails?:unknown;checkoutPreferences?:{analytics?:boolean;whatsapp?:boolean}};
+type Input = {hostedContact?:boolean;whatsappInvoiceConsent?:boolean;type?:string;bundleId?:string;packageId?:string;email?:string;firstName?:string;receiptParentOrderId?:string;palmImage?:string;birthDetails?:unknown;checkoutPreferences?:{analytics?:boolean;whatsapp?:boolean}};
 export async function initiateSuperProfile(request:NextRequest, body:Input, pricing:PricingConfig, tracking: {
   attribution:PaymentAttributionPayload;firstTouch:unknown;lastTouch:unknown;gaClientId?:string|null;gaSessionId?:string|null;
 }) {
@@ -65,7 +65,7 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
         consent_snapshot:{
           analytics:finalizeConsent && preferences?.analytics === true,
           marketing:false,
-          ...(hosted ? {hostedContact:true} : {}),
+          ...(hosted ? { hostedContact: true, whatsappInvoice: body.whatsappInvoiceConsent === true } : {}),
           ...(finalizeConsent ? {whatsapp:preferences?.whatsapp === true} : {}),
         },
         superprofile_consent_finalized:finalizeConsent,

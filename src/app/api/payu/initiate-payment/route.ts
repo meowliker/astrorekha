@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       priceAssignmentId?: string | null;
       hostedContact?: boolean;
+      whatsappInvoiceConsent?: boolean;
       gatewayAssignmentId?: string;
       gatewayPaywall?: string;
       type?: string;

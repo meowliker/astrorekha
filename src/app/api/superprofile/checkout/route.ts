@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       if (order.payment_status !== "pending" || order.fulfilled_at) throw new ReceiptError("Checkout is already completed", 409);
       if (!order.superprofile_consent_finalized) {
         const saved = await db.from("payments").update({ consent_snapshot: { analytics: body.analytics, marketing: false,
-          ...(order.consent_snapshot?.hostedContact === true ? {hostedContact:true, whatsapp:body.whatsapp === true} : {}) }, superprofile_consent_finalized: true })
+          ...(order.consent_snapshot?.hostedContact === true ? {hostedContact:true, whatsapp:body.whatsapp === true, whatsappInvoice:body.whatsappInvoiceConsent === true} : {}) }, superprofile_consent_finalized: true })
           .eq("id", order.id).eq("payment_status", "pending").eq("superprofile_consent_finalized", false);
         if (saved.error) throw new ReceiptError("Unable to save your preference. Please retry.", 503);
       }
