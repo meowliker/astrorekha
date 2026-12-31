@@ -134,11 +134,12 @@ export async function prepareSuperProfileCheckout(orderId: string, offer: SuperP
   const tracking = checkSuperProfileMeta(page.spec?.externalTrackingIds, !!offer.coupon);
   if (tracking !== "ok") console.warn("[superprofile] Meta configuration", { pageId: offer.pageId, issue: tracking });
   const reference = superProfileReference(orderId);
+  const returnVerified = page.spec?.redirectSuccessURL === SUPERPROFILE_RETURN_URL;
   const db = getSupabaseAdmin({ fresh: true });
   await createSuperProfileBinding(db, orderId, offer.pageId, offer.title, superProfileOfferItems(offer).map(i => i.title), config,
     { reference, creatorId: context.creatorId, referenceTransport: offer.referenceTransport,
-      returnVerified: page.spec?.redirectSuccessURL === SUPERPROFILE_RETURN_URL });
-  return { gateway: "superprofile" as const, action: `/payment/superprofile?txnid=${orderId}`, txnId: orderId };
+      returnVerified });
+  return superProfileCheckoutResponse(orderId, offer.pageId, reference, offer.referenceTransport || "manual", returnVerified);
 }
 
 export function readSuperProfileBinding(order: { id: string; amount: number }, binding: {
@@ -151,4 +152,13 @@ export function readSuperProfileBinding(order: { id: string; amount: number }, b
   const transport = binding.reference_transport || "manual";
   if (transport !== "manual" && transport !== "utm_content") throw new ReceiptError("Unsupported checkout reference", 409);
   return { reference, transport } as const;
+}
+
+export function superProfileCheckoutResponse(
+  orderId: string, pageId: string, reference: string, transport: "manual" | "utm_content", returnVerified: boolean,
+) {
+  const action = transport === "utm_content" && returnVerified
+    ? superProfileCheckoutUrl(pageId, reference, transport)
+    : `/payment/superprofile?txnid=${orderId}`;
+  return { gateway: "superprofile" as const, action, txnId: orderId };
 }

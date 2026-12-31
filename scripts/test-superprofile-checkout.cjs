@@ -63,6 +63,31 @@ test('browser opens only the owned local checkout route and ignores an injected 
  assert.equal(openPaytmCheckout({gateway:'superprofile',txnId:orderId,action:'https://evil.invalid'}),true);assert.equal(url,`/payment/superprofile?txnid=${orderId}`);
  assert.throws(()=>openPaytmCheckout({gateway:'superprofile',txnId:'../evil'}));delete global.window;
 });
+test('a verified hosted cart opens directly with its opaque reference and return pointer',()=>{
+ const {superProfileCheckoutResponse}=require('../src/lib/superprofile-checkout');
+ const reference='arsp_'+'b'.repeat(43);
+ const direct=superProfileCheckoutResponse(orderId,pageId,reference,'utm_content',true);
+ const fallback='/payment/superprofile?txnid='+orderId;
+ const destinations=[],saved=[];
+ global.window={location:{assign:value=>destinations.push(value)}};
+ global.sessionStorage={setItem:(key,value)=>saved.push([key,value])};
+ try {
+  assert.equal(openPaytmCheckout(direct),true);
+  assert.deepEqual(destinations,[direct.action]);
+  assert.deepEqual(saved,[['astrorekha_superprofile_return_order',orderId]]);
+  assert.equal(superProfileCheckoutResponse(orderId,pageId,reference,'utm_content',false).action,fallback);
+  assert.equal(superProfileCheckoutResponse(orderId,pageId,reference,'manual',true).action,fallback);
+  for (const action of [direct.action.replace(reference,'arsp_'+'c'.repeat(43)),direct.action+'&checkout=true',direct.action+'&email=foo@bar.test',direct.action.replace('superprofile.bio','superprofile.bio.evil.test')]) {
+   openPaytmCheckout({...direct,action});
+   assert.equal(destinations.at(-1),fallback);
+  }
+  openPaytmCheckout({...direct,pending:true});
+  assert.equal(destinations.at(-1),fallback);
+  openPaytmCheckout({...direct,checkPaymentStatus:true});
+  assert.equal(destinations.at(-1),'/payment/processing?txnid='+orderId);
+  assert.equal(saved.length,1);
+ } finally {delete global.window;delete global.sessionStorage;}
+});
 test('MCP client allows read operations only, sends credentials only to official endpoint and handles provider failure privately',async()=>{
  const original=global.fetch;try{
  let calls=0;global.fetch=async(url,options)=>{calls++;assert.equal(url,'https://mcp.superprofile.bio/mcp');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');assert.equal(options.headers.Authorization,'Bearer fixture-private-token');return Response.json({result:{structuredContent:sales()}})};

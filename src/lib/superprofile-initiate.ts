@@ -14,12 +14,14 @@ import { saveCheckoutReportInputs } from "./checkout-report-inputs";
 import { withCheckoutAttribution } from "./checkout-attribution";
 import type { PaymentAttributionPayload } from "./attribution";
 
-type Input = {hostedContact?:boolean;type?:string;bundleId?:string;packageId?:string;email?:string;firstName?:string;receiptParentOrderId?:string;palmImage?:string;birthDetails?:unknown;consent?:{analytics?:boolean;marketing?:boolean}};
+type Input = {hostedContact?:boolean;type?:string;bundleId?:string;packageId?:string;email?:string;firstName?:string;receiptParentOrderId?:string;palmImage?:string;birthDetails?:unknown;checkoutPreferences?:{analytics?:boolean;whatsapp?:boolean}};
 export async function initiateSuperProfile(request:NextRequest, body:Input, pricing:PricingConfig, tracking: {
   attribution:PaymentAttributionPayload;firstTouch:unknown;lastTouch:unknown;gaClientId?:string|null;gaSessionId?:string|null;
 }) {
   try {
     const hosted = body.hostedContact === true && body.type === "bundle";
+    const preferences = body.checkoutPreferences;
+    const finalizeConsent = hosted && typeof preferences?.analytics === "boolean" && typeof preferences.whatsapp === "boolean";
     const email=hosted ? null : body.email?.trim().toLowerCase() || "";
     if(email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ReceiptError("A valid email is required",400);
     const attempt=request.headers.get("x-checkout-attempt") || "";
@@ -60,7 +62,13 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
         customer_email:email,customer_name:body.firstName||"Customer",is_test:false,is_internal_order:false,coupon_code:null,
         receipt_parent_order_id:parent,receipt_items:quote.type==="upsell"?quote.productIds.map(id=>{const p=pricing.upsells.find(p=>p.id===id)!;return {name:p.name,amount_minor:Math.round(p.price*100)}}):null,
         birth_details_snapshot:normalizeBirthDetailsSnapshot(body.birthDetails as Parameters<typeof normalizeBirthDetailsSnapshot>[0],"superprofile_checkout"),report_inputs:{palmImage:body.palmImage||null},
-        consent_snapshot:{analytics:false,marketing:false,...(hosted?{hostedContact:true}:{})},superprofile_consent_finalized:false,
+        consent_snapshot:{
+          analytics:finalizeConsent && preferences.analytics === true,
+          marketing:false,
+          ...(hosted ? {hostedContact:true} : {}),
+          ...(finalizeConsent ? {whatsapp:preferences.whatsapp === true} : {}),
+        },
+        superprofile_consent_finalized:finalizeConsent,
         utm_source:a.utm_source||null,utm_medium:a.utm_medium||null,utm_campaign:a.utm_campaign||null,utm_term:a.utm_term||null,utm_content:a.utm_content||null,utm_id:a.utm_id||null,
         click_id:a.click_id||null,fbclid:a.fbclid||null,fbc:a.fbc||null,fbp:a.fbp||null,meta_campaign_id:a.meta_campaign_id||null,meta_adset_id:a.meta_adset_id||null,meta_ad_id:a.meta_ad_id||null,
         fb_campaign_id:a.meta_campaign_id||null,fb_adset_id:a.meta_adset_id||null,fb_ad_id:a.meta_ad_id||null,landing_path:a.landing_path||null,landing_url:a.landing_url||null,
@@ -70,9 +78,22 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
     }
     const order=found.data;
     if(order.amount!==quote.amount||order.type!==quote.type||order.bundle_id!==quote.productIds.join(",")||(hosted ? !order.consent_snapshot?.hostedContact : order.customer_email!==email)||(order.receipt_parent_order_id||null)!==parent)throw new ReceiptError("Checkout selection changed. Start a new checkout",409);
-    await saveCheckoutReportInputs("IN",order.id,body.palmImage);
-    let pending=false;
-    if(!order.fulfilled_at){try{await superProfileProvider.createCheckout({kind:"reports",order});}catch{pending=true;}}
-    return superProfileOwnerResponse(withCheckoutAttribution(NextResponse.json({gateway:"superprofile",txnId:order.id,action:`/payment/superprofile?txnid=${order.id}`,pending,...(hosted?{taboolaCheckout:true}:{}),amount:(order.amount/100).toFixed(2),productInfo:order.product_name}),order.id),user);
+    const checkPaymentStatus = !!order.fulfilled_at || order.payment_status !== "pending";
+    let action = `/payment/superprofile?txnid=${order.id}`;
+    let pending = false;
+    if (!checkPaymentStatus) {
+      await saveCheckoutReportInputs("IN", order.id, body.palmImage);
+      try {
+        const checkout = await superProfileProvider.createCheckout({kind:"reports",order});
+        if (hosted && order.superprofile_consent_finalized === true && checkout.action) action = checkout.action;
+      } catch {
+        pending = true;
+      }
+    }
+    return superProfileOwnerResponse(withCheckoutAttribution(NextResponse.json({
+      gateway:"superprofile", txnId:order.id, action, pending, checkPaymentStatus,
+      ...(hosted ? {taboolaCheckout:true} : {}),
+      amount:(order.amount/100).toFixed(2), productInfo:order.product_name,
+    }),order.id),user);
   }catch(e){return NextResponse.json({error:e instanceof ReceiptError?e.message:"Checkout is temporarily unavailable"},{status:e instanceof ReceiptError?e.status:503,headers:{"Cache-Control":"private, no-store"}});}
 }
