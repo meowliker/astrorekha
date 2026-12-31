@@ -4,6 +4,18 @@
     "report": "2026-11-21",
     "row": 20
   },
+  "0e2c5945398ebf837b50c0b15f1ae228790924044eb5217e46ff51bf97371a95": {
+    "feePaise": 0,
+    "report": "2026-12-31",
+    "row": 2,
+    "source": "settlement-api"
+  },
+  "0fcd33a22334e46aa574d594e9adfd3553b7d668dd741dda118fc8890f9b3c10": {
+    "feePaise": 4068,
+    "report": "2026-12-31",
+    "row": 5,
+    "source": "settlement-api"
+  },
   "1744da30649a1f91196ae4afc0741d44f407a947e6d4c5b3b93787f1c46fbe57": {
     "feePaise": 0,
     "report": "2026-11-20",
@@ -28,6 +40,30 @@
     "feePaise": 0,
     "report": "2026-11-20",
     "row": 7
+  },
+  "96fcc2404248dd3bf6628737ba4c37ec4a4410f84e41fd7787b40d6614b70c29": {
+    "feePaise": 0,
+    "report": "2026-12-31",
+    "row": 3,
+    "source": "settlement-api"
+  },
+  "a2a3f78e628c74adb65ee4ba488e697d7d8b35f6ff189b152691dba29f0f17ee": {
+    "feePaise": 0,
+    "report": "2026-12-31",
+    "row": 4,
+    "source": "settlement-api"
+  },
+  "a61ad95bbb8e929d52252492b69a3107c69c116a1790723ca06b509d9a660338": {
+    "feePaise": 2711,
+    "report": "2026-12-31",
+    "row": 1,
+    "source": "settlement-api"
+  },
+  "be3c95193a1c0916caf1c97c79dfb8dbf0eae4e54ddfd1a144aea3feb2939c20": {
+    "feePaise": 4068,
+    "report": "2026-12-31",
+    "row": 6,
+    "source": "settlement-api"
   },
   "e8b66cd86ed2808ab8d27cc2ac32113f0bf400815e5ac2fa12a0126579f58df5": {
     "feePaise": 0,

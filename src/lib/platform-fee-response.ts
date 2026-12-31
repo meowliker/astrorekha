@@ -42,13 +42,15 @@ export async function withConsolidatedPlatformFees(response:Response) {
  const dates=report.rows.map(r=>r.date);
  const keys=[...new Set(report.rows.flatMap(r=>r.contributions.map(p=>p.key)))];
 
- const googleContext=dates.length && keys.some(key=>key.endsWith(':google'))
+ const googleContext=dates.length && keys.some(key=>!key.endsWith(':meta'))
   ? await savedGoogleCampaigns(getSupabaseAdmin({fresh:true})).catch(()=>null) : null;
  const bySource=new Map(await Promise.all(keys.map(async key=>{
-  const [funnel,source]=key.split(':');
+  const [funnel,kind]=key.split(':');
+  const source=kind==='meta'?'meta':'google';
   if(source==='google' && !googleContext) return [key,unavailablePlatformFeeDays(dates,'Platform fee attribution could not be verified.')] as const;
-  const scope=googleContext && source==='google'?{timezone:'Asia/Kolkata',include:(row:import('./admin-acquisition').Attribution)=>googleOrderAccount(row,googleContext)===googleProfitRegion("astrorekha").id,unknownRefundTime:()=>{}}:undefined;
-  return [key,await readPlatformFeeDays(()=>getSupabaseAdmin({fresh:true}),dates,funnel as AcquisitionFunnel,source as 'meta'|'google','calendar_ist',scope)] as const;
+  const account=kind==='google-unassigned'?null:googleProfitRegion("astrorekha").id;
+  const scope=googleContext && source==='google'?{timezone:'Asia/Kolkata',include:(row:import('./admin-acquisition').Attribution)=>googleOrderAccount(row,googleContext)===account,unknownRefundTime:()=>{}}:undefined;
+  return [key,await readPlatformFeeDays(()=>getSupabaseAdmin({fresh:true}),dates,funnel as AcquisitionFunnel,source,'calendar_ist',scope)] as const;
  })));
  const rows=report.rows.map(row=>{
   const contributions=row.contributions.map(part=>{

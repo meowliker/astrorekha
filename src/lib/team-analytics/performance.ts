@@ -278,20 +278,13 @@ async function profit(db: SupabaseClient, q: Query) {
     if (!r.rows?.length || r.country !== country || r.currency !== q.currency)
       continue;
     const dates = r.rows.map((x) => x.date).sort();
-    const key = createHash("sha256")
-      .update(
-        JSON.stringify([
-          country === "india"
-            ? "consolidated-profit-v9"
-            : "consolidated-profit-v6",
-          country,
-          dates[0],
-          dates.at(-1),
-          countryTimezone(country),
-        ]),
-      )
+    const key = (revision: string) => createHash("sha256")
+      .update(JSON.stringify([revision, country, dates[0], dates.at(-1), countryTimezone(country)]))
       .digest("hex");
-    if (key !== item.cache_key) continue;
+    const current = key(country === "india" ? "consolidated-profit-v10" : "consolidated-profit-v7");
+    const previous = key(country === "india" ? "consolidated-profit-v9" : "consolidated-profit-v6");
+    const canUsePrevious = item.cache_key === previous && (q.source !== "all" || r.unassignedOrders === 0);
+    if (item.cache_key !== current && !canUsePrevious) continue;
     const selected = r.rows
       .filter((x) => x.date >= q.start && x.date <= q.end && !days.has(x.date))
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -306,11 +299,13 @@ async function profit(db: SupabaseClient, q: Query) {
     );
     for (const row of filtered.rows) {
       const keys = row.contributions.map((c) => c.key);
-      if (
-        keys.length !== (q.source === "all" ? 2 : 1) ||
-        new Set(keys).size !== keys.length
-      )
+      const expected = q.source === "all" ? ["meta", "google"] : [q.source];
+      if (q.source === "all" && keys.includes(`${q.funnel}:google-unassigned`)) {
+        expected.push("google-unassigned");
+      }
+      if (keys.length !== expected.length || !expected.every(source => keys.includes(`${q.funnel}:${source}`))) {
         continue;
+      }
       days.set(row.date, { row, snapshot: item.fetched_at });
     }
   }

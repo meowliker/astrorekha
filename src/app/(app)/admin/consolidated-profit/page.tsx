@@ -45,6 +45,11 @@ export default function ConsolidatedProfitPage() {
     const filtered=filterConsolidatedSource(snapshot,source,selectedFunnels);
     return {...filtered,total:{...filtered.total,...totalRows(filtered.rows,filtered.currency)}};
   }, [snapshot,country,source,selectedFunnels]);
+  const unassignedNote = report?.unassignedOrders
+    ? source === 'all'
+      ? ` Includes ${report.unassignedOrders} Google funnel orders with unverified campaigns.`
+      : ` ${report.unassignedOrders} Google funnel orders with unverified campaigns are included in the All view.`
+    : '';
   const windowLabel = useMemo(() => reportingWindowLabel(country,start,end), [country,start,end]);
   const [loading,setLoading] = useState(false), [error,setError] = useState('');
   const [selected,setSelected] = useState<{row:ConsolidatedRow;key:Metric}|null>(null);
@@ -105,7 +110,7 @@ export default function ConsolidatedProfitPage() {
               title={`India · ${profitSourceLabels[source]} · Profit Sheet`}
               subtitle={`${countryFunnels.india.filter(f=>selectedFunnels.includes(f.id)).map(f=>f.label).join(" + ")} · ₹${report.exchangeRate.toFixed(2)} per US$1 · Select an info icon for the source breakdown.`}
             />
-            <p className="mt-4 text-xs leading-6 text-white/40">Amounts in INR. Account balances count shared accounts once and use the final selected day. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:""}</p>
+            <p className="mt-4 text-xs leading-6 text-white/40">Amounts in INR. Account balances count shared accounts once and use the final selected day. Google balances are unavailable.{unassignedNote}</p>
           </> : loading && <p role="status" className="py-20 text-center text-white/50">Preparing the selected reporting window…</p>}
         </section>
   ) : null;
@@ -136,7 +141,7 @@ export default function ConsolidatedProfitPage() {
           {report&&<tfoot className="border-t border-white/20 bg-white/10 font-semibold"><ProfitColumnRow><td className="px-4 py-5">TABLE TOTAL</td><td />{columns.map(col=>cell(report.total,col.key))}</ProfitColumnRow></tfoot>}
         </DraggableProfitTable></div>
       </section>
-      {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. {country==='us'?'Profit = revenue − ad spend. No tax or fee deductions.':'Profit includes the selected funnel’s GST and fees.'} ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{report.unassignedOrders>0?` ${report.unassignedOrders} Google orders with no verified account remain separate from these totals.`:''}</p>}
+      {report&&<p className="mt-4 text-xs leading-6 text-white/40">Amounts are {report.currency} except the labelled ad-spend columns. {country==='us'?'Profit = revenue − ad spend. No tax or fee deductions.':'Profit includes the selected funnel’s GST and fees.'} ROAS = net revenue ÷ ad spend. Account balances sum available accounts once and use the saved {country==='india'?'midnight IST':'11:30 AM IST'} snapshot; the total uses the final day, not the sum of daily balances. Google balances are unavailable.{unassignedNote}</p>}
       </>}
       <dialog ref={dialog} onCancel={()=>setSelected(null)} onClose={()=>setSelected(null)} onClick={e=>{if(e.target===dialog.current)setSelected(null);}} className="m-auto max-h-[85vh] w-[min(640px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-white/15 bg-[#161F30] p-0 text-white shadow-2xl backdrop:bg-black/70">
         {selected&&<><header className="flex items-start justify-between border-b border-white/10 p-5"><div><h2 className="text-lg font-semibold">{columns.find(col=>col.key===selected.key)?.label} breakdown</h2><p className="mt-1 text-sm text-white/50">{dateLabel(selected.row.date)} · {country==='india'?'India':'US'}</p></div><button autoFocus aria-label="Close breakdown" onClick={()=>setSelected(null)} className="rounded-lg p-2 hover:bg-white/10"><X size={19}/></button></header>

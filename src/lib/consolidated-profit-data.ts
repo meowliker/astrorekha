@@ -66,9 +66,32 @@ export async function loadConsolidatedProfit(db: SupabaseClient, country: Countr
       let legacy: SourceFinanceDay[] | undefined;
       if (funnel === 'us-main' && source === 'google') legacy = await readAdSourceFinance(db,'astrorekha','google',start,end,mode,scope);
       if (source === 'google') {
-        const unmatched = await readAdSourceFinance(db,funnel,source,start,end,mode,{...scope,include:row=>googleOrderAccount(row,google!.campaigns)===null});
-        unassignedOrdersByFunnel[funnel] = unmatched.reduce((sum,row)=>sum+row.orders,0);
+        let unknownUnassignedRefund = false;
+        const unmatched = await readAdSourceFinance(db, funnel, source, start, end, mode, {
+          ...scope,
+          include: row => googleOrderAccount(row, google!.campaigns) === null,
+          unknownRefundTime: () => { unknownUnassignedRefund = true; },
+        });
+        unassignedOrdersByFunnel[funnel] = unmatched.reduce((sum, row) => sum + row.orders, 0);
         unassignedOrders += unassignedOrdersByFunnel[funnel];
+        // Include these receipts in business totals without assigning an ad account.
+        // Historical INR /discover purchases stay in India until a US campaign is verified.
+        for (const day of unmatched) {
+          if (!day.orders && !day.refunds && !unknownUnassignedRefund) continue;
+          const salesTax = country === 'us' ? 0 : indiaRevenueGstPaise(day.received - day.refund) / 100;
+          parts.get(day.date)!.push({
+            key: `${funnel}:google-unassigned`,
+            label: `${labels[funnel]} · Google funnel (campaign unassigned)`,
+            note: 'Paid orders from Google funnel pages without a verified ad account. No ad spend is assigned to this group.',
+            salesTax: unknownUnassignedRefund ? null : salesTax,
+            adTax: 0,
+            values: financialValues({
+              received: day.received / 100, refund: unknownUnassignedRefund ? null : day.refund / 100,
+              orders: day.orders, bundles: day.bundleOrders, adsUsd: 0, adsInr: 0,
+              gst: unknownUnassignedRefund ? null : salesTax,
+            }, currency),
+          });
+        }
       }
       const meta: Awaited<ReturnType<typeof indiaMeta>>[] = [];
       let metaError = false;

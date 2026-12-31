@@ -4,10 +4,12 @@ import type { Contribution, Country } from './consolidated-profit';
 export function gstExplanation(part: Contribution, country: Country): string {
   const normal = part.key.split(':')[0] === 'astrorekha';
   const google = part.key.endsWith(':google');
-  const topUp = normal && !google;
+  const unassigned = part.key.endsWith(':google-unassigned');
+  const topUp = normal && !google && !unassigned;
   const formula = country === 'us'
     ? 'No tax or fee deductions. Profit = revenue − ad spend.'
     : google ? '18% of revenue after refunds − 18% of Google ad spend.'
+    : unassigned ? '18% of revenue after refunds. No ad spend is assigned.'
     : normal
       ? '18% of revenue after refunds − 18% of direct Meta spend − estimated Shiprocket top-up GST.'
       : '18% of revenue after refunds − 18% of direct Meta spend.';

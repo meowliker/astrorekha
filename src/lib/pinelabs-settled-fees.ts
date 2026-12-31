@@ -3,12 +3,11 @@ import type { AcquisitionFunnel, Attribution } from './admin-acquisition';
 import type { PlatformFeeEvidence } from './platform-fees';
 import settled from './pinelabs-mpr-ledger.json';
 
-// Server-only extracts from Pine Labs consolidated MPR, "Trxn details".
-// Each entry points to a SALE row by payout date and worksheet row number.
-// Match columns N, O, L and AN. BL is the total fee including taxes, verified
-// against the difference between gross and paid to merchant (BV).
+// Server-only extracts from Pine Labs settlements. Each entry points to the
+// payout date and a row in the MPR worksheet or the settlement API response.
+// Fees are reconciled against gross less the amount paid for the same sale.
 // Keep customer details, raw payment identifiers and bank details out of git.
-type Settlement = { report: string; row: number; feePaise: number };
+type Settlement = { report: string; row: number; feePaise: number; source?: string };
 const ledger: Readonly<Record<string, Settlement>> = settled;
 
 export function pineLabsSettlementFee(
@@ -25,6 +24,6 @@ export function pineLabsSettlementFee(
     paymentKey: 'pinelabs:' + transaction,
     component: 'gateway',
     amountMinor: match.feePaise,
-    evidenceId: 'pinelabs-mpr:' + match.report + ':' + match.row,
+    evidenceId: (match.source === 'settlement-api' ? 'pinelabs-settlement-api:' : 'pinelabs-mpr:') + match.report + ':' + match.row,
   };
 }

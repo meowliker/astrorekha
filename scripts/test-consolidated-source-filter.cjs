@@ -96,3 +96,30 @@ test('an unknown fee in an excluded funnel does not block selected funnel profit
  assert.notEqual(filterConsolidatedSource(report,'all',['normal']).total.values.profit,null);
  assert.equal(filterConsolidatedSource(report,'all',['soulmate']).total.values.profit,null);
 });
+
+for (const country of ['india', 'us']) test(`${country}: unassigned Google-funnel receipts and their fees count only once in All`, () => {
+  const report = fixture(country);
+  const day = report.rows[0];
+  const unassigned = {
+    key: 'soulmate:google-unassigned',
+    label: 'Soulmate · Google funnel (campaign unassigned)',
+    values: financialValues({
+      received: 200, refund: 50, orders: 1, bundles: 0, adsInr: 0, adsUsd: 0,
+      gst: 30, platformFee: 5, topUpCharge: 0,
+    }, report.currency),
+  };
+  const without = filterConsolidatedSource(report, 'all', ['soulmate']);
+  const matchedGoogle = filterConsolidatedSource(report, 'google');
+  report.rows[0] = combineRow(day.date, [...day.contributions, unassigned], day.balances, report.currency);
+  report.total = totalRows(report.rows, report.currency);
+
+  const allSoulmate = filterConsolidatedSource(report, 'all', ['soulmate']);
+  assert.equal(allSoulmate.total.values.orders, without.total.values.orders + 1);
+  assert.equal(allSoulmate.total.values.revenue, without.total.values.revenue + 150);
+  assert.equal(allSoulmate.total.values.adsInr, without.total.values.adsInr);
+  assert.equal(allSoulmate.total.values.platformFee, without.total.values.platformFee + (country === 'india' ? 5 : 0));
+  assert.equal(allSoulmate.total.values.profit, without.total.values.profit + (country === 'india' ? 115 : 150));
+  assert.equal(allSoulmate.total.contributions.filter(part => part.key === unassigned.key).length, 1);
+  assert.deepEqual(filterConsolidatedSource(report, 'google').total, matchedGoogle.total);
+  assert.ok(!filterConsolidatedSource(report, 'meta').total.contributions.some(part => part.key === unassigned.key));
+});
