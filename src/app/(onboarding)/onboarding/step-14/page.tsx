@@ -16,7 +16,8 @@ export default function Step14Page() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
 
-  const addPhotoLater = !useOnboardingPalm() && !googleAds;
+  const { photo, skipped } = useOnboardingPalm();
+  const addPhotoLater = !photo && (!googleAds || skipped);
 
   const handleBack = () => {
     router.push("/onboarding/step-13");
@@ -58,7 +59,7 @@ export default function Step14Page() {
           className="relative bg-card border border-border rounded-2xl px-6 py-4 max-w-sm mb-2"
         >
           <p className="text-center text-sm">
-            {googleAds ? "Your details and palm photo are ready. Continue to view the available reading bundles." : addPhotoLater ? "After purchase, open Reports and choose Palm Reading Report to add your photo." : "Maximum accuracy reached! Let's reveal your powerful prediction!"}
+            {addPhotoLater ? "After purchase, open Reports and choose Palm Reading Report to add your photo." : googleAds ? "Your details and palm photo are ready. Continue to view the available reading bundles." : "Maximum accuracy reached! Let's reveal your powerful prediction!"}
           </p>
           {/* Speech bubble pointer */}
           <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-4 h-4 bg-card border-r border-b border-border rotate-45" />

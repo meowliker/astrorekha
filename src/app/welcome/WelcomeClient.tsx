@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useGoogleAdsExperience, useOnboardingAssets } from "@/components/onboarding/OnboardingExperience";
 import { GoogleAdsBusinessFooter } from "@/components/onboarding/GoogleAdsBusinessFooter";
 import { captureAttributionFromPage } from "@/lib/attribution-client";
+import { rememberPalmPreviewEntry, setPalmSkipped } from "@/hooks/useOnboardingPalm";
 
 export default function WelcomePage() {
   const router = useRouter();
@@ -34,6 +35,8 @@ export default function WelcomePage() {
     let cancelled = false;
 
     const resolveEntry = async () => {
+      rememberPalmPreviewEntry();
+      setPalmSkipped(false);
       if (googleAds) {
         seedSingleFunnel();
         captureAttributionFromPage();

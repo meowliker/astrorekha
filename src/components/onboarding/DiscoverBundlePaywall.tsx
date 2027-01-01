@@ -12,6 +12,7 @@ import ProductOfferTracker from "@/components/ProductOfferTracker";
 import type { BundlePlan } from "@/lib/pricing";
 import { bundlePriceLabel, discoverBundlePrice } from "@/lib/discover-bundle-price";
 import { GoogleAdsBusinessFooter } from "./GoogleAdsBusinessFooter";
+import { SkippedPalmReportPreview } from "./SkippedPalmReportPreview";
 
 type SectionRef = RefObject<HTMLDivElement | null>;
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
   plans: BundlePlan[]; selectedPlan: string; isPlanSelectionReady: boolean;
   onSelect: (id: string) => void; onPurchase: () => Promise<void>; onViewPlans: () => void;
   palmImage: string | null;
+  showSkippedReport: boolean;
   agreedToTerms: boolean; onTermsChange: (value: boolean) => void;
   isProcessing: boolean; isCheckingCheckout: boolean; isRedeemingCoupon: boolean;
   paymentError: string; pendingTxnId: string | null;
@@ -60,7 +62,7 @@ export function DiscoverBundlePaywall(props: Props) {
   const paymentSectionRef = props.sections.payment, pricingCardsRef = props.sections.cards, checkoutCtaRef = props.sections.cta;
   const testimonialSectionRef = props.sections.details, birthChartSectionRef = props.sections.about;
   const showStickyCTA = props.sticky.content, showPaymentStickyCTA = props.sticky.payment;
-  const heroPredictionLabels = predictionLabels;
+  const showSkippedReport = props.showSkippedReport && !palmImage;
   const selected = bundlePlans.find(plan => plan.id === selectedPlan);
   const selectedPlanDisplayPrice = selected ? bundlePriceLabel(discoverBundlePrice(selected).total).replace("₹", "") : "";
 
@@ -109,12 +111,16 @@ export function DiscoverBundlePaywall(props: Props) {
           className="relative w-72 h-80 mb-8"
         >
           {/* Circular glow background */}
-          <div className="absolute inset-0 rounded-full bg-gradient-to-b from-primary/20 via-primary/10 to-transparent blur-2xl" />
+          {!showSkippedReport && (
+            <div className="absolute inset-0 rounded-full bg-gradient-to-b from-primary/20 via-primary/10 to-transparent blur-2xl" />
+          )}
 
           {/* Dark circle container */}
-          <div className="absolute inset-4 rounded-full bg-card/80 border border-border/50 overflow-hidden flex items-center justify-center">
+          <div className={`absolute inset-4 ${showSkippedReport ? "" : "rounded-full bg-card/80 border border-border/50 overflow-hidden flex items-center justify-center"}`}>
             {croppedPalmImage ? (
               <img src={croppedPalmImage} alt="Your palm" className="w-full h-full object-cover opacity-80" />
+            ) : showSkippedReport ? (
+              <SkippedPalmReportPreview />
             ) : (
               <img
                 src="/palm.png"
@@ -125,7 +131,7 @@ export function DiscoverBundlePaywall(props: Props) {
           </div>
 
           {/* Prediction labels */}
-          {heroPredictionLabels.map((label, index) => (
+          {!showSkippedReport && predictionLabels.map((label, index) => (
             <motion.div
               key={label.text}
               initial={{ opacity: 0, scale: 0, y: 20 }}
@@ -401,13 +407,15 @@ export function DiscoverBundlePaywall(props: Props) {
           className="w-full max-w-sm bg-card/50 backdrop-blur-sm border border-border rounded-2xl p-5 mb-8"
         >
           {/* Palm image with stats overlay */}
-          <div className="relative w-full h-48 rounded-xl overflow-hidden mb-4 bg-gradient-to-b from-muted/50 to-muted">
+          <div className={`relative w-full h-48 rounded-xl overflow-hidden mb-4 ${showSkippedReport ? "" : "bg-gradient-to-b from-muted/50 to-muted"}`}>
             {palmImage ? (
               <img
                 src={palmImage}
                 alt="Your palm"
                 className="w-full h-full object-cover opacity-70"
               />
+            ) : showSkippedReport ? (
+              <SkippedPalmReportPreview />
             ) : (
               <div className="w-full h-full flex items-center justify-center">
                 <img

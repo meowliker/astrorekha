@@ -11,6 +11,8 @@ for (const plan of us.bundles) plan.price = plan.displayPrice = Math.round(plan.
 const photo = 'data:image/jpeg;base64,' + fs.readFileSync(hand).toString('base64');
 async function run(browser, prefix, mode) {
   const normalIndia = prefix === '/onboarding';
+  const googleIndia = prefix === '/discover/onboarding';
+  const canSkip = normalIndia || googleIndia;
   const skip = ['skip','skip-pending','skip-error','skip-saved'].includes(mode);
   const hosted = process.env.QA_COSMOFEED === '1' && prefix === '/onboarding';
   const market = prefix.startsWith('/us/') ? 'US' : 'IN';
@@ -70,7 +72,8 @@ async function run(browser, prefix, mode) {
       await page.locator('button:enabled').filter({hasText:'Continue'}).waitFor();
       assert.equal(await page.getByText('Inside your report').count(),0);
     }
-    await page.goto(base+prefix+'/step-13',{waitUntil:'domcontentloaded'});
+    const campaign = normalIndia ? '?utm_source=facebook&utm_medium=paid_social' : '';
+    await page.goto(base+prefix+'/step-13'+campaign,{waitUntil:'domcontentloaded'});
     const button=name=>page.getByRole('button',{name,exact:true});
     const upload=()=>page.locator('input[type=file]').setInputFiles(hand);
     await button('Upload palm photo').waitFor();
@@ -104,13 +107,30 @@ async function run(browser, prefix, mode) {
         await button('Continue').click();
       }
       await page.waitForURL(base+prefix+'/bundle-pricing');
+      const report = page.getByRole('img',{name:'Example Palm Reading report with blurred details'});
+      if (skip && canSkip) {
+        await report.first().waitFor();
+        assert.equal(await report.count(), googleIndia ? 2 : 1);
+        assert.equal(await page.locator('img[src="/palm.png"]').count(), 0);
+        for (const image of await report.all()) {
+          assert.ok(await image.evaluate(async element => {
+            await element.decode();
+            const style = getComputedStyle(element);
+            return element.naturalWidth === 624 && style.borderTopWidth === '1px' && style.transform !== 'none';
+          }), 'the bordered and tilted report image did not render');
+        }
+      } else {
+        if (canSkip) await page.locator('img[alt="Your palm"][src^="data:image/"]').first().waitFor();
+        assert.equal(await report.count(), 0);
+      }
       await page.getByRole('button',{name:/Get My Reading/}).first().click();
       await page.getByText('QA stopped before gateway',{exact:false}).first().waitFor();
       assert.equal(checkouts.length,1);
       assert.ok(checkouts[0].palmImage===saved,'checkout image mismatch');
       assert.ok(!JSON.stringify(checkouts[0].attribution).includes('data:image'));
     };
-    assert.equal(await button('Skip').count(), prefix === '/onboarding' ? 1 : 0);
+    if (canSkip) await button('Skip').waitFor();
+    assert.equal(await button('Skip').count(), Number(canSkip));
     const visible = async el => {
       await el.waitFor();
       assert.ok(await el.evaluate(node=>{
@@ -119,7 +139,7 @@ async function run(browser, prefix, mode) {
       }), 'control or status obscured');
     };
     if (skip) {
-      if (!normalIndia) return;
+      if (!canSkip) return;
       const geometry = el => ({top:el.offsetTop,bottom:el.offsetTop + el.offsetHeight,color:getComputedStyle(el).color});
       const uploadStyle = await button('Upload palm photo').evaluate(geometry);
       const skipStyle = await button('Skip').evaluate(geometry);
@@ -171,7 +191,7 @@ async function run(browser, prefix, mode) {
       await button('Retry check').click();
     }
     await page.locator('button:enabled').filter({hasText:/^Proceed$/}).waitFor();
-    assert.equal(await button('Skip').count(), Number(normalIndia));
+    assert.equal(await button('Skip').count(), Number(canSkip));
     if(mode==='slow' && normalIndia) assert.equal(detectorCalls,1);
     const took=Date.now()-start;
     const saved=await page.evaluate(k=>localStorage.getItem(k),key);

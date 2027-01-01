@@ -7,7 +7,8 @@ import { OnboardingHeader, ProgressBar } from "@/components/onboarding/Onboardin
 import { Button } from "@/components/ui/button";
 import { PalmAnalysis } from "@/components/onboarding/PalmAnalysis";
 import { useGoogleAdsExperience, useOnboardingAssets } from "@/components/onboarding/OnboardingExperience";
-import { PALM_PHOTO_KEY, setPalmSkipped } from "@/hooks/useOnboardingPalm";
+import { PALM_PHOTO_KEY, setPalmSkipped, usePalmPreviewAllowed } from "@/hooks/useOnboardingPalm";
+import { useOnboardingAdvisor } from "@/hooks/useOnboardingAdvisor";
 import { removeSessionHint } from "@/lib/session-storage";
 import { usePalmScan } from "@/hooks/usePalmScan";
 import { useOnboardingRouter as useRouter } from "@/components/onboarding/OnboardingExperience";
@@ -29,7 +30,10 @@ export default function Step13Page() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
   useEffect(() => { router.prefetch("/onboarding/step-14"); }, [router]);
-  useEffect(() => { if (!googleAds) setPalmSkipped(false); }, [googleAds]);
+  const indiaAdVisit = useOnboardingAdvisor();
+  const previewAllowed = usePalmPreviewAllowed();
+  const canSkip = !googleAds || (indiaAdVisit && previewAllowed);
+  useEffect(() => { setPalmSkipped(false); }, []);
   const assets = useOnboardingAssets();
   const [pageState, setPageState] = useState<PageState>("intro");
   const {source: capturedImage, scan, error: scanError, retry, retryCheck, select, slow} = usePalmScan(PALM_PHOTO_KEY, !googleAds);
@@ -204,7 +208,7 @@ export default function Step13Page() {
           <ProgressBar currentStep={13} totalSteps={14} />
 
           <div className="flex-1 flex flex-col items-center justify-between px-6 py-8">
-            <div className="flex flex-col items-center">
+            <div className={canSkip ? "flex flex-col items-center" : undefined}>
               <motion.h1
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -288,7 +292,7 @@ export default function Step13Page() {
             >
               Take a photo
             </Button>
-            <div className={googleAds ? undefined : "flex flex-col items-center"}>
+            <div className="flex flex-col items-center">
               <button
                 type="button"
                 onClick={handleUploadClick}
@@ -296,7 +300,7 @@ export default function Step13Page() {
               >
                 Upload palm photo
               </button>
-              {!googleAds && (
+              {canSkip && (
                 <button
                   type="button"
                   onClick={handleSkip}
@@ -438,7 +442,7 @@ export default function Step13Page() {
             >
               {retry ? "Retry check" : "Proceed"}
             </Button>
-            {!googleAds && (
+            {canSkip && (
               <button type="button" onClick={handleSkip} className="w-full min-h-11 text-primary text-sm font-medium hover:underline">
                 Skip
               </button>

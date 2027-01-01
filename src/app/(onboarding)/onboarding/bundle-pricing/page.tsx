@@ -2,7 +2,7 @@
 
 import { useOnboardingAdvisor } from "@/hooks/useOnboardingAdvisor";
 import { advisorBrand, advisorLegalHref, advisorText } from "@/lib/advisor-brand";
-import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
+import { useOnboardingPalm, usePalmPreviewAllowed } from "@/hooks/useOnboardingPalm";
 import { useGatewayTest, recordGatewayExposure } from "@/hooks/useGatewayTest";
 import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
 import { useBundlePriceTest, recordPriceExposure } from "@/hooks/useBundlePriceTest";
@@ -36,6 +36,7 @@ import { useOnboardingStore } from "@/lib/onboarding-store";
 import { ASTROREKHA_ASSETS } from "@/lib/assets";
 import { useGoogleAdsExperience } from "@/components/onboarding/OnboardingExperience";
 import { DiscoverBundlePaywall } from "@/components/onboarding/DiscoverBundlePaywall";
+import { SkippedPalmReportPreview } from "@/components/onboarding/SkippedPalmReportPreview";
 import { rememberDiscoverBundleCheckout } from "@/lib/discover-bundle-checkout";
 type LayoutVariant = "A" | "B";
 
@@ -152,8 +153,8 @@ const scrollingEmails = [
 export default function BundlePricingPage() {
   const router = useRouter();
   const googleAds = useGoogleAdsExperience();
-  const rekha = useOnboardingAdvisor();
-  const advisor = advisorBrand(rekha);
+  const indiaAdVisit = useOnboardingAdvisor();
+  const advisor = advisorBrand(indiaAdVisit);
   const { pricing, isLoading: pricingLoading } = usePricing();
   const priceTest = useBundlePriceTest();
   const hostedBundle = useCallback(() => !googleAds && sessionStorage.getItem("ar_sp_hosted_bundle") === "1", [googleAds]);
@@ -171,7 +172,9 @@ export default function BundlePricingPage() {
   const [showCouponInput, setShowCouponInput] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [isRedeemingCoupon, setIsRedeemingCoupon] = useState(false);
-  const palmImage = useOnboardingPalm();
+  const { photo: palmImage, skipped } = useOnboardingPalm();
+  const previewAllowed = usePalmPreviewAllowed();
+  const showSkippedReport = indiaAdVisit && skipped && previewAllowed;
   const [croppedPalmImage, setCroppedPalmImage] = useState<string | null>(null);
   const [readingStats, setReadingStats] = useState<{ label: string; color: string; value: number }[]>([]);
   const [compatibilityStats, setCompatibilityStats] = useState<{ label: string; color: string; value: number }[]>([]);
@@ -638,6 +641,7 @@ export default function BundlePricingPage() {
   if (googleAds) return <>
     <DiscoverBundlePaywall
       rekha={true}
+      showSkippedReport={showSkippedReport}
       plans={bundlePlans} selectedPlan={selectedPlan} isPlanSelectionReady={isPlanSelectionReady}
       onSelect={id => { hasUserTouchedPlanSelectionRef.current = true; setSelectedPlan(id); }}
       onPurchase={handlePurchase} onViewPlans={scrollToPayment} palmImage={croppedPalmImage || palmImage}
@@ -695,12 +699,16 @@ export default function BundlePricingPage() {
           className="relative w-72 h-80 mb-8"
         >
           {/* Circular glow background */}
-          <div className="absolute inset-0 rounded-full bg-gradient-to-b from-primary/20 via-primary/10 to-transparent blur-2xl" />
+          {!showSkippedReport && (
+            <div className="absolute inset-0 rounded-full bg-gradient-to-b from-primary/20 via-primary/10 to-transparent blur-2xl" />
+          )}
           
           {/* Dark circle container */}
-          <div className="absolute inset-4 rounded-full bg-card/80 border border-border/50 overflow-hidden flex items-center justify-center">
-            {croppedPalmImage ? (
-              <img src={croppedPalmImage} alt="Your palm" className="w-full h-full object-cover opacity-80" />
+          <div className={`absolute inset-4 ${showSkippedReport ? "" : "rounded-full bg-card/80 border border-border/50 overflow-hidden flex items-center justify-center"}`}>
+            {palmImage ? (
+              <img src={croppedPalmImage || palmImage} alt="Your palm" className="w-full h-full object-cover opacity-80" />
+            ) : showSkippedReport ? (
+              <SkippedPalmReportPreview />
             ) : (
               <img
                 src="/palm.png"
@@ -819,7 +827,7 @@ export default function BundlePricingPage() {
                       {plan.discount || "Digital report"}
                     </span>
                   </div>
-                  <p className="text-muted-foreground text-sm mb-3">{advisorText(plan.description, rekha)}</p>
+                  <p className="text-muted-foreground text-sm mb-3">{advisorText(plan.description, indiaAdVisit)}</p>
                   
                   {/* Price */}
                     <div className="flex items-baseline gap-2 mb-3">
@@ -835,7 +843,7 @@ export default function BundlePricingPage() {
                     {plan.featureList.map((feature, i) => (
                       <li key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
-                        {advisorText(feature, rekha)}
+                        {advisorText(feature, indiaAdVisit)}
                       </li>
                     ))}
                   </ul>
@@ -861,9 +869,9 @@ export default function BundlePricingPage() {
             />
             <span className="text-xs text-muted-foreground">
               I agree to the{" "}
-              <a href={advisorLegalHref("terms-of-service", rekha)} target="_blank" className="text-primary underline">Terms of Service</a>
+              <a href={advisorLegalHref("terms-of-service", indiaAdVisit)} target="_blank" className="text-primary underline">Terms of Service</a>
               {" "}and{" "}
-              <a href={advisorLegalHref("privacy-policy", rekha)} target="_blank" className="text-primary underline">Privacy Policy</a>
+              <a href={advisorLegalHref("privacy-policy", indiaAdVisit)} target="_blank" className="text-primary underline">Privacy Policy</a>
             </span>
           </label>
         </motion.div>
@@ -1413,10 +1421,10 @@ export default function BundlePricingPage() {
 
           {/* Legal Links */}
           <div className="grid grid-cols-2 gap-4 text-center">
-            <Link href={advisorLegalHref("privacy-policy", rekha)} target="_blank" className="text-sm text-primary hover:underline">
+            <Link href={advisorLegalHref("privacy-policy", indiaAdVisit)} target="_blank" className="text-sm text-primary hover:underline">
               Privacy Policy
             </Link>
-            <Link href={advisorLegalHref("terms-of-service", rekha)} target="_blank" className="text-sm text-primary hover:underline">
+            <Link href={advisorLegalHref("terms-of-service", indiaAdVisit)} target="_blank" className="text-sm text-primary hover:underline">
               Terms of Service
             </Link>
             <Link href="/Terms/billing-terms.html" target="_blank" className="text-sm text-primary hover:underline">

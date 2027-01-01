@@ -1,6 +1,6 @@
 "use client";
 
-import { useOnboardingPalm, wasPalmSkipped } from "@/hooks/useOnboardingPalm";
+import { useOnboardingPalm } from "@/hooks/useOnboardingPalm";
 
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
@@ -37,16 +37,13 @@ export default function Step15Page() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
-  const palmImage = useOnboardingPalm();
-
-  const [skipped, setSkipped] = useState(false);
+  const { photo: palmImage, skipped } = useOnboardingPalm();
   const [hosted, setHosted] = useState<boolean | null>(googleAds ? false : null);
   useEffect(() => {
     if (googleAds || new URLSearchParams(location.search).get("contact") === "required") {
       setHosted(false);
       return;
     }
-    setSkipped(wasPalmSkipped());
     let active = true;
     fetch("/api/superprofile/onboarding", {cache:"no-store",signal:AbortSignal.timeout(5000)})
       .then(async r => r.ok && (await r.json()).hosted === true)
@@ -55,7 +52,7 @@ export default function Step15Page() {
     return () => { active = false; };
   }, [googleAds]);
 
-  const signupOnly = !googleAds && !palmImage;
+  const signupOnly = !palmImage && (!googleAds || skipped);
   const SignupHeading = signupOnly ? "h1" : "h2";
 
   // Get user data from onboarding store

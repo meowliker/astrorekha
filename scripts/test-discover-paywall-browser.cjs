@@ -12,7 +12,7 @@ fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   let lastPage;
   async function fixture({ gateway = 'paytm', outcome = 'paid', restore = false, otherEmail = false, pagePath = checkout } = {}) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const record = { starts: [], coupons: [], couponQuotes: [], ga: [], pixels: [], pending: [], offers: [], r2: [], errors: [], hosted: 0 };
     const id = (gateway === 'pinelabs' ? 'pnl' : gateway === 'paytm' ? 'ptm' : 'pay_') + 'b'.repeat(24);
     await context.exposeBinding('qaTrack', (_, type, data) => record[type].push(data));
@@ -47,7 +47,7 @@ fs.mkdirSync(out, { recursive: true });
       if (url.pathname === '/api/user/payment-state') json = { hasPaidBundlePayment: false, hasRegisteredAccount: false };
       if (url.pathname === '/api/marketing/event') {
         const body = req.postDataJSON();
-        if (body.eventName === 'product_offer_view') record.offers.push(body);
+        if (body?.eventName === 'product_offer_view') record.offers.push(body);
       }
       if (url.pathname === '/api/payments/initiate') {
         const body = req.postDataJSON(); record.starts.push(body); bundleId = body.bundleId;
@@ -93,10 +93,45 @@ fs.mkdirSync(out, { recursive: true });
       }
       const legalAdvisors = await page.locator('a[href*="advisor=rekha"]').count();
       assert.equal(legalAdvisors > 0, advisor === 'Rekha');
+      assert.equal(await page.getByRole('img', { name: 'Example Palm Reading report with blurred details' }).count(), 0);
       assert.deepEqual(record.errors, []);
       await context.close();
     }
     console.log('PASS India Meta and Google advisor branding, portrait, legal links, and legacy Taboola/US branding');
+    {
+      const { context, page, record } = await fixture();
+      const metaLanding = '/?utm_source=facebook&utm_medium=paid_social&utm_campaign=preview-qa';
+      const paywall = '/onboarding/bundle-pricing';
+      const report = page.getByRole('img', { name: 'Example Palm Reading report with blurred details' });
+      await page.goto(base + metaLanding);
+      await page.goto(base + '/career-reading?tblci=preview-qa');
+      await page.getByRole('link', { name: /Start my palm reading/i }).first().click();
+      await page.waitForURL(base + '/?tblci=preview-qa');
+      await page.waitForFunction(() => sessionStorage.getItem('astrorekha_palm_preview_excluded') === '1');
+      const skipPalm = async () => {
+        await page.goto(base + '/onboarding/step-13');
+        await page.getByRole('button', { name: 'Skip', exact: true }).click();
+        await page.waitForURL(base + '/onboarding/step-14');
+      };
+      await skipPalm();
+      await page.goto(base + paywall);
+      await page.getByRole('heading', { name: 'Get personalized guidance from Rekha' }).waitFor();
+      await page.locator('img[src="/palm.png"]').first().waitFor();
+      assert.equal(await report.count(), 0, 'A previous Meta visit must not show the report for a Taboola click');
+
+      await page.goto(base + metaLanding);
+      await page.waitForFunction(() => sessionStorage.getItem('astrorekha_palm_preview_excluded') === null);
+      await page.goto(base + paywall);
+      await page.getByRole('heading', { name: 'Get personalized guidance from Rekha' }).waitFor();
+      assert.equal(await report.count(), 0, 'A fresh visit must clear the previous skip');
+      await skipPalm();
+      await page.goto(base + '/onboarding/bundle-pricing-b');
+      await page.waitForURL(base + paywall);
+      await report.first().waitFor();
+      assert.deepEqual(record.errors, []);
+      await context.close();
+      console.log('PASS Taboola pre-lander excludes the skipped-palm preview after a prior Meta visit');
+    }
     for (const gateway of ['payu', 'paytm', 'pinelabs']) for (const outcome of ['paid', 'failed']) {
       const { context, page, record, id } = await fixture({ gateway, outcome });
       const hero = await page.getByRole('heading', { name: 'Your Palm Reading', exact: true }).boundingBox();
@@ -190,7 +225,7 @@ fs.mkdirSync(out, { recursive: true });
       const { context, page, record } = await fixture({ restore: true, otherEmail });
       if (otherEmail) {
         await page.getByRole('radiogroup', { name: 'Reading bundles' }).waitFor();
-        assert.equal(await page.evaluate(key => localStorage.getItem(key), pendingKey), null);
+        await page.waitForFunction(key => localStorage.getItem(key) === null, pendingKey);
         assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('astrorekha_pending_payu_history'))))[0].email, 'someone-else@example.com');
       } else await page.waitForURL(base + '/onboarding/bundle-upsell');
       assert.equal(record.starts.length, 0); assert.deepEqual(record.errors, []);
