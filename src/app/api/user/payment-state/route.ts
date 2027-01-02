@@ -1,156 +1,37 @@
-
-import { getErrorMessage } from "@/lib/error-message";
+import { reportSessionUser } from "@/lib/report-session";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { reconcilePaidPaymentsForEmail } from "@/lib/payment-reconciliation";
-
-export const dynamic = "force-dynamic";
-
-const SUCCESS_STATUSES = ["paid", "success", "captured"];
-const BUNDLE_PAYMENT_TYPES = ["bundle", "bundle_payment"];
+import { mainCheckoutOrder, mainCheckoutOwner } from "@/lib/main-checkout-owner";
+import { privateCustomerHeaders } from "@/lib/customer-email-auth";
 
 export async function GET(request: NextRequest) {
-  try {
-    const emailParam = request.nextUrl.searchParams.get("email");
-    const userIdParam = request.nextUrl.searchParams.get("userId");
-    if (!emailParam && !userIdParam) {
-      return NextResponse.json({ error: "email or userId is required" }, { status: 400 });
-    }
+  const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: privateCustomerHeaders });
+  const userId = mainCheckoutOwner(request);
+  if (!userId) return reply({ error: "Sign in to view your payment status." }, 401);
+  const orderId = mainCheckoutOrder(request);
+  if (!reportSessionUser(request) && !orderId) return reply({ error: "Sign in to view your payment status." }, 401);
+  const db = getSupabaseAdmin();
+  let paymentQuery = db.from("payments").select("type,bundle_id,payment_status,fulfilled_at").eq("user_id", userId)
+    .is("account_reset_at", null).order("created_at", { ascending: false }).limit(30);
+  if (!reportSessionUser(request) && orderId) paymentQuery = paymentQuery.eq("id", orderId);
+  const [account, orders] = await Promise.all([
+    db.from("users").select("id,email,password_hash,payment_status").eq("id", userId).maybeSingle(),
+    paymentQuery,
+  ]);
+  if (account.error || orders.error) return reply({ error: "Unable to check your payments." }, 503);
+  const requestedEmail = request.nextUrl.searchParams.get("email")?.trim().toLowerCase();
+  if (!account.data || (requestedEmail && requestedEmail !== account.data.email?.trim().toLowerCase()))
+    return reply({ error: "Sign in with the email used at checkout." }, 401);
 
-    const email = emailParam?.toLowerCase().trim() || "";
-    const userId = userIdParam?.trim() || "";
-    if (!email && !userId) {
-      return NextResponse.json({ error: "Invalid email or userId" }, { status: 400 });
-    }
-
-    const supabase = getSupabaseAdmin();
-
-    let user: { id: string; email?: string; password_hash?: string; bundle_purchased?: string; payment_status?: string } | null = null;
-
-    if (email) {
-      const { data } = await supabase
-        .from("users")
-        .select("id, email, password_hash, bundle_purchased, payment_status")
-        .eq("email", email)
-        .limit(1)
-        .maybeSingle();
-      if (data) user = data;
-    }
-
-    if (!user && userId) {
-      const { data } = await supabase
-        .from("users")
-        .select("id, email, password_hash, bundle_purchased, payment_status")
-        .eq("id", userId)
-        .limit(1)
-        .maybeSingle();
-      if (data) user = data;
-    }
-
-    const paidByEmailPromise = email
-      ? supabase
-          .from("payments")
-          .select("id, type, bundle_id, payment_status, user_id, created_at")
-          .eq("customer_email", email)
-          .is("account_reset_at", null)
-          .in("payment_status", SUCCESS_STATUSES)
-          .order("created_at", { ascending: false })
-          .limit(20)
-      : Promise.resolve({ data: [] });
-
-    const paidByUserPromise = userId
-      ? supabase
-          .from("payments")
-          .select("id, type, bundle_id, payment_status, user_id, created_at")
-          .eq("user_id", userId)
-          .is("account_reset_at", null)
-          .in("payment_status", SUCCESS_STATUSES)
-          .order("created_at", { ascending: false })
-          .limit(20)
-      : Promise.resolve({ data: [] });
-
-    const pendingByEmailPromise = email
-      ? supabase
-          .from("payments")
-          .select("id")
-          .eq("customer_email", email)
-          .is("account_reset_at", null)
-          .in("payment_status", ["created", "pending"])
-          .limit(20)
-      : Promise.resolve({ data: [] });
-
-    const pendingByUserPromise = userId
-      ? supabase
-          .from("payments")
-          .select("id")
-          .eq("user_id", userId)
-          .is("account_reset_at", null)
-          .in("payment_status", ["created", "pending"])
-          .limit(20)
-      : Promise.resolve({ data: [] });
-
-    const [{ data: paidByEmail }, { data: paidByUser }, { data: pendingByEmail }, { data: pendingByUser }] =
-      await Promise.all([paidByEmailPromise, paidByUserPromise, pendingByEmailPromise, pendingByUserPromise]);
-
-    const paidMap = new Map<string, { id: string; type?: string; bundle_id?: string; payment_status?: string; user_id?: string; created_at?: string }>();
-    [...(paidByEmail || []), ...(paidByUser || [])].forEach((row) => {
-      if (row?.id) paidMap.set(row.id, row);
-    });
-    const paidPayments = Array.from(paidMap.values());
-
-    const pendingMap = new Map<string, { id: string; type?: string; bundle_id?: string; payment_status?: string; user_id?: string; created_at?: string }>();
-    [...(pendingByEmail || []), ...(pendingByUser || [])].forEach((row) => {
-      if (row?.id) pendingMap.set(row.id, row);
-    });
-    const pendingPayments = Array.from(pendingMap.values());
-
-    const hasPaidPayment = paidPayments.length > 0;
-    const hasPaidBundlePayment = paidPayments.some((payment) => {
-      const type = (payment?.type || "").toLowerCase().trim();
-      return BUNDLE_PAYMENT_TYPES.includes(type);
-    });
-    const hasPendingPayment = pendingPayments.length > 0;
-
-    let latestBundleId: string | null = null;
-    for (const p of paidPayments) {
-      if ((p.type === "bundle" || p.type === "bundle_payment") && p.bundle_id) {
-        latestBundleId = p.bundle_id;
-        break;
-      }
-    }
-
-    if (hasPaidPayment && user?.id && email) {
-      try {
-        const reconciliation = await reconcilePaidPaymentsForEmail({
-          supabase,
-          userId: user.id,
-          email,
-        });
-        if (!latestBundleId && reconciliation.latestBundleId) {
-          latestBundleId = reconciliation.latestBundleId;
-        }
-      } catch (error) {
-        console.error("[payment-state] reconciliation error:", error);
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      email: email || null,
-      requestedUserId: userId || null,
-      hasPaidPayment,
-      hasPaidBundlePayment,
-      hasPendingPayment,
-      hasRegisteredAccount: !!user?.password_hash,
-      latestBundleId,
-      userId: user?.id || null,
-      paymentStatus: user?.payment_status || null,
-    });
-  } catch (error) {
-    console.error("[payment-state] error:", error);
-    return NextResponse.json(
-      { success: false, error: getErrorMessage(error) || "Failed to check payment state" },
-      { status: 500 }
-    );
-  }
+  const accountStatus = account.data.payment_status;
+  const statuses = orders.data || [];
+  const paid = statuses.filter(order => ["paid", "success", "captured"].includes(order.payment_status)
+    && (order.fulfilled_at || ["paid", "success", "captured"].includes(accountStatus)));
+  const bundle = paid.find(order => ["bundle", "bundle_payment"].includes(order.type));
+  return reply({
+    success: true, hasPaidPayment: paid.length > 0, hasPaidBundlePayment: !!bundle,
+    hasPendingPayment: statuses.some(order => ["created", "pending"].includes(order.payment_status)),
+    hasRegisteredAccount: !!account.data.password_hash, latestBundleId: bundle?.bundle_id || null,
+    userId, paymentStatus: account.data.payment_status || null,
+  });
 }

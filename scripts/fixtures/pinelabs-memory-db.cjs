@@ -32,7 +32,7 @@ exports.memoryDb = function () {
    else if(value.startsWith('gateway.is.null,'))filters.push(r=>r.gateway!=='pinelabs'||(r.app_id==='vedicrekha'&&r.funnel_id==='main'));
    else if(value.includes('.eq.')){const parts=[...value.matchAll(/(\w+)\.eq\.("(?:\\.|[^"\\])*"|[^,]+)/g)].map(m=>[m[1],m[2].startsWith('"')?JSON.parse(m[2]):m[2]]);filters.push(r=>parts.some(([k,v])=>r[k]===v));}
    return q
-  },order(k,o={}){ordering=[k,o];return q},limit(n){rowLimit=n;return q},insert(v){operation='insert';values=v;return q},upsert(v,options={}){operation='upsert';values=v;upsertOptions=options;return q},update(v){operation='update';values=v;return q},delete(){operation='delete';return q},maybeSingle(){one=true;return run()},single(){one=true;return run()},abortSignal(){return q},then(ok,bad){return run().then(ok,bad)}};
+  },not(k,op,v){if(op!=='is'||v!==null)throw Error('Unsupported fixture filter');filters.push(r=>r[k]!=null);return q},order(k,o={}){ordering=[k,o];return q},limit(n){rowLimit=n;return q},insert(v){operation='insert';values=v;return q},upsert(v,options={}){operation='upsert';values=v;upsertOptions=options;return q},update(v){operation='update';values=v;return q},delete(){operation='delete';return q},maybeSingle(){one=true;return run()},single(){one=true;return run()},abortSignal(){return q},then(ok,bad){return run().then(ok,bad)}};
   return q;
  }};return db;
 };

@@ -170,7 +170,7 @@ export default function ChatPage() {
   const [countdownNow, setCountdownNow] = useState(() => Date.now());
 
   // Backend balance stays coin-based while the chat UI presents questions.
-  const { coins, deductCoins, setCoins } = useUserStore();
+  const { coins, setCoins } = useUserStore();
   const questionBalance = toQuestionCount(coins);
   const unlimitedPassRemainingSeconds = unlimitedPassEndsAt
     ? Math.max(0, Math.floor((new Date(unlimitedPassEndsAt).getTime() - countdownNow) / 1000))
@@ -647,41 +647,11 @@ export default function ChatPage() {
 
       // Load chat history from Supabase
       try {
-        let { data: chatDoc } = await supabase
+        const { data: chatDoc } = await supabase
           .from("chat_messages")
           .select("*")
           .eq("id", userId)
           .maybeSingle();
-
-        // Fallback: if user upgraded from anon to registered ID and old chat row still exists on anon ID,
-        // load that history and migrate it to current user ID.
-        if (!chatDoc) {
-          const anonId = sessionHints.getItem("astrorekha_anon_id");
-          if (anonId && anonId !== userId) {
-            const { data: anonChatDoc } = await supabase
-              .from("chat_messages")
-              .select("*")
-              .eq("id", anonId)
-              .maybeSingle();
-
-            if (anonChatDoc?.messages?.length) {
-              chatDoc = anonChatDoc;
-
-              // Best-effort migration to current ID.
-              await supabase.from("chat_messages").upsert(
-                {
-                  id: userId,
-                  messages: anonChatDoc.messages,
-                  updated_at: new Date().toISOString(),
-                },
-                { onConflict: "id" }
-              );
-
-              // Best-effort cleanup of old anon row.
-              await supabase.from("chat_messages").delete().eq("id", anonId);
-            }
-          }
-        }
 
         if (chatDoc?.messages && chatDoc.messages.length > 0) {
           const loadedMessages: Message[] = chatDoc.messages.map((m: StoredMessage) => ({
@@ -894,22 +864,7 @@ export default function ChatPage() {
           setUnlimitedPassEndsAt(data.unlimitedPassEndsAt);
         }
 
-        if (!unlimitedActiveForThisMessage && !data.unlimitedPassActive) {
-          deductCoins(COINS_PER_QUESTION);
-
-          try {
-            const userId = userIdForMessage;
-            const { data: currentUser } = await supabase.from("users").select("coins").eq("id", userId).single();
-            if (currentUser) {
-              await supabase.from("users").update({
-                coins: Math.max(0, (currentUser.coins || 0) - COINS_PER_QUESTION),
-                updated_at: new Date().toISOString(),
-              }).eq("id", userId);
-            }
-          } catch (err) {
-            console.error("Failed to persist question deduction:", err);
-          }
-        }
+        if (typeof data.remainingCoins === "number") setCoins(data.remainingCoins);
       }
     } catch (error) {
       console.error("Chat error:", error);

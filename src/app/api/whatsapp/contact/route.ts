@@ -1,3 +1,6 @@
+import { mainCheckoutOwner, setMainCheckoutOwner } from "@/lib/main-checkout-owner";
+import { randomUUID } from "node:crypto";
+import { sameOrigin } from "@/lib/purchase-access/security";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { normalizeIndianWhatsappNumber } from "@/lib/whatsapp";
@@ -30,20 +33,27 @@ function signName(value: unknown): string | null {
 }
 
 export async function POST(request: NextRequest) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   try {
     const body = await request.json();
     const email = cleanEmail(body.email);
-    const userId = cleanText(body.userId);
+
     const whatsappNumber = normalizeIndianWhatsappNumber(body.whatsappNumber);
 
-    if (!email || !userId || !whatsappNumber) {
+    if (!email || !whatsappNumber) {
       return NextResponse.json(
-        { success: false, error: "email, userId, and a valid WhatsApp number are required" },
+        { success: false, error: "email and a valid WhatsApp number are required" },
         { status: 400 }
       );
     }
 
     const supabase = getSupabaseAdmin();
+    const owner = mainCheckoutOwner(request);
+    const account = await supabase.from("users").select("id").eq("email", email).maybeSingle();
+    if (account.error) throw account.error;
+    // Do not modify an existing customer's contact details from an unsigned lead.
+    if (account.data && account.data.id !== owner) return NextResponse.json({ success: true, whatsappNumber });
+    const userId = account.data?.id || `anon_${randomUUID()}`;
     const nowIso = new Date().toISOString();
     const source = cleanText(body.source) || "onboarding_step_15";
     const zodiacSign = cleanText(body.zodiacSign);
@@ -76,9 +86,11 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    const { error: userError } = await supabase
-      .from("users")
-      .upsert(userPayload, { onConflict: "id" });
+    const users = supabase.from("users");
+    const { error: userError } = await (account.data
+      ? users.update(userPayload).eq("id", userId)
+      : users.insert(userPayload));
+    if (userError?.code === "23505") return NextResponse.json({ success: true, whatsappNumber });
 
     if (userError) {
       console.error("[whatsapp/contact] user upsert failed", userError);
@@ -116,7 +128,7 @@ export async function POST(request: NextRequest) {
       email,
       whatsappNumber,
       source,
-      unlockedFeatures: body.unlockedFeatures || {},
+      unlockedFeatures: {},
       zodiacSign,
       sunSign,
       moonSign,
@@ -134,7 +146,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, whatsappNumber });
+    return setMainCheckoutOwner(NextResponse.json({ success: true, whatsappNumber }), userId);
   } catch (error) {
     console.error("[whatsapp/contact] unexpected error", error);
     return NextResponse.json({ success: false, error: "failed_to_save_contact" }, { status: 500 });

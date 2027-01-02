@@ -51,7 +51,7 @@ stub('../src/lib/payments/providers', {
     return { gateway: g, action: '/fixture-checkout' };
   },
 });
-stub('../src/lib/payu-checkout-user', { ensurePaymentUser: async () => 'fixture-user' });
+stub('../src/lib/payu-checkout-user', { ensurePaymentUser: async ({ onCreated }) => { onCreated?.('fixture-user'); return 'fixture-user'; } });
 stub('../src/lib/checkout-report-inputs', { saveCheckoutReportInputs: async () => {} });
 stub('../src/lib/whatsapp-subscriber', { upsertWhatsappSubscriber: async () => {} });
 stub('../src/lib/marketing-events', { recordMarketingEvent: async () => {} });

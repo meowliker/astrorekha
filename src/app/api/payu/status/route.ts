@@ -1,3 +1,5 @@
+import { mainCheckoutOwner } from "@/lib/main-checkout-owner";
+import { privateCustomerHeaders } from "@/lib/customer-email-auth";
 import { isSuperProfileSetupPurchase, SUPERPROFILE_LINK_FIELDS, superProfileFinanceTime } from "@/lib/superprofile-finance";
 import { priceExperimentTags } from "@/lib/bundle-price-test";
 import { canReadSuperProfileOrder } from "@/lib/superprofile-customer";
@@ -96,7 +98,8 @@ export async function GET(request: NextRequest) {
       }
       const order = await (gateway === "shiprocket" ? reconcileShiprocketOrder : gateway === "airpay" ? reconcileAirpayOrder : gateway === "pinelabs" ? reconcilePineLabsOrder : reconcilePaytmOrder)(txnid);
       let checkoutUrl: string | undefined;
-      if (gateway === "shiprocket" && ["created", "pending"].includes(order.payment_status)) {
+      const ownsOrder = !!order.user_id && mainCheckoutOwner(request) === order.user_id;
+      if (ownsOrder && gateway === "shiprocket" && ["created", "pending"].includes(order.payment_status)) {
         // Reopen only the existing, unexpired session after server reconciliation.
         // A missing session must not hide the payment's verified status.
         try {
@@ -109,8 +112,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, gateway, status: order.payment_status === "paid" && !order.fulfilled_at ? "pending" : order.payment_status,
         ...(checkoutUrl ? { checkoutUrl } : {}),
         ...priceExperimentTags(order), purchaseEventId: order.payu_txn_id || order.id, paidAt: order.paid_at || order.fulfilled_at,
-        amount: order.amount / 100, userId: order.user_id, type: order.type, bundleId: order.bundle_id, feature: order.feature,
-        gatewayTransactionId: order.gateway_transaction_id, taboolaPurchase: taboolaPurchaseForOrder(order) }, { headers: { "Cache-Control": "no-store" } });
+        ...(ownsOrder ? { amount: order.amount / 100, userId: order.user_id, type: order.type, bundleId: order.bundle_id, feature: order.feature,
+          gatewayTransactionId: order.gateway_transaction_id, taboolaPurchase: taboolaPurchaseForOrder(order) } : {}) }, { headers: { "Cache-Control": "no-store" } });
     }
     const supabase = getSupabaseAdmin();
     const { data: payment, error: lookupError } = await supabase
@@ -133,19 +136,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Payment not found" }, { status: 404 });
     }
 
+    const ownsOrder = !!payment.user_id && mainCheckoutOwner(request) === payment.user_id;
     if (SUCCESS_STATUSES.has(normalizeStatus(payment?.payment_status)) && payment.fulfilled_at) {
       return NextResponse.json({
         success: true,
         status: "paid",
         ...priceExperimentTags(payment), purchaseEventId: payment.payu_txn_id || payment.id, paidAt: payment.paid_at || payment.fulfilled_at,
         amount: payment.amount / 100,
-        userId: payment?.user_id || null,
+        userId: ownsOrder ? payment.user_id : null,
         type: payment?.type || null,
         bundleId: payment?.bundle_id || null,
         feature: payment?.feature || null,
-        payuPaymentId: payment?.payu_payment_id || null,
-        taboolaPurchase: taboolaPurchaseForOrder(payment, process.env.PAYU_MODE === "live"),
-      });
+        payuPaymentId: ownsOrder ? payment.payu_payment_id : null,
+        taboolaPurchase: ownsOrder ? taboolaPurchaseForOrder(payment, process.env.PAYU_MODE === "live") : undefined,
+      }, { headers: privateCustomerHeaders });
     }
 
     const payuTxn = await verifyPayUTransaction(txnid);
@@ -154,7 +158,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         status: "pending",
-        userId: payment?.user_id || null,
+        userId: ownsOrder ? payment.user_id : null,
         type: payment?.type || null,
         bundleId: payment?.bundle_id || null,
       });
@@ -166,10 +170,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         status: "pending",
-        userId: payment?.user_id || null,
+        userId: ownsOrder ? payment.user_id : null,
         type: payment?.type || null,
         bundleId: payment?.bundle_id || null,
-        payuPaymentId: payuTxn.mihpayid || null,
+        payuPaymentId: ownsOrder ? payuTxn.mihpayid : null,
       });
     }
 
@@ -206,15 +210,15 @@ export async function GET(request: NextRequest) {
       status: result.success ? "paid" : payuStatus,
       ...priceExperimentTags(payment), purchaseEventId: payment.payu_txn_id || payment.id, paidAt: completed?.paid_at || completed?.fulfilled_at || payment.paid_at || payment.fulfilled_at,
       amount: payment.amount / 100,
-      userId: result.userId || payment?.user_id || null,
+      userId: ownsOrder && (!result.userId || result.userId === payment.user_id) ? payment.user_id : null,
       type: payment.type || null,
       bundleId: payment.bundle_id || null,
       feature: payment.feature || null,
-      payuPaymentId: payuTxn.mihpayid || null,
-      taboolaPurchase: result.success && completed?.fulfilled_at
+      payuPaymentId: ownsOrder ? payuTxn.mihpayid : null,
+      taboolaPurchase: ownsOrder && result.success && completed?.fulfilled_at
         ? taboolaPurchaseForOrder({ ...payment, ...completed, payment_status: "paid" }, process.env.PAYU_MODE === "live")
         : undefined,
-    });
+    }, { headers: privateCustomerHeaders });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to check PayU status";
     console.error("[payu/status] error", error);

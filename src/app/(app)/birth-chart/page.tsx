@@ -107,7 +107,7 @@ function IndianBirthChartPage() {
   const getUserChartId = () => {
     const birthDate = getBirthDate();
     const birthTime = getBirthTime();
-    return `chart_${birthDate}_${birthTime}_${birthPlace || 'unknown'}`.replace(/[^a-zA-Z0-9_]/g, '_');
+    return `account_${sessionHints.getItem("astrorekha_user_id")}_chart_${birthDate}_${birthTime}_${birthPlace || 'unknown'}`.replace(/[^a-zA-Z0-9_-]/g, '_');
   };
 
   // Load user data from Supabase first, then fallback to onboarding store

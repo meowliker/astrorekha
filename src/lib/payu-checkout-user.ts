@@ -7,6 +7,7 @@ export async function ensurePaymentUser(params: {
   userId?: string;
   email?: string;
   whatsappNumber?: string;
+  onCreated?: (id: string) => void;
 }): Promise<string | null> {
   const { supabase } = params;
   const id = String(params.userId || "").trim();
@@ -54,5 +55,6 @@ export async function ensurePaymentUser(params: {
     }
     throw error;
   }
+  params.onCreated?.(id);
   return id;
 }

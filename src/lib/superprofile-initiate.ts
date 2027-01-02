@@ -1,3 +1,4 @@
+import { setMainCheckoutOrder } from "./main-checkout-owner";
 import { createHmac } from "node:crypto";
 import { verifyCheckoutSession } from "./checkout-session";
 import { NextRequest, NextResponse } from "next/server";
@@ -93,10 +94,11 @@ export async function initiateSuperProfile(request:NextRequest, body:Input, pric
         pending = true;
       }
     }
-    return superProfileOwnerResponse(withCheckoutAttribution(NextResponse.json({
+    const response = superProfileOwnerResponse(withCheckoutAttribution(NextResponse.json({
       gateway:"superprofile", txnId:order.id, action, pending, checkPaymentStatus,
       ...(hosted ? {taboolaCheckout:true} : {}),
       amount:(order.amount/100).toFixed(2), productInfo:orderProductDisplayName(order),
     }),order.id),user);
+    return quote.type === "bundle" ? setMainCheckoutOrder(response, order.id) : response;
   }catch(e){return NextResponse.json({error:e instanceof ReceiptError?e.message:"Checkout is temporarily unavailable"},{status:e instanceof ReceiptError?e.status:503,headers:{"Cache-Control":"private, no-store"}});}
 }

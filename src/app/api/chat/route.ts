@@ -466,7 +466,8 @@ export async function POST(request: NextRequest) {
     if (accountId && requestUserId && accountId !== requestUserId) {
       return NextResponse.json({ error: "account_mismatch" }, { status: 403 });
     }
-    userId = accountId || requestUserId || null;
+    if (!accountId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    userId = accountId;
 
     if (!message) {
       return NextResponse.json(
@@ -596,8 +597,15 @@ If the user's question is about job/career/profession:
     const { reply, followUpQuestions } = extractFollowUpQuestions(advisorText(rawReply, rekha), String(message || ""));
     if (!reply.trim()) throw new Error("Chat provider returned an empty reply");
 
+    let remainingCoins: number | null = null;
+    if (!activeUnlimitedPass) {
+      const spent = await getSupabaseAdmin().rpc("charge_chat_question", { p_user: userId });
+      if (spent.error) throw spent.error;
+      if (typeof spent.data !== "number") return NextResponse.json({ error: "NO_QUESTIONS_LEFT" }, { status: 402 });
+      remainingCoins = spent.data;
+    }
     return NextResponse.json({
-      reply,
+      reply, remainingCoins,
       followUpQuestions,
       usage: replyUsage,
       unlimitedPassActive: !!activeUnlimitedPass,

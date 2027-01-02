@@ -1,3 +1,4 @@
+import { reportSessionUser } from "@/lib/report-session";
 
 import { getErrorMessage } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
@@ -7,30 +8,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-    const email = searchParams.get("email");
-
-    if (!userId && !email) {
-      return NextResponse.json(
-        { error: "User ID or email is required" },
-        { status: 400 }
-      );
-    }
-
-    const supabase = getSupabaseAdmin();
-
-    let userData: Record<string, unknown> | null = null;
-
-    if (userId) {
-      const { data } = await supabase.from("users").select("*").eq("id", userId).single();
-      if (data) userData = data;
-    }
-
-    if (!userData && email) {
-      const { data } = await supabase.from("users").select("*").eq("email", email.toLowerCase()).limit(1).single();
-      if (data) userData = data;
-    }
+    const userId = reportSessionUser(request);
+    if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    const { data: userData, error } = await getSupabaseAdmin().from("users")
+      .select("trial_completed, trial_ended_at, subscription_plan, subscription_status, subscription_cancelled, payment_status")
+      .eq("id", userId).maybeSingle();
+    if (error) throw error;
 
     if (!userData) {
       return NextResponse.json({

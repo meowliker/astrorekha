@@ -65,6 +65,7 @@ export default function LoginPage() {
     const storedEmail = readSessionHint("astrorekha_email") || "";
     const initialEmail = (queryEmail || storedEmail).trim().toLowerCase();
     if (initialEmail) {
+      if (new URLSearchParams(window.location.search).get("method") === "code") setShowOtpModal(true);
       setEmail(initialEmail);
       setOtpEmail(initialEmail);
       setForgotEmail(initialEmail);
@@ -122,7 +123,6 @@ export default function LoginPage() {
       // Save user info to localStorage
       saveLoginUserId(user.id);
       writeSessionHint("astrorekha_email", user.email || "");
-      writeSessionHint("astrorekha_password", password); // For delete account verification
       
       // Set access cookie via API
       try {
@@ -242,6 +242,13 @@ export default function LoginPage() {
 
       if (!response.ok) {
         throw new Error(data.error || "Invalid OTP");
+      }
+
+      if (data.requiresPasswordSetup) {
+        clearCustomerSessionCache();
+        setShowOtpModal(false);
+        setPurchaseVerified(true);
+        return;
       }
 
       // Login successful

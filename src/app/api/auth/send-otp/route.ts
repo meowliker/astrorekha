@@ -1,15 +1,9 @@
-import { randomInt } from "node:crypto";
-
+import { allowEmailAuthAttempt, createEmailSignInCode, normalizedCustomerEmail, saveEmailChallenge } from "@/lib/customer-email-auth";
 import { getErrorMessage } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { sendEmail } from "@/lib/brevo";
 import nodemailer from "nodemailer";
-
-// Generate 6-digit OTP
-function generateOTP(): string {
-  return randomInt(100000, 1000000).toString();
-}
 
 // Create email transporter
 function createTransporter() {
@@ -26,13 +20,17 @@ export async function POST(request: NextRequest) {
   try {
     const { email } = await request.json();
 
-    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const normalizedEmail = normalizedCustomerEmail(email);
 
     if (!normalizedEmail) {
       return NextResponse.json(
         { success: false, error: "Email is required" },
         { status: 400 }
       );
+    }
+
+    if (!await allowEmailAuthAttempt(request, normalizedEmail, "send")) {
+      return NextResponse.json({ error: "RATE_LIMITED", message: "Please wait before requesting another email." }, { status: 429 });
     }
 
     const supabase = getSupabaseAdmin();
@@ -56,22 +54,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate OTP
-    const otp = generateOTP();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    // Store OTP in Supabase (upsert by email)
-    const { error: saveError } = await supabase
-      .from("otp_codes")
-      .upsert({
-        email: normalizedEmail,
-        otp,
-        expires_at: expiresAt.toISOString(),
-        verified: false,
-        created_at: new Date().toISOString(),
-      }, { onConflict: "email" });
-
-    if (saveError) return NextResponse.json({ error: "OTP_UNAVAILABLE", message: "We couldn’t prepare your email code. Please retry." }, { status: 503 });
+    const otp = createEmailSignInCode();
+    await saveEmailChallenge(normalizedEmail, "signin", otp, 10);
 
     const html = `
       <!DOCTYPE html>

@@ -1,3 +1,4 @@
+import { allowEmailAuthAttempt, normalizedCustomerEmail, saveEmailChallenge } from "@/lib/customer-email-auth";
 
 import { getErrorMessage } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,39 +17,21 @@ function createTransporter() {
   });
 }
 
-function getResetBaseUrl(request: NextRequest): string {
-  const configuredUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
-
-  if (
-    configuredUrl &&
-    !configuredUrl.includes("localhost") &&
-    !configuredUrl.includes("127.0.0.1")
-  ) {
-    return configuredUrl;
-  }
-
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const host = forwardedHost || request.headers.get("host") || "";
-
-  if (host && !host.includes("localhost") && !host.includes("127.0.0.1")) {
-    const protocol = request.headers.get("x-forwarded-proto") || "https";
-    return `${protocol}://${host}`.replace(/\/+$/, "");
-  }
-
-  return "https://astrorekha.com";
-}
-
 export async function POST(request: NextRequest) {
   try {
     const { email } = await request.json();
 
-    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const normalizedEmail = normalizedCustomerEmail(email);
 
     if (!normalizedEmail) {
       return NextResponse.json(
         { success: false, error: "Email is required" },
         { status: 400 }
       );
+    }
+
+    if (!await allowEmailAuthAttempt(request, normalizedEmail, "send")) {
+      return NextResponse.json({ error: "RATE_LIMITED", message: "Please wait before requesting another email." }, { status: 429 });
     }
 
     const supabase = getSupabaseAdmin();
@@ -68,21 +51,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate a secure reset token and store it
     const resetToken = crypto.randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    await saveEmailChallenge(normalizedEmail, "reset", resetToken, 60);
 
-    await supabase
-      .from("otp_codes")
-      .upsert({
-        email: normalizedEmail,
-        otp: resetToken,
-        expires_at: expiresAt.toISOString(),
-        verified: false,
-        created_at: new Date().toISOString(),
-      }, { onConflict: "email" });
-
-    const resetLink = `${getResetBaseUrl(request)}/reset-password?token=${resetToken}&email=${encodeURIComponent(normalizedEmail)}`;
+    const resetLink = `https://astrorekha.com/reset-password?token=${resetToken}&email=${encodeURIComponent(normalizedEmail)}`;
 
     const html = `
       <!DOCTYPE html>

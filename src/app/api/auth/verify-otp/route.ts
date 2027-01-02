@@ -1,3 +1,5 @@
+import { allowEmailAuthAttempt, consumeEmailChallenge, normalizedCustomerEmail, privateCustomerHeaders } from "@/lib/customer-email-auth";
+import { freshGrant, hashSecret, setPasswordGrant } from "@/lib/purchase-access/security";
 
 import { getErrorMessage } from "@/lib/error-message";
 import { setReportSession } from "@/lib/report-session";
@@ -8,10 +10,10 @@ export async function POST(request: NextRequest) {
   try {
     const { email, otp } = await request.json();
 
-    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const normalizedEmail = normalizedCustomerEmail(email);
     const normalizedOtp = typeof otp === "string" ? otp.trim() : String(otp ?? "").trim();
 
-    if (!normalizedEmail || !normalizedOtp) {
+    if (!normalizedEmail || !/^\d{6}$/.test(normalizedOtp)) {
       return NextResponse.json(
         { success: false, error: "Email and OTP are required" },
         { status: 400 }
@@ -20,37 +22,11 @@ export async function POST(request: NextRequest) {
 
     const supabase = getSupabaseAdmin();
 
-    // Get stored OTP
-    const { data: otpData, error: otpError } = await supabase
-      .from("otp_codes")
-      .select("*")
-      .eq("email", normalizedEmail)
-      .maybeSingle();
-
-    if (otpError) return NextResponse.json({ error: "Verification is temporarily unavailable. Please retry." }, { status: 503 });
-
-    if (!otpData) {
-      return NextResponse.json(
-        { success: false, error: "No OTP found. Please request a new code." },
-        { status: 404 }
-      );
+    if (!await allowEmailAuthAttempt(request, normalizedEmail, "verify")) {
+      return NextResponse.json({ error: "Too many attempts. Please wait 15 minutes." }, { status: 429, headers: privateCustomerHeaders });
     }
-
-    // Check if OTP is expired
-    if (new Date(otpData.expires_at) < new Date()) {
-      await supabase.from("otp_codes").delete().eq("email", normalizedEmail);
-      return NextResponse.json(
-        { success: false, error: "OTP has expired. Please request a new code." },
-        { status: 400 }
-      );
-    }
-
-    // Verify OTP
-    if (String(otpData.otp) !== normalizedOtp) {
-      return NextResponse.json(
-        { success: false, error: "Invalid OTP. Please try again." },
-        { status: 400 }
-      );
+    if (!await consumeEmailChallenge(normalizedEmail, "signin", normalizedOtp)) {
+      return NextResponse.json({ error: "Invalid or expired code. Request a new code if needed." }, { status: 400, headers: privateCustomerHeaders });
     }
 
     // OTP is valid - get user data
@@ -76,10 +52,8 @@ export async function POST(request: NextRequest) {
       .update({ updated_at: new Date().toISOString() })
       .eq("id", userData.id);
 
-    // Delete used OTP
-    await supabase.from("otp_codes").delete().eq("email", normalizedEmail);
-
-    return setReportSession(NextResponse.json({
+    const response = setReportSession(NextResponse.json({
+      requiresPasswordSetup: !userData.password_hash,
       success: true,
       message: "OTP verified successfully",
       user: {
@@ -92,7 +66,12 @@ export async function POST(request: NextRequest) {
         bundlePurchased: userData.bundle_purchased,
         unlockedFeatures: userData.unlocked_features,
       },
-    }), userData.id);
+    }, { headers: privateCustomerHeaders }), userData.id);
+    if (userData.password_hash) return response;
+    const grant = freshGrant();
+    const result = await supabase.from("purchase_password_grants").insert({ token_hash: hashSecret(grant), user_id: userData.id });
+    if (result.error) throw result.error;
+    return setPasswordGrant(response, grant);
   } catch (error) {
     console.error("Verify OTP error:", error);
     return NextResponse.json(

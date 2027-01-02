@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 // Two different APIs for different content
 const OHMANDA_API_URL = "https://ohmanda.com/api/horoscope";
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     const cacheId = `horoscope_${sign}_${targetDate}`;
 
     // Check if horoscope is already cached for this sign+date
-    const { data: cached } = await supabase
+    const { data: cached } = await getSupabaseAdmin()
       .from("horoscope_cache")
       .select("horoscope")
       .eq("id", cacheId)
@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
     // Save to cache (non-blocking)
     (async () => {
       try {
-        await supabase.from("horoscope_cache").upsert({
+        await getSupabaseAdmin().from("horoscope_cache").upsert({
           id: cacheId,
           horoscope: { horoscope_data: horoscopeText },
           sign,

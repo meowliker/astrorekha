@@ -267,26 +267,20 @@ export default function EditProfilePage() {
   };
 
   const handleDeleteAccount = async () => {
-    // Verify password (simple check - in production, verify against Supabase Auth)
-    const storedPassword = sessionHints.getItem("astrorekha_password");
-    if (storedPassword && deletePassword !== storedPassword) {
-      setDeleteError("Incorrect password. Please try again.");
-      return;
-    }
-    
     setIsDeleting(true);
     setDeleteError("");
-    
     try {
-      const userId = sessionHints.getItem("astrorekha_user_id");
-      const userEmail = sessionHints.getItem("astrorekha_email");
-      
-      // Step 1: Delete from Supabase
-      if (userId) {
-        await supabase.from("users").delete().eq("id", userId);
-        await supabase.from("palm_readings").delete().eq("id", userId);
+      const response = await fetch("/api/account/delete", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        setDeleteError(error.error || "Unable to delete your account.");
+        setIsDeleting(false);
+        return;
       }
-      
+
       // Step 3: Clear all local data
       sessionHints.clear();
       

@@ -1,3 +1,4 @@
+import { reportSessionUser } from "@/lib/report-session";
 import { CLAUDE_MODEL, CLAUDE_GENERATION_OPTIONS } from "@/lib/ai-models";
 
 import type { NatalPromptData } from "@/lib/astrology-context-types";
@@ -86,12 +87,12 @@ import {WESTERN_REPORT_INSTRUCTIONS} from "@/lib/us-main/western-report";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const userId = searchParams.get("userId");
+  const userId = reportSessionUser(request);
   const period = searchParams.get("period") || "daily"; // daily, tomorrow, weekly, monthly
 
   if (!userId) {
     return NextResponse.json(
-      { success: false, error: "userId is required" },
+      { success: false, error: "Sign in required" },
       { status: 400 }
     );
   }

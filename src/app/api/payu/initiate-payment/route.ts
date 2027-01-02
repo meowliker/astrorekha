@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { mainCheckoutOwner, setMainCheckoutOrder, setMainCheckoutOwner } from "@/lib/main-checkout-owner";
+import { reportSessionUser } from "@/lib/report-session";
 import { GATEWAY_TEST_ID, gatewayTags } from "@/lib/gateway-test";
 import { checkoutAssignment } from "@/lib/gateway-test-server";
 import { readPriceAssignment } from "@/lib/bundle-price-test-server";
@@ -297,7 +300,7 @@ export async function POST(request: NextRequest) {
     }
     const supabase = getSupabaseAdmin();
     const checkoutWhatsappNumber =
-      requestedWhatsappNumber || (await getExistingWhatsappNumber(supabase, userId));
+      requestedWhatsappNumber || (await getExistingWhatsappNumber(supabase, mainCheckoutOwner(request) || undefined));
     const payuPhone = toPayUPhoneNumber(checkoutWhatsappNumber);
 
     if (type === "bundle" && !payuPhone) {
@@ -311,12 +314,39 @@ export async function POST(request: NextRequest) {
     // PayU v1 limits txnid to 25 characters; the same ID is our payments.id.
     const txnId = provider.createReportId();
 
+    const owner = mainCheckoutOwner(request);
+    const signedIn = reportSessionUser(request);
+    if (signedIn) {
+      const account = await supabase.from("users").select("email").eq("id", signedIn).maybeSingle();
+      if (account.error) throw account.error;
+      if (!account.data || (account.data.email || "").toLowerCase() !== normalizedEmail)
+        return NextResponse.json({ error: "Use the email on your signed-in account to continue." }, { status: 403 });
+    }
+    let newlyCreated: string | null = null;
     const resolvedPaymentUserId = await ensurePaymentUser({
       supabase,
-      userId,
+      userId: owner || `anon_${randomUUID()}`,
+      onCreated: id => { newlyCreated = id; },
       email: normalizedEmail,
       whatsappNumber: checkoutWhatsappNumber,
     });
+    const ownsCheckout = !!resolvedPaymentUserId && (resolvedPaymentUserId === owner || resolvedPaymentUserId === newlyCreated);
+    if (type !== "bundle" && !ownsCheckout) {
+      return NextResponse.json({ error: "Sign in to your AstroRekha account before purchasing." }, { status: 401 });
+    }
+    if (type === "bundle" && !ownsCheckout && resolvedPaymentUserId) {
+      const previous = await supabase.from("payments").select("id").eq("user_id", resolvedPaymentUserId)
+        .eq("customer_email", normalizedEmail).in("payment_status", ["paid", "success", "captured"])
+        .in("type", ["bundle", "bundle_payment"]).is("account_reset_at", null).limit(1).maybeSingle();
+      if (previous.error) throw previous.error;
+      if (previous.data) return NextResponse.json({ error: "This email already has a purchase. Please sign in to access it." }, { status: 409 });
+    }
+    metadata.userId = resolvedPaymentUserId || "";
+    const withOwner = (response: NextResponse) => {
+      if (!ownsCheckout || !resolvedPaymentUserId) return response;
+      setMainCheckoutOwner(response, resolvedPaymentUserId);
+      return type === "bundle" ? setMainCheckoutOrder(response, txnId) : response;
+    };
     const rekhaPass = type === CHAT_UNLIMITED_PASS_TYPE && await checkoutUsesRekha(request, resolvedPaymentUserId);
     const checkoutProductInfo = rekhaPass ? REKHA_CHAT_PASS_NAME : productInfo;
     // Prepare PayU parameters
@@ -337,7 +367,7 @@ export async function POST(request: NextRequest) {
 
     const nowIso = new Date().toISOString();
 
-    if (resolvedPaymentUserId === userId && resolvedPaymentUserId && birthDetailsSnapshot) {
+    if (ownsCheckout && resolvedPaymentUserId && birthDetailsSnapshot) {
       const birthFields = birthSnapshotToDbFields(birthDetailsSnapshot);
       const userBirthFields = birthSnapshotToUserDbFields(birthDetailsSnapshot);
 
@@ -364,7 +394,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (checkoutWhatsappNumber && resolvedPaymentUserId === userId) {
+    if (checkoutWhatsappNumber && ownsCheckout) {
       upsertWhatsappSubscriber({
         supabase,
         userId: resolvedPaymentUserId || userId || null,
@@ -501,7 +531,7 @@ export async function POST(request: NextRequest) {
       try {
         const checkout = await createGatewayCheckout(gateway, { kind: "reports", order: { id: txnId, gateway, currency: "INR", amount: toPaise(amount), customer_email: normalizedEmail,
           customer_name: firstName, customer_phone: payuPhone, payment_mode: paymentMode, product_name: checkoutProductInfo } });
-        return withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo: checkoutProductInfo }, { headers: { "Cache-Control": "no-store" } }), txnId);
+        return withOwner(withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking, ...(experiment ? gatewayTags(experiment.assignment) : {}), txnId, amount: amount.toFixed(2), productInfo: checkoutProductInfo }, { headers: { "Cache-Control": "no-store" } }), txnId));
       } catch {
         // A timeout does not mean a charge failed. Keep the saved order for reconciliation.
         return NextResponse.json({ error: "Payment checkout could not be opened. Please try again.", orderId: txnId }, { status: 503 });
@@ -511,7 +541,7 @@ export async function POST(request: NextRequest) {
       id: txnId, gateway, amount: toPaise(amount), currency: "INR", customer_email: normalizedEmail,
       payment_mode: paymentMode,
     }, payu: payuParams });
-    return withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking }), txnId);
+    return withOwner(withCheckoutAttribution(NextResponse.json({ ...checkout, ...checkoutTracking }), txnId));
   } catch (error: unknown) {
     console.error("PayU initiate payment error:", error);
     const errorMessage = error instanceof Error ? error.message : "Failed to initiate payment";

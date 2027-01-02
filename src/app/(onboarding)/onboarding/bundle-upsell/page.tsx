@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Activity, BarChart3, Briefcase, Calendar, Check, ChevronDown, Heart, Loader2, Moon, Sparkles, Star, Users } from "lucide-react";
 import { useUserStore } from "@/lib/user-store";
-import { supabase } from "@/lib/supabase";
 import { generateUserId } from "@/lib/user-profile";
 import { pixelEvents } from "@/lib/pixel-events";
 import Script from "next/script";
@@ -210,19 +209,6 @@ function BundleUpsellContent() {
   const selectedOfferLabel = selectedOfferNames.join(" + ");
   const selectedOfferPrice = selectedOffers.reduce((sum, offer) => sum + offer.price, 0);
 
-  // Fulfill checkout to unlock features in Supabase
-  const fulfillCheckout = async (bundleId: string) => {
-    try {
-      const userId = storeUserId || localStorage.getItem("astrorekha_user_id") || generateUserId();
-      
-      await supabase.from("users").update({
-        bundle_purchased: bundleId,
-      }).eq("id", userId);
-    } catch (err) {
-      console.error("Failed to fulfill bundle checkout:", err);
-    }
-  };
-
   // Route protection
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
@@ -251,8 +237,6 @@ function BundleUpsellContent() {
         // Legacy URL parameters are not proof of payment. Verified checkout
         // tracking is owned by the payment-status page and server fulfilment.
 
-        // Fulfill the checkout to unlock features
-        fulfillCheckout(selectedPlan);
       }
     } else {
       router.replace("/onboarding/bundle-pricing");

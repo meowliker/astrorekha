@@ -2,7 +2,7 @@ import {reportSessionUser} from "@/lib/report-session";
 import {customerMarket} from "@/lib/customer-market";
 import { NextRequest, NextResponse } from "next/server";
 import { fetchFromAstroEngine } from "@/lib/astro-client";
-import { supabase } from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getVedicSignsFromChart, VEDIC_SIGNS_CACHE_VERSION } from "@/lib/vedic-signs";
 
 import { getWesternSignsFromChart, WESTERN_CHART_VERSION } from "@/lib/western-zodiac";
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
     // Check cache first
     const cacheKey = (western ? WESTERN_CHART_VERSION + "_" : "") + generateCacheKey(String(monthNum), String(dayNum), String(yearNum), hour, minute, period, place, hasBirthTime);
     try {
-      const { data: cached } = await supabase.from("astrology_signs_cache").select("*").eq("id", cacheKey).single();
+      const { data: cached } = await getSupabaseAdmin().from("astrology_signs_cache").select("*").eq("id", cacheKey).single();
       if (cached) {
         return NextResponse.json({
           success: true,
@@ -173,7 +173,7 @@ export async function POST(request: NextRequest) {
 
     // Cache the signs result
     try {
-      await supabase.from("astrology_signs_cache").upsert({
+      await getSupabaseAdmin().from("astrology_signs_cache").upsert({
         id: cacheKey,
         data: signs,
         cached_at: new Date().toISOString(),
@@ -186,7 +186,7 @@ export async function POST(request: NextRequest) {
     try {
       const userId = request.headers.get("x-user-id");
       if (userId && !western) {
-        await supabase.from("natal_charts").upsert({
+        await getSupabaseAdmin().from("natal_charts").upsert({
           id: userId,
           chart: astroResult.chart,
           dasha: astroResult.dasha,

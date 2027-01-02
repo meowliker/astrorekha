@@ -15,20 +15,17 @@ export const revalidate = 0;
 
 const SUCCESS_STATUSES = ["paid", "success", "captured"];
 
-function normalizeId(value: string | null): string {
-  return String(value || "").trim();
-}
+
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = normalizeId(searchParams.get("userId"));
+    const userId = reportSessionUser(request);
 
     if (!userId) {
       return NextResponse.json({ active: false, shown: false, remainingSeconds: 0 });
     }
 
-    const isUS=reportSessionUser(request)===userId&&await customerMarket(userId)==='US';
+    const isUS=await customerMarket(userId)==='US';
     const usPass=isUS?await activeUsChatPass(userId):null;
     const supabase = getSupabaseAdmin();
     const [{ data: passRows, error: passError }, { data: shownRows, error: shownError }] = await Promise.all([

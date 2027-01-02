@@ -28,7 +28,7 @@ export async function superProfileCustomer(request: NextRequest, email: string) 
   const u = existing.data;
   if (payments.data || u && (u.password_hash || u.bundle_purchased || u.coins > 0 || ["paid","success","captured"].includes(u.payment_status)
     || Object.values(u.unlocked_features || {}).some(v=>v===true))) throw new ReceiptError("Sign in to your AstroRekha account before purchasing",401);
-  if (u) return u.id as string;
+  if (u) throw new ReceiptError("Sign in using your email code to continue checkout.", 401);
   const id = `anon_${randomUUID()}`;
   const saved = await db.from("users").insert({id,email,payment_status:"pending",coins:0,unlocked_features:{}});
   if (saved.error) throw new ReceiptError("Please retry checkout or sign in",503);

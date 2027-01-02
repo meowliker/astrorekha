@@ -26,7 +26,7 @@ const nextConfig = {
     "/api/admin/us-astro-map": ["./assets/pdf-fonts/**/*"],
   },
   async headers() {
-    return [{ source: "/palm-v1/:path*", headers: [{key: "Cache-Control", value: "public, max-age=86400"}] }, ...["/partner-analytics", "/admin/analytics-access"].map(source => ({
+    return [{ source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] }, { source: "/palm-v1/:path*", headers: [{key: "Cache-Control", value: "public, max-age=86400"}] }, ...["/partner-analytics", "/admin/analytics-access"].map(source => ({
       source,
       headers: [
         { key: "X-Frame-Options", value: "DENY" },

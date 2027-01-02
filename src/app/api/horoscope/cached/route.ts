@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 // Horoscope API - ohmanda.com (free, reliable)
 const OHMANDA_API_URL = "https://ohmanda.com/api/horoscope";
@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Try to get cached horoscope from Supabase
-    const { data: cachedRow } = await supabase.from("horoscope_cache").select("*").eq("id", cacheDocId).single();
+    const { data: cachedRow } = await getSupabaseAdmin().from("horoscope_cache").select("*").eq("id", cacheDocId).single();
     
     if (cachedRow) {
       return NextResponse.json({
@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
     // Save to Supabase cache (non-blocking to speed up response)
     (async () => {
       try {
-        await supabase.from("horoscope_cache").upsert({
+        await getSupabaseAdmin().from("horoscope_cache").upsert({
           id: cacheDocId,
           horoscope: normalizedData,
           sign,
@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
         }
 
         // Check if already cached
-        const { data: existing } = await supabase.from("horoscope_cache").select("id").eq("id", cacheDocId).single();
+        const { data: existing } = await getSupabaseAdmin().from("horoscope_cache").select("id").eq("id", cacheDocId).single();
         if (existing) {
           results[sign] = true; // Already cached
           continue;
@@ -214,7 +214,7 @@ export async function POST(request: NextRequest) {
 
         // Fetch and cache
         const apiResponse = await fetchHoroscopeFromAPI(sign, period, day);
-        await supabase.from("horoscope_cache").upsert({
+        await getSupabaseAdmin().from("horoscope_cache").upsert({
           id: cacheDocId,
           horoscope: apiResponse.data,
           sign,

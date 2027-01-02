@@ -1,17 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { reportSessionUser, setReportSession } from "@/lib/report-session";
 
-export async function POST(request: NextRequest) {
-  const response = NextResponse.json({ ok: true });
-
-  response.cookies.set({
-    name: "ar_access",
-    value: "1",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-
-  return response;
+export function POST(request: NextRequest) {
+  const user = reportSessionUser(request);
+  if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  return setReportSession(NextResponse.json({ success: true }), user);
 }

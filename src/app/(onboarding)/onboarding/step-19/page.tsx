@@ -54,7 +54,6 @@ function Step19Content() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [isPaymentEmailLocked, setIsPaymentEmailLocked] = useState(false);
-  const [accountAlreadyExists, setAccountAlreadyExists] = useState(false);
   const invoiceSendStartedRef = useRef(false);
 
   const onboardingData = useOnboardingStore();
@@ -200,7 +199,6 @@ function Step19Content() {
   // never from editable upsell_success/offers/session_id query parameters.
 
   const handleSignUp = async () => {
-    setAccountAlreadyExists(false);
     const checkoutEmail = (localStorage.getItem("astrorekha_checkout_email") || "").trim().toLowerCase();
     const enteredEmail = email.trim().toLowerCase();
 
@@ -250,8 +248,10 @@ function Step19Content() {
       const registerData = await registerResponse.json();
 
       if (!registerResponse.ok) {
-        if (registerData.error === "auth/email-already-in-use") {
-          setAccountAlreadyExists(true);
+        if (registerData.error === "auth/proof-required" || registerData.error === "auth/email-already-in-use") {
+          const method = registerData.error === "auth/proof-required" ? "&method=code" : "";
+          router.replace(`/login?email=${encodeURIComponent(enteredEmail)}&next=%2Freports${method}`);
+          return;
         }
         throw new Error(registerData.message || "Registration failed");
       }
@@ -360,7 +360,7 @@ function Step19Content() {
             });
             const chartResult = await chartRes.json();
             if (chartResult.success && chartResult.data) {
-              const cacheKey = `chart_${birthDate}_${birthTime}_${onboardingData.birthPlace || "unknown"}`.replace(/[^a-zA-Z0-9_]/g, "_") + "_vedic";
+              const cacheKey = `account_${uid}_chart_${birthDate}_${birthTime}_${onboardingData.birthPlace || "unknown"}`.replace(/[^a-zA-Z0-9_-]/g, "_") + "_vedic";
               const nowIso = new Date().toISOString();
               await supabase.from("birth_charts").upsert(
                 { id: cacheKey, data: { ...chartResult.data, cachedAt: nowIso }, cached_at: nowIso },
@@ -391,14 +391,7 @@ function Step19Content() {
   };
 
   const { triggerLight } = useHaptic();
-  const goToLogin = () => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (normalizedEmail) {
-      localStorage.setItem("astrorekha_email", normalizedEmail);
-      localStorage.setItem("astrorekha_checkout_email", normalizedEmail);
-    }
-    router.push(normalizedEmail ? `/login?email=${encodeURIComponent(normalizedEmail)}` : "/login");
-  };
+
 
   const handleContinue = () => {
     triggerLight();
@@ -594,25 +587,6 @@ function Step19Content() {
             </motion.p>
           )}
 
-          {accountAlreadyExists && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="rounded-xl border border-primary/30 bg-primary/10 p-3"
-            >
-              <p className="text-xs text-muted-foreground mb-3">
-                This email already has an AstroRekha account. Log in with this email to access your purchase.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={goToLogin}
-                className="w-full"
-              >
-                Log in to existing account
-              </Button>
-            </motion.div>
-          )}
         </div>
       </div>
 

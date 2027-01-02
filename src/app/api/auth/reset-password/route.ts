@@ -1,3 +1,4 @@
+import { allowEmailAuthAttempt, consumeEmailChallenge, normalizedCustomerEmail, privateCustomerHeaders } from "@/lib/customer-email-auth";
 
 import { getErrorMessage } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
@@ -8,44 +9,29 @@ export async function POST(request: NextRequest) {
   try {
     const { email, token, newPassword } = await request.json();
 
-    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const normalizedEmail = normalizedCustomerEmail(email);
 
-    if (!normalizedEmail || !token || !newPassword) {
+    if (!normalizedEmail || typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token) || typeof newPassword !== "string") {
       return NextResponse.json(
         { success: false, error: "Email, token, and new password are required" },
         { status: 400 }
       );
     }
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8 || Buffer.byteLength(newPassword, "utf8") > 72) {
       return NextResponse.json(
-        { success: false, error: "Password must be at least 6 characters" },
+        { success: false, error: "Use at least 8 characters and no more than 72 bytes." },
         { status: 400 }
       );
     }
 
     const supabase = getSupabaseAdmin();
 
-    // Verify the reset token
-    const { data: otpData } = await supabase
-      .from("otp_codes")
-      .select("*")
-      .eq("email", normalizedEmail)
-      .single();
-
-    if (!otpData || otpData.otp !== token) {
-      return NextResponse.json(
-        { success: false, error: "Invalid or expired reset link" },
-        { status: 400 }
-      );
+    if (!await allowEmailAuthAttempt(request, normalizedEmail, "verify")) {
+      return NextResponse.json({ error: "Too many attempts. Please wait 15 minutes." }, { status: 429, headers: privateCustomerHeaders });
     }
-
-    if (new Date(otpData.expires_at) < new Date()) {
-      await supabase.from("otp_codes").delete().eq("email", normalizedEmail);
-      return NextResponse.json(
-        { success: false, error: "Reset link has expired. Please request a new one." },
-        { status: 400 }
-      );
+    if (!await consumeEmailChallenge(normalizedEmail, "reset", token)) {
+      return NextResponse.json({ success: false, error: "Invalid or expired reset link" }, { status: 400, headers: privateCustomerHeaders });
     }
 
     // Hash new password and update
@@ -62,9 +48,6 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
-
-    // Delete used token
-    await supabase.from("otp_codes").delete().eq("email", normalizedEmail);
 
     return NextResponse.json({
       success: true,
