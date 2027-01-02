@@ -1,22 +1,25 @@
 import type { NormalizedUnlockedFeatures } from "@/lib/unlocked-features";
 
-// Temporary customer merchandising pause. Keep the pricing catalog and admin data intact.
+const RETIRED_REPORTS = new Set(["prediction2026", "vastuShastraGuide"]);
+
+// Paused reports remain available to customers who already unlocked them.
 const HIDDEN_UNPURCHASED_REPORTS = new Set<string>([
   "pastLifeReport",
   "futurePartnerReport",
-  "prediction2026",
-  "vastuShastraGuide",
 ]);
 
+export function isCustomerReportRetired(feature: string): boolean {
+  return RETIRED_REPORTS.has(feature);
+}
+
 export function isReportAvailableForPurchase(feature: string): boolean {
-  return !HIDDEN_UNPURCHASED_REPORTS.has(feature);
+  return !isCustomerReportRetired(feature) && !HIDDEN_UNPURCHASED_REPORTS.has(feature);
 }
 
 export function isCustomerReportVisible(
   feature: keyof NormalizedUnlockedFeatures,
   unlockedFeatures: Partial<NormalizedUnlockedFeatures>,
 ): boolean {
-  // Retired products stay hidden even for previous buyers and test accounts.
-  if (feature === "vastuShastraGuide") return false;
+  if (isCustomerReportRetired(feature)) return false;
   return unlockedFeatures[feature] === true || isReportAvailableForPurchase(feature);
 }

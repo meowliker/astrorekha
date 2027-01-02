@@ -651,7 +651,7 @@ function BundleUpsellContent() {
             ))}
           </div>
           <p className="text-sm text-muted-foreground italic">
-            &quot;The compatibility report explained our chemistry so clearly, and the 2026 predictions helped me prepare for a major career change right on time.&quot;
+            &quot;The compatibility report explained our chemistry so clearly&hellip;&quot;
           </p>
           <p className="text-xs text-muted-foreground mt-2">— Sarah M., verified buyer</p>
         </motion.div>

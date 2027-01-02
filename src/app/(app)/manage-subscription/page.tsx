@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Crown, Package } from "lucide-react";
 import { useUserStore } from "@/lib/user-store";
+import { isCustomerReportRetired } from "@/lib/customer-report-visibility";
 import { supabase } from "@/lib/supabase";
 
 const BUNDLE_NAMES: Record<string, string> = {
@@ -20,7 +21,6 @@ const FEATURE_LABELS: Record<string, string> = {
   palmReading: "Palm Reading",
   birthChart: "Birth Chart",
   compatibilityTest: "Compatibility Report",
-  prediction2026: "2026 Predictions",
   soulmateSketch: "Soulmate Sketch",
   futurePartnerReport: "Future Partner Report",
   auraColorReport: "Aura Color Quiz",
@@ -63,7 +63,7 @@ export default function ManageSubscriptionPage() {
   }, []);
 
   const unlockedList = Object.entries(unlockedFeatures)
-    .filter(([key, enabled]) => enabled && key !== "vastuShastraGuide")
+    .filter(([key, enabled]) => enabled && !isCustomerReportRetired(key))
     .map(([k]) => k);
 
   return (

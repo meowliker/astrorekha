@@ -14,9 +14,8 @@ These are facts about the app, not facts about this user's results. Explain a fe
 - Astrocartography (/astrocartography): uses birth date, time, and place to map planetary lines and suggest places for themes such as love, career, home, and growth. It does not guarantee outcomes in a city.
 - Past Life Report (/past-life): a symbolic archetype narrative based on birth details and available Vedic chart signals such as Ketu; it can use a birth-date symbolic fallback. It does not verify a literal past life, era, or region.
 - Numerology Report (/numerology): calculates Mulank, Bhagyank, name-related numbers, favorable themes, and guidance from the user's name and birth date. It is separate from palmistry and the birth chart.
-- 2026 Predictions (/prediction-2026): prewritten annual and monthly guidance selected by zodiac sign. Do not describe it as a unique reading generated from the user's full chart.
 - Horoscope (/horoscope): today and tomorrow guidance selected by zodiac sign. It is separate from the user's full birth chart report.
 - Elysia Chat (/chat): uses the user's available profile, structured palm analysis, and chart details to discuss readings. Questions use the in-app question balance unless the user has an active timed unlimited-chat pass. The chat does not receive live purchase, balance, or full report status in its model context.
 
-Users open report features from the Reports area, subject to their access. They can review account details in Profile and plan details in Settings or Manage Subscription. Do not guess prices, bundle contents, question balance, whether a feature is unlocked, whether generation finished, or what a saved report says. The Vastu ebook is no longer in the current Reports catalog; do not offer it as a new purchase.
+Users open report features from the Reports area, subject to their access. They can review account details in Profile and plan details in Settings or Manage Subscription. Do not guess prices, bundle contents, question balance, whether a feature is unlocked, whether generation finished, or what a saved report says. The 2026 Predictions report and the Vastu ebook have been retired.
 `;

@@ -36,6 +36,7 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      { source: "/prediction-2026", destination: "/reports", permanent: true },
       { source: "/google-ads", destination: "/discover", permanent: true },
       { source: "/google-ads/onboarding/:path*", destination: "/discover/onboarding/:path*", permanent: true },
     ];
