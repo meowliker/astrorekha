@@ -19,6 +19,7 @@ export type PlatformFeeSummary = {
   fastrrCommission: number;
   gatewayFee: number | null;
   missingFeePayments: number;
+  estimatedFeePayments?: number;
   platformFeeNote?: string;
 };
 
@@ -66,7 +67,7 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
     if (old && (old.amountMinor !== purchase.amountMinor || old.gateway !== purchase.gateway || old.occurredAt !== purchase.occurredAt)) throw new Error('Conflicting payment copies');
     payments.set(purchase.paymentKey,purchase);
   }
-  let checkout = 0, gateway = 0, missing = 0, estimated = 0, calculated = false;
+  let checkout = 0, gateway = 0, missing = 0, estimatedCosmofeed = 0, estimatedPineLabs = 0, calculated = false;
   let gst = 0, gstComplete = true;
   const addGst = (tax: number | undefined) => {
     if (tax === undefined) gstComplete = false;
@@ -85,7 +86,7 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
         const tax = percentageCharge(baseFee, 1800);
         gateway += baseFee + tax;
         addGst(tax);
-        estimated++;
+        estimatedCosmofeed++;
       }
       continue;
     }
@@ -101,13 +102,20 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
     if (gatewayFee) {
       gateway += gatewayFee.amountMinor;
       addGst(gatewayFee.gstMinor);
+    } else if (purchase.gateway === 'pinelabs') {
+      // Provisional total deduction. The 2.30% payout rows do not establish a GST split.
+      gateway += percentageCharge(purchase.amountMinor, 230);
+      gstComplete = false;
+      estimatedPineLabs++;
     } else if (purchase.gateway !== 'shiprocket') missing++;
   }
   const knownPlatformFee = checkout + gateway;
   if (!Number.isSafeInteger(knownPlatformFee)) throw new Error('Fee total exceeds supported amount');
   return { platformFee: missing ? null : knownPlatformFee, platformFeeGst: missing || !gstComplete ? null : gst, knownPlatformFee,
     fastrrCommission: checkout, gatewayFee: missing ? null : gateway, missingFeePayments: missing,
+    estimatedFeePayments: estimatedCosmofeed + estimatedPineLabs,
     platformFeeNote: [calculated ? 'Fastrr: 2% fee + 18% GST on the fee = 2.36% total. ₹1–₹500 base fee per order.' : '',
-      estimated ? `${estimated} Cosmofeed fee(s) estimated at 5% of gross plus 18% GST on the fee. Verified settlement charges replace estimates.` : '',
+      estimatedCosmofeed ? `${estimatedCosmofeed} Cosmofeed fee(s) estimated at 5% of gross plus 18% GST on the fee. Verified settlement charges replace estimates.` : '',
+      estimatedPineLabs ? `${estimatedPineLabs} Pine Labs fee(s) estimated at 2.30% total. GST is unverified. Verified settlement charges replace estimates.` : '',
       missing ? 'Separate gateway fees are not yet verified. The complete platform fee and profit remain unavailable; missing fees are not treated as zero.' : ''].filter(Boolean).join(' ') || undefined };
 }

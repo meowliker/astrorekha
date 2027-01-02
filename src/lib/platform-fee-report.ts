@@ -35,7 +35,7 @@ export async function readPlatformFeeDays(db: () => SupabaseClient, dates: strin
         summary.platformFeeNote = [summary.platformFeeNote, 'Matched Cosmofeed fees include GST.'].filter(Boolean).join(' ');
       }
       if (fees.some(fee => fee.paymentKey.startsWith('pinelabs:'))) {
-        summary.platformFeeNote = [summary.platformFeeNote, 'Pine Labs fees include tax and come from matched payout records.'].filter(Boolean).join(' ');
+        summary.platformFeeNote = [summary.platformFeeNote, 'Matched Pine Labs fees use the total deduction and GST fields from the payout records.'].filter(Boolean).join(' ');
       }
       result.set(date, {...summary, feeReceipts: days.find(day => day.date === date)?.received ?? -1});
     }
@@ -55,6 +55,7 @@ export function applyPlatformFeeDay<T extends Row>(row:T,day:PlatformFeeDay,majo
   const profitBeforePlatformFee=majorUnits?row.netRevenue:row.profit;
   const profit=platformFee===null||profitBeforePlatformFee==null?null:Math.round((profitBeforePlatformFee-platformFee/divisor)*100)/100;
   return {...row,...day,platformFee:platformFee===null?null:platformFee/divisor,
+    estimatedFeePayments:covered?day.estimatedFeePayments:undefined,
     platformFeeGst:covered && day.platformFeeGst != null ? day.platformFeeGst/divisor : null,
     knownPlatformFee:day.knownPlatformFee/divisor,
     platformFeeNote:covered?day.platformFeeNote:[day.platformFeeNote,'Fee coverage does not reconcile to the receipts in this row.'].filter(Boolean).join(' '),

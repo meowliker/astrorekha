@@ -61,7 +61,9 @@ export async function withConsolidatedPlatformFees(response:Response) {
   const contributions=row.contributions.map(part=>{
    const day=bySource.get(part.key)?.get(row.date);
    const covered=day && Math.round((part.values.received ?? -1)*100)===day.feeReceipts;
-   return {...part,values:financialValues({...part.values,platformFee:covered && day.platformFee!==null?day.platformFee/100:null},report.currency),platformFeeGst:covered && day.platformFeeGst!=null?day.platformFeeGst/100:null,platformFeeNote:day?.platformFeeNote};
+   return {...part,values:financialValues({...part.values,platformFee:covered && day.platformFee!==null?day.platformFee/100:null},report.currency),
+     platformFeeGst:covered && day.platformFeeGst!=null?day.platformFeeGst/100:null,
+     estimatedFeePayments:covered ? day.estimatedFeePayments : undefined,platformFeeNote:day?.platformFeeNote};
   });
   return {...row,...combineRow(row.date,contributions,row.balances,report.currency)};
  });

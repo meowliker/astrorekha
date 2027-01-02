@@ -120,7 +120,8 @@ function Line({ label, amount, total = false }: { label: string; amount: number 
 
 type Metric = Exclude<Column, "date" | "balance">;
 const isFeeColumn = (key: Metric) => key === "platformFee" || key === "platformFeeGst";
-const metricValue = (v: IndiaProfit, key: Metric) => key === "platformFee" ? v.platformFeeBeforeGst : v[key];
+const metricValue = (v: IndiaProfit, key: Metric) =>
+  key === "platformFee" ? v.platformFeeBeforeGst ?? v.platformFee : v[key];
 
 function display(v: IndiaProfit, key: Metric) {
   if (key === "orders") return (v.bundles ?? "—") + " / " + (v.orders ?? "—");
@@ -128,6 +129,7 @@ function display(v: IndiaProfit, key: Metric) {
   if (value == null) return "—";
   if (key === "profitPercent") return value.toFixed(2) + "%";
   if (key === "roas") return value.toFixed(2) + "×";
+  if (key === "platformFee" && v.platformFeeBeforeGst == null) return money(value) + " total";
   return money(value);
 }
 
@@ -195,7 +197,7 @@ function Breakdown({
             <Line label="Known fees so far (including GST)" amount={day.knownMinor} />
           )}
           {v.platformFee != null && v.platformFeeGst == null && (
-            <p className="text-xs text-white/60">The provider records give the total fee. The GST breakdown is unavailable.</p>
+            <p className="text-xs text-white/60">The total is used for profit. A separate GST amount is unavailable.</p>
           )}
           {day.platformFeeNote && <p className="text-xs text-white/60">{day.platformFeeNote}</p>}
         </>
@@ -276,6 +278,7 @@ function Values({
   total?: boolean;
 }) {
   const v = day.values;
+  const estimated = Boolean(day.estimatedFeePayments);
   const label = total ? "Table total" : dateLabel.format(new Date(day.date));
   const cell = "whitespace-nowrap px-1.5 py-3 text-right min-[1800px]:px-2";
   const field = "flex items-center justify-end gap-[3px]";
@@ -342,6 +345,8 @@ function Values({
             </td>
           );
         const value = metricValue(v, key);
+        const provisional = estimated && value != null &&
+          (key === "platformFee" || key === "platformFeeGst" || key === "profit" || key === "actualProfit" || key === "profitPercent");
         const color =
           value == null
             ? "text-white/40"
@@ -359,9 +364,7 @@ function Values({
             <>
               {v.bundles ?? "—"} <span className="px-1 text-white/40">/</span> {v.orders ?? "—"}
             </>
-          ) : (
-            display(v, key)
-          );
+          ) : provisional ? "Est. " + display(v, key) : display(v, key);
         return (
           <td
             key={key}
@@ -414,6 +417,7 @@ export default function IndiaNormalProfitTable({
   const totals: IndiaSheetRow = {
     date: "Total",
     values: indiaProfitTotal(rows.map((r) => r.values)),
+    estimatedFeePayments: rows.reduce((count, row) => count + (row.estimatedFeePayments ?? 0), 0),
     ...(rows[0]?.parts ? consolidatedIndiaSummary(rows) : {}),
   };
   return (

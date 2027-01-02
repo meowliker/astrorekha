@@ -20,6 +20,22 @@ test('gateway fee is counted once, including its inclusive-tax actual value',()=
 });
 test('refund principal is rejected rather than assumed to refund fees',()=>assert.throws(()=>summarizePlatformFees([{...p,amountMinor:-188682}]),/Invalid/));
 test('no paid orders means zero fees; other gateways do not inherit Fastrr pricing',()=>{
- assert.equal(summarizePlatformFees([]).platformFee,0);const r=summarizePlatformFees([{...p,gateway:'pinelabs'}]);assert.equal(r.fastrrCommission,0);assert.equal(r.platformFee,null);
+ assert.equal(summarizePlatformFees([]).platformFee,0);
+ const r=summarizePlatformFees([{...p,gateway:'payu',paymentKey:'payu:order1'}]);
+ assert.equal(r.fastrrCommission,0);assert.equal(r.platformFee,null);
+});
+test('Pine Labs estimates the total deduction at 2.30% and keeps GST unverified until settlement',()=>{
+ const pine={...p,gateway:'pinelabs',paymentKey:'pinelabs:order1',amountMinor:199600};
+ const estimate=summarizePlatformFees([pine,{...pine,id:'duplicate'}]);
+ assert.equal(estimate.platformFee,4591);
+ assert.equal(estimate.platformFeeGst,null);
+ assert.equal(estimate.estimatedFeePayments,1);
+ assert.equal(estimate.missingFeePayments,0);
+ assert.match(estimate.platformFeeNote,/2\.30% total/);
+ const settlement={paymentKey:pine.paymentKey,component:'gateway',amountMinor:0,gstMinor:0,evidenceId:'batch1'};
+ const posted=summarizePlatformFees([pine],[settlement]);
+ assert.equal(posted.platformFee,0);
+ assert.equal(posted.platformFeeGst,0);
+ assert.equal(posted.estimatedFeePayments,0);
 });
 test('one inclusive provider charge cannot be imported twice as checkout and gateway fees',()=>assert.throws(()=>summarizePlatformFees([p],[{paymentKey:p.paymentKey,component:'checkout',amountMinor:4453,evidenceId:'same-charge'},{paymentKey:p.paymentKey,component:'gateway',amountMinor:4453,evidenceId:'same-charge'}]),/reused/));

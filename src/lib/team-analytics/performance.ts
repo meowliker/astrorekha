@@ -22,6 +22,7 @@ import {
 } from "@/lib/consolidated-profit";
 import { withConsolidatedTopUps } from "@/lib/profit-topup-response";
 import { withConsolidatedPlatformFees } from "@/lib/platform-fee-response";
+import { consolidatedIndiaRow } from "@/lib/india-profit-views";
 import { AccessError, type Grant } from "./policy";
 import { funding } from "./funding";
 import { experiments } from "./experiments";
@@ -321,6 +322,7 @@ async function profit(db: SupabaseClient, q: Query) {
       continue;
     }
     const v = entry.row.values;
+    const indiaSheet = country === "india" ? consolidatedIndiaRow(entry.row) : null;
     const minor = (n: number | null) =>
       n == null ? null : Math.round(n * 100);
     rows.push({
@@ -335,14 +337,20 @@ async function profit(db: SupabaseClient, q: Query) {
       gstMinor: minor(v.gst),
       platformFeeMinor: minor(v.platformFee),
       topUpChargeMinor: minor(v.topUpCharge),
-      profitMinor: minor(v.profit),
-      roas: v.roas,
+      profitMinor: indiaSheet ? indiaSheet.values.actualProfit : minor(v.profit),
+      roas: indiaSheet ? indiaSheet.values.roas : v.roas,
+      ...(indiaSheet && {
+        netRevenueMinor: indiaSheet.values.netRevenue,
+        platformFeeGstMinor: indiaSheet.values.platformFeeGst,
+        estimatedFeePayments: indiaSheet.estimatedFeePayments ?? 0,
+        profitEstimated: indiaSheet.values.actualProfit !== null && Boolean(indiaSheet.estimatedFeePayments),
+      }),
     });
   }
   return {
     rows,
     timezone: countryTimezone(country),
-    note: "Saved consolidated sheet by local calendar day, with current fee rules. Meta includes other traffic. Missing snapshots and unknown values are unavailable. Do not add to tracking totals.",
+    note: "Saved consolidated sheet by local calendar day, with current fee rules. India profit and ROAS match the Profit Sheet. Check profitEstimated before quoting profit. Meta includes other traffic. Missing snapshots and unknown values are unavailable. Do not add to tracking totals.",
   };
 }
 export async function report(db: SupabaseClient, g: Grant, input: Attribution) {

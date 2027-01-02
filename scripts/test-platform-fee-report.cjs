@@ -121,7 +121,10 @@ test('Pine Labs uses a matched settlement including tax, never a blanket zero', 
       ledger[hash].feePaise = amount;
       const fee = pineLabsSettlementFee('soulmate', row, 117882);
       assert.equal(summarizePlatformFees([purchase, purchase], [fee, fee]).platformFee, amount);
-      assert.equal(summarizePlatformFees([purchase, {...purchase, paymentKey:'pinelabs:other'}], [fee]).platformFee, null);
+      const mixed = summarizePlatformFees([purchase, {...purchase, paymentKey:'pinelabs:other'}], [fee]);
+      assert.equal(mixed.platformFee, amount + 2711);
+      assert.equal(mixed.platformFeeGst, null);
+      assert.equal(mixed.estimatedFeePayments, 1);
     }
   } finally {
     delete ledger[hash];
