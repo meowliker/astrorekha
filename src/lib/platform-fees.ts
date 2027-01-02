@@ -103,9 +103,8 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
       gateway += gatewayFee.amountMinor;
       addGst(gatewayFee.gstMinor);
     } else if (purchase.gateway === 'pinelabs') {
-      // Provisional total deduction. The 2.30% payout rows do not establish a GST split.
+      // The reporting rate is the total deduction. Apply no separate GST for Pine Labs.
       gateway += percentageCharge(purchase.amountMinor, 230);
-      gstComplete = false;
       estimatedPineLabs++;
     } else if (purchase.gateway !== 'shiprocket') missing++;
   }
@@ -115,7 +114,7 @@ export function summarizePlatformFees(purchases: PlatformFeePurchase[], evidence
     fastrrCommission: checkout, gatewayFee: missing ? null : gateway, missingFeePayments: missing,
     estimatedFeePayments: estimatedCosmofeed + estimatedPineLabs,
     platformFeeNote: [calculated ? 'Fastrr: 2% fee + 18% GST on the fee = 2.36% total. ₹1–₹500 base fee per order.' : '',
-      estimatedCosmofeed ? `${estimatedCosmofeed} Cosmofeed fee(s) estimated at 5% of gross plus 18% GST on the fee. Verified settlement charges replace estimates.` : '',
-      estimatedPineLabs ? `${estimatedPineLabs} Pine Labs fee(s) estimated at 2.30% total. GST is unverified. Verified settlement charges replace estimates.` : '',
+      estimatedCosmofeed ? 'SuperProfile: 5% of the order value plus 18% GST on that fee.' : '',
+      estimatedPineLabs ? 'Pine Labs: 2.30% of the order value, with no separate GST added.' : '',
       missing ? 'Separate gateway fees are not yet verified. The complete platform fee and profit remain unavailable; missing fees are not treated as zero.' : ''].filter(Boolean).join(' ') || undefined };
 }

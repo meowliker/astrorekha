@@ -30,7 +30,6 @@ export type IndiaSheetRow = {
   topUps?: TopUpBreakdownEntry[];
   topUpNote?: string;
   platformFeeNote?: string;
-  estimatedFeePayments?: number;
   knownMinor?: number;
   reportingTimeNote?: string;
   balance?: number | null;
@@ -52,7 +51,6 @@ export function normalIndiaRow(row: ProfitSheetRow, source: Source): IndiaSheetR
     knownMinor: paise(row.knownPlatformFee) ?? undefined,
     reportingTimeNote: row.reportingTimeNote,
     platformFeeNote: row.platformFeeNote,
-    estimatedFeePayments: row.estimatedFeePayments,
     ...(meta
       ? {
           metaRow: row,
@@ -99,7 +97,6 @@ export function soulmateIndiaRow(row: SoulmateProfitRow, source: Source, complet
     retainedAt: row.retainedAt,
     knownMinor: row.knownPlatformFee,
     platformFeeNote: row.platformFeeNote,
-    estimatedFeePayments: row.estimatedFeePayments,
     balance: meta && row.balance != null ? row.balance / 100 : null,
     accounts: meta
       ? row.accounts?.map((a) => ({
@@ -149,7 +146,6 @@ export function consolidatedIndiaRow(row: ConsolidatedRow): IndiaSheetRow {
   return {
     date: row.date,
     parts,
-    estimatedFeePayments: row.contributions.reduce((count, part) => count + (part.estimatedFeePayments ?? 0), 0),
     values: indiaProfitTotal(parts.map((p) => p.values)),
     topUps: seen.has(owner) ? row.topUps : [],
     topUpNote: seen.has(owner) ? row.topUpNote : undefined,

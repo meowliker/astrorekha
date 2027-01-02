@@ -123,7 +123,7 @@ test('Pine Labs uses a matched settlement including tax, never a blanket zero', 
       assert.equal(summarizePlatformFees([purchase, purchase], [fee, fee]).platformFee, amount);
       const mixed = summarizePlatformFees([purchase, {...purchase, paymentKey:'pinelabs:other'}], [fee]);
       assert.equal(mixed.platformFee, amount + 2711);
-      assert.equal(mixed.platformFeeGst, null);
+      assert.equal(mixed.platformFeeGst, amount === 0 ? 0 : null);
       assert.equal(mixed.estimatedFeePayments, 1);
     }
   } finally {

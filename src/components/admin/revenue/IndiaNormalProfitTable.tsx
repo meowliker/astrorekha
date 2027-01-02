@@ -278,7 +278,6 @@ function Values({
   total?: boolean;
 }) {
   const v = day.values;
-  const estimated = Boolean(day.estimatedFeePayments);
   const label = total ? "Table total" : dateLabel.format(new Date(day.date));
   const cell = "whitespace-nowrap px-1.5 py-3 text-right min-[1800px]:px-2";
   const field = "flex items-center justify-end gap-[3px]";
@@ -345,8 +344,6 @@ function Values({
             </td>
           );
         const value = metricValue(v, key);
-        const provisional = estimated && value != null &&
-          (key === "platformFee" || key === "platformFeeGst" || key === "profit" || key === "actualProfit" || key === "profitPercent");
         const color =
           value == null
             ? "text-white/40"
@@ -364,7 +361,7 @@ function Values({
             <>
               {v.bundles ?? "—"} <span className="px-1 text-white/40">/</span> {v.orders ?? "—"}
             </>
-          ) : provisional ? "Est. " + display(v, key) : display(v, key);
+          ) : display(v, key);
         return (
           <td
             key={key}
@@ -417,7 +414,6 @@ export default function IndiaNormalProfitTable({
   const totals: IndiaSheetRow = {
     date: "Total",
     values: indiaProfitTotal(rows.map((r) => r.values)),
-    estimatedFeePayments: rows.reduce((count, row) => count + (row.estimatedFeePayments ?? 0), 0),
     ...(rows[0]?.parts ? consolidatedIndiaSummary(rows) : {}),
   };
   return (

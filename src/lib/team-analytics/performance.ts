@@ -323,6 +323,10 @@ async function profit(db: SupabaseClient, q: Query) {
     }
     const v = entry.row.values;
     const indiaSheet = country === "india" ? consolidatedIndiaRow(entry.row) : null;
+    const estimatedFeePayments = entry.row.contributions.reduce(
+      (count, part) => count + (part.estimatedFeePayments ?? 0),
+      0,
+    );
     const minor = (n: number | null) =>
       n == null ? null : Math.round(n * 100);
     rows.push({
@@ -342,8 +346,8 @@ async function profit(db: SupabaseClient, q: Query) {
       ...(indiaSheet && {
         netRevenueMinor: indiaSheet.values.netRevenue,
         platformFeeGstMinor: indiaSheet.values.platformFeeGst,
-        estimatedFeePayments: indiaSheet.estimatedFeePayments ?? 0,
-        profitEstimated: indiaSheet.values.actualProfit !== null && Boolean(indiaSheet.estimatedFeePayments),
+        estimatedFeePayments,
+        profitEstimated: indiaSheet.values.actualProfit !== null && estimatedFeePayments > 0,
       }),
     });
   }

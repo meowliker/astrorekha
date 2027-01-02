@@ -76,7 +76,7 @@ test('tracking and finance agree at the cutoff, require owner and grant, and rej
  await assert.rejects(readAdSourceFinance(database([sale,competing]),'astrorekha','all','2026-12-09','2026-12-09','calendar_ist'),/Conflicting/);
 });
 
-test('one rounded fee per payment and a matched settlement replaces the estimate',async()=>{
+test('the Profit Sheet uses the rounded SuperProfile rate and settlement evidence can be read separately',async()=>{
  const {superProfileSettlementFee}=require('../src/lib/superprofile-settled-fees');
  const {summarizePlatformFees}=require('../src/lib/platform-fees');
  const {readPlatformFeeDays}=require('../src/lib/platform-fee-report');
@@ -87,7 +87,7 @@ test('one rounded fee per payment and a matched settlement replaces the estimate
  assert.equal(superProfileSettlementFee('astrorekha',row,65963,ledger),undefined);
  const p={id,paymentKey:'superprofile:'+row.gateway_transaction_id,gateway:row.gateway,amountMinor:row.amount,currency:'INR',occurredAt:at};
  const fee=(await readPlatformFeeDays(()=>database([row,row]),['2026-12-09'],'astrorekha','all','calendar_ist')).get('2026-12-09');
- assert.equal(fee.platformFee,3892);assert.equal(fee.platformFeeGst,594);assert.equal(fee.fastrrCommission,0);assert.match(fee.platformFeeNote,/estimated/);
+ assert.equal(fee.platformFee,3892);assert.equal(fee.platformFeeGst,594);assert.equal(fee.fastrrCommission,0);assert.match(fee.platformFeeNote,/5% of the order value plus 18% GST/);
  const settled=summarizePlatformFees([p,p],[actual,actual]);
  assert.equal(settled.platformFee,3891);assert.equal(settled.platformFeeGst,593);assert.equal(settled.platformFeeNote,undefined);
  assert.throws(()=>summarizePlatformFees([p],[actual,{...actual,gstMinor:594}]),/Conflicting/);

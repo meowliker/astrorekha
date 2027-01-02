@@ -24,14 +24,18 @@ test('no paid orders means zero fees; other gateways do not inherit Fastrr prici
  const r=summarizePlatformFees([{...p,gateway:'payu',paymentKey:'payu:order1'}]);
  assert.equal(r.fastrrCommission,0);assert.equal(r.platformFee,null);
 });
-test('Pine Labs estimates the total deduction at 2.30% and keeps GST unverified until settlement',()=>{
+test('Pine Labs applies the 2.30% reporting rate without adding GST',()=>{
  const pine={...p,gateway:'pinelabs',paymentKey:'pinelabs:order1',amountMinor:199600};
  const estimate=summarizePlatformFees([pine,{...pine,id:'duplicate'}]);
  assert.equal(estimate.platformFee,4591);
- assert.equal(estimate.platformFeeGst,null);
+ assert.equal(estimate.platformFeeGst,0);
  assert.equal(estimate.estimatedFeePayments,1);
  assert.equal(estimate.missingFeePayments,0);
- assert.match(estimate.platformFeeNote,/2\.30% total/);
+ assert.match(estimate.platformFeeNote,/2\.30% of the order value/);
+ const superProfile={...p,gateway:'superprofile',paymentKey:'superprofile:order1',amountMinor:100000};
+ const mixed=summarizePlatformFees([pine,superProfile]);
+ assert.equal(mixed.platformFee,10491);
+ assert.equal(mixed.platformFeeGst,900);
  const settlement={paymentKey:pine.paymentKey,component:'gateway',amountMinor:0,gstMinor:0,evidenceId:'batch1'};
  const posted=summarizePlatformFees([pine],[settlement]);
  assert.equal(posted.platformFee,0);
