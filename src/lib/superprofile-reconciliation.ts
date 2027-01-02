@@ -6,17 +6,19 @@ import { isSuperProfileOrderId, superProfileReference } from "./superprofile-che
 import { verifySuperProfilePayment } from "./superprofile-api";
 import { findMissingSuperProfileNotification } from "./superprofile-missing-notification";
 import { recoverOwnerReceipt, recoverReviewedReceipt } from "./superprofile-payment-id";
+import { privateSuperProfileReceiptConfig } from "./superprofile-private-check";
 
 export async function reconcileSuperProfileOrder(id: string, freshNotification = false, verifiedOwner?: string) {
   if (!isSuperProfileOrderId(id)) throw new ReceiptError("Invalid order reference", 400);
-  const db = getSupabaseAdmin({ fresh: true }), config = receiptConfig();
+  const db = getSupabaseAdmin({ fresh: true }), liveConfig = receiptConfig();
   const read = async () => {
     const r = await db.from("payments").select("*").eq("id", id).eq("gateway", "superprofile")
-      .eq("app_id", "astrorekha").eq("funnel_id", "main").eq("payment_mode", "live").eq("gateway_merchant_id", config.accountId).single();
+      .eq("app_id", "astrorekha").eq("funnel_id", "main").eq("payment_mode", "live").eq("gateway_merchant_id", liveConfig.accountId).single();
     if (r.error || !r.data) throw new ReceiptError("Saved order unavailable", 503);
     return r.data;
   };
   const order = await read();
+  const config = privateSuperProfileReceiptConfig(liveConfig, order);
   if (order.fulfilled_at || process.env.SUPERPROFILE_FULFILLMENT_ENABLED !== "true") return order;
   const owner = randomUUID(), now = new Date();
   const lease = db.from("payments").update({ gateway_lease_owner: owner, gateway_check_until: new Date(Date.now() + 60000).toISOString() })

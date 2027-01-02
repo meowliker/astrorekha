@@ -4,15 +4,16 @@ export const SUPERPROFILE_REPORTING_NOTE = "Cosmofeed sales use the first verifi
 export const SUPERPROFILE_LINK_FIELDS = "gateway_transaction_id,superprofile_grants(order_id,creator_id,provider_order_id),superprofile_checkout_bindings(account_id,creator_id,order_id)";
 export const SUPERPROFILE_FINANCE_FIELDS = `id,amount,gst_amount,gst_rate,tax_mode,currency,type,gateway,payment_status,payment_mode,app_id,funnel_id,gateway_merchant_id,payment_verified_at,fulfilled_at,is_internal_order,is_test,${SUPERPROFILE_LINK_FIELDS}` as const;
 
-// Owner-requested reporting exclusion: the 9 December production checkout
+// The 9 December production checkout
 // acceptance test was a real ₹659.62 payment, not a customer sale. Keep its
 // payment, fulfillment, invoice and provider evidence intact. Never exclude a
 // gateway's customer sales merely because that gateway is currently a backup.
 export function isSuperProfileSetupPurchase(row: Record<string, unknown>): boolean {
-  return row.id === "ARSPcced9187dccd58f6f5b7783baa302ae8"
-    && row.gateway === "superprofile" && row.app_id === "astrorekha"
+  const acceptancePurchase = (row.id === "ARSPcced9187dccd58f6f5b7783baa302ae8" && row.amount === 65962)
+    || (row.id === "ARSPd0251ce61f7a08829f896292e09f52bb" && row.amount === 100);
+  return acceptancePurchase && row.gateway === "superprofile" && row.app_id === "astrorekha"
     && row.funnel_id === "main" && row.payment_mode === "live"
-    && row.currency === "INR" && row.amount === 65962;
+    && row.currency === "INR";
 }
 
 export function excludedIndiaOrder(row: Record<string, unknown>): boolean {

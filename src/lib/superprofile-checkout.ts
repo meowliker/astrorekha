@@ -123,8 +123,7 @@ export function validateSuperProfilePage(page: SuperProfilePage, offer: SuperPro
     throw new ReceiptError("Hosted checkout configuration has changed; please contact support", 503);
   }
 }
-export async function prepareSuperProfileCheckout(orderId: string, offer: SuperProfileOffer) {
-  const config = receiptConfig();
+export async function prepareSuperProfileCheckout(orderId: string, offer: SuperProfileOffer, config = receiptConfig()) {
   if (config.mode !== "live") throw new ReceiptError("SuperProfile has no verified sandbox checkout", 503);
   if (offer.referenceTransport === "utm_content") {
     if (process.env.SUPERPROFILE_AUTOMATIC_REFERENCE_ENABLED !== "true") throw new ReceiptError("Automatic checkout reference is not enabled for testing", 503);

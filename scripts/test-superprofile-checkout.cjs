@@ -182,3 +182,23 @@ test('hosted Meta diagnostic checks for exactly one native payment trigger on th
  assert.equal(result([{...item,metrics:['paymentComplete','paymentComplete']}]),'duplicate-purchase-trigger');
  assert.equal(result([item],true),'test-tracking-enabled');
 });
+
+test('private acceptance purchase extends provider verification only for its saved order', () => {
+  const { privateSuperProfileCheck: check, privateSuperProfileReceiptConfig, authorizedPrivateSuperProfileCheck } =
+    require('../src/lib/superprofile-private-check');
+  const { isSuperProfileSetupPurchase } = require('../src/lib/superprofile-finance');
+  const config = { mode: 'live', pageIds: [pageId] };
+  const order = {
+    id: check.orderId, amount: 100, type: 'bundle', bundle_id: 'palm-reading', customer_email: check.email,
+    app_id: 'astrorekha', funnel_id: 'main', gateway: 'superprofile', payment_mode: 'live', currency: 'INR',
+  };
+  assert.deepEqual(privateSuperProfileReceiptConfig(config, order).pageIds, [pageId, check.pageId]);
+  assert.deepEqual(config.pageIds, [pageId]);
+  assert.equal(isSuperProfileSetupPurchase(order), true);
+  assert.equal(isSuperProfileSetupPurchase({ ...order, id: orderId }), false);
+  for (const change of [{ id: orderId }, { amount: 99 }, { type: 'report' }, { bundle_id: 'palm-birth' }, { customer_email: 'other@example.com' }]) {
+    assert.equal(privateSuperProfileReceiptConfig(config, { ...order, ...change }), config);
+  }
+  assert.equal(authorizedPrivateSuperProfileCheck(null), false);
+  assert.equal(authorizedPrivateSuperProfileCheck('Bearer ' + 'a'.repeat(64)), false);
+});
